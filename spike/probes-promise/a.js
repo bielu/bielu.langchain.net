@@ -1,0 +1,10 @@
+var later = function (v, ms) { return new Promise(function (r) { setTimeout(function () { r(v); }, ms); }); };
+Promise.resolve(1).then(function () { console.log("a resolved then"); });
+later(1, 10).then(function () { console.log("b timer then"); });
+Promise.all([Promise.resolve(1), 2]).then(function (v) { console.log("c all settled", v.join()); });
+Promise.all([later(1, 10), later(2, 20)]).then(function (v) { console.log("d all timers", v.join()); });
+new Promise(function (r) { r(later(5, 10)); }).then(function (v) { console.log("e adopt", v); });
+var wrapped = new Promise(function (r) { setTimeout(function () { r(); }, 10); });
+Promise.all([new Promise(function (res) { wrapped.then(function () { res("x"); }); })]).then(function () { console.log("f nested"); });
+Promise.all([new Promise(function (r) { later(0, 30).then(function () { r(); }); })]).then(function () { console.log("g done"); });
+console.log("sync end");

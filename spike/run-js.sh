@@ -1,0 +1,1 @@
+for f in /probes/*.js; do echo "=== $(basename $f) node"; node $f; echo "--- tsclr"; cp $f /tmp/p.ts; rm -rf .out; timeout 100 npx ts-node src/TsClr/cli.ts run /tmp/p.ts 2>&1 | grep -vE "^\[tsclr\]|^---$|^\s+at " | head -30; echo "[exit ${PIPESTATUS[0]}]"; done
