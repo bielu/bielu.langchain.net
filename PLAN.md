@@ -100,6 +100,7 @@ Decision: **stay with TsClr** and fix it. This supersedes the recommendation abo
 - Idea under test: rewrite async and generator functions into state machines with Babel before TsClr compiles them. **Not working yet.**
 - Confirmed bug: computed calls (`obj[key]()`) lose `this`. Fix submitted as PR [davidwhitney/TsClr#1](https://github.com/davidwhitney/TsClr/pull/1); full suite shows no regression.
 - Confirmed bug: a named function expression cannot see its own name. Fix verified by its test and `spike/probes-nfe/n.js`, submitted as PR [davidwhitney/TsClr#2](https://github.com/davidwhitney/TsClr/pull/2); full suite shows no regression.
+- Confirmed bug: `fn.apply(this, arguments)` passed no arguments (`spike/probes-args/a.js`). PR [davidwhitney/TsClr#3](https://github.com/davidwhitney/TsClr/pull/3); full suite 759/759.
 - Baseline suite on `b9cc2d5`: 757 of 758 pass, with intermittent failures. It finishes when run alone in a container.
 - Running several test containers at once exhausted Docker's memory; run one at a time.
 
