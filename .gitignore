@@ -1,0 +1,4 @@
+# Third-party checkouts (changes to TsClr go upstream as pull requests)
+tsclr/
+tsclr-*/
+spike/suite-results*.txt

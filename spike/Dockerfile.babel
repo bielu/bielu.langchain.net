@@ -1,0 +1,2 @@
+FROM tsclr-spike
+RUN mkdir /work/babel && cd /work/babel && npm init -y >/dev/null && npm install --ignore-scripts --silent @babel/core@7 @babel/preset-typescript@7 @babel/plugin-transform-async-generator-functions@7 @babel/plugin-transform-async-to-generator@7 @babel/plugin-transform-regenerator@7

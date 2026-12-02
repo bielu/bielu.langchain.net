@@ -1,0 +1,109 @@
+# Compiling LangChain.js to a .NET library: Phase 0 results and plan
+
+Date: 2026-12-02. Decision so far: **compile** (not a sidecar or a rewrite).
+
+Versions: [TsClr](https://github.com/davidwhitney/TsClr) `b9cc2d5`, [SharpTS](https://github.com/nickna/SharpTS) 1.0.12, [LangChain.js](https://github.com/langchain-ai/langchainjs) `d3ab8fc` (`@langchain/core` 1.5.1). All experiments ran in Docker (Linux, .NET 10); see `spike/`.
+
+## Result
+
+**Neither compiler can build `@langchain/core` today.** SharpTS looks like the better base, but it has its own gaps.
+
+## Language probes
+
+| Probe | TsClr | SharpTS |
+|---|---|---|
+| Classes, private field, generics, `extends Error` | pass | **compile error** on `extends Error` ("Superclass must be a class") |
+| Async ordering | **wrong**: each async call runs to completion before the caller continues | **wrong**: top-level caller line prints last |
+| `await` longer than 30 s | **wrong**: returns `undefined`, exit 0 | not tested: type checker rejected `setTimeout` with a `() => void` callback |
+| Generator `finally` on `break` | **wrong**: never runs | **wrong**: never runs |
+| Async generator with `for await` (simple case) | pass | pass |
+| Custom `Symbol.asyncIterator` | **fail** | pass |
+| `AsyncLocalStorage` | **fail** | pass (one simple case) |
+| Streams, `structuredClone`, `crypto.randomUUID`, `\p{L}` | pass | **fail** on `crypto` (null) |
+| Same file names in two folders | pass inside a dependency | pass |
+
+Passing probes are small. They do not show that a feature is complete.
+
+## Real packages
+
+| Package | TsClr | SharpTS (first error only) |
+|---|---|---|
+| `mustache` | **works** | parse error |
+| `p-queue@6` | runtime error, "is not a constructor" | compiles; cannot load `eventemitter3` |
+| `@cfworker/json-schema` | .NET rejects a regex at init | type errors on its JavaScript |
+| `zod` 4.6.7 | invalid IL: missing `BREAK_TARGET` label | "Unterminated regex literal" |
+| `@langchain/core/messages` | subpath not followed (2 files collected) | parse error inside `zod` |
+
+## `@langchain/core` source
+
+- **TsClr:** 221 of 241 files produce IL on their own. The 20 failures include `export default` / `export =` assignments (15) and namespace declarations. Assembling the 221 into one DLL then fails with "Duplicate method declaration". More errors may sit behind these.
+- **SharpTS:** stops at a parse error in `utils/namespace.ts:118`.
+
+## Other TsClr findings
+
+- A relative import in your own project fails to build (`Reference to undefined class './other'`). The CLI compiles only the entry file. Relative imports did work inside a dependency.
+- test262 quick sample: 34 passed, 5 failed, 11 skipped (87.2%).
+- Its unit tests (`vitest`) did not finish within the time limit, so their state is unknown.
+- From source reading, not tested: generators block a thread-pool thread each; runtime state is `[ThreadStatic]` or static; no typed C# API is generated.
+
+## Choosing the compiler
+
+| | TsClr | SharpTS |
+|---|---|---|
+| License | none detected by GitHub (`package.json` says ISC) | MIT |
+| Last push | 2026-05-01 | 2026-12-01 |
+| Stars | 2 | 169 |
+| Written in | TypeScript, emits IL text | C#, emits IL directly |
+
+**Recommendation: switch to SharpTS.** It is licensed, active, written in C#, and passed the async iteration and context probes that TsClr failed. Both need work on async semantics. SharpTS currently fails earlier on real packages, so this is a judgement about the base to invest in, not about what runs today.
+
+## Plan
+
+Effort figures are rough guesses for one developer who knows compilers and .NET.
+
+### Step 1: size the gap (1 to 2 weeks)
+
+1. Reduce each SharpTS failure above to a minimal repro and report it upstream.
+2. Patch or stub locally to get past each first error, and count what lies behind it.
+3. Ask the maintainer whether LangChain.js is a target they would accept work for.
+
+**Gate:** continue if the error count falls steadily and fixes are accepted upstream, or a fork is acceptable.
+
+### Step 2: compiler fixes (3 to 6 months)
+
+1. Parser and type checker: compile the dependencies' published JavaScript and `core`'s TypeScript without errors. The checker should not block valid JavaScript.
+2. Event loop ordering: callers continue at the first `await`.
+3. Generator cleanup on early exit, `extends Error`, Web Crypto.
+4. Module resolution for transitive packages.
+
+### Step 3: `@langchain/core` (2 to 4 months)
+
+Dependencies from the leaves up (`mustache`, `eventemitter3`, `p-queue`, `@cfworker/json-schema`, `zod`), then `messages`, `prompts`, `output_parsers`, `runnables`, `language_models`, `tools`. Measure by LangChain's own unit tests. Leave `langsmith` tracing out at first if it separates cleanly.
+
+### Step 4: .NET library surface (1 to 3 months)
+
+C# facade with `Task<T>`, `IAsyncEnumerable<T>` and `CancellationToken`; a `Microsoft.Extensions.AI` `IChatClient` adapter so provider SDKs need not be compiled; NuGet packaging and pinned upstream versions.
+
+### Later
+
+`langchain` agents depend on LangGraph.js, which has not been examined.
+
+## First milestone
+
+A C# console app that streams tokens from a fake chat model through a `RunnableSequence` as `IAsyncEnumerable<string>`.
+
+## Progress since Phase 0 (2026-12-02)
+
+Decision: **stay with TsClr** and fix it. This supersedes the recommendation above.
+
+- TsClr has async support, but `await` runs synchronously. Its own `specs/09-async-concurrency.md` describes state machines, which are not implemented.
+- Idea under test: rewrite async and generator functions into state machines with Babel before TsClr compiles them. **Not working yet.**
+- Confirmed bug: computed calls (`obj[key]()`) lose `this`. Fix and regression test written; full-suite comparison still to run.
+- Confirmed bug: a named function expression cannot see its own name. Fix written, not yet verified.
+- Running several test containers at once exhausted Docker's memory; run one at a time.
+
+## Open questions
+
+1. Switch to SharpTS, or stay with TsClr?
+2. Which LangChain features are required first?
+3. Upstream contributions, or a private fork?

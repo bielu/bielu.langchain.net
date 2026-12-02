@@ -1,0 +1,2 @@
+FROM tsclr-spike
+RUN dotnet tool install --tool-path /work/sharpts-tool SharpTS --version 1.0.12
