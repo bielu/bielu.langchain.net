@@ -1,0 +1,1 @@
+var o = { k: Symbol("k") as any }; class W { v: any; constructor(v: any) { this.v = v; } } var w: any = new W(1); console.log(w instanceof W, w.v); var p: any = {}; p[Symbol.asyncIterator || "@@asyncIterator"] = function () { return 7; }; console.log(typeof p[Symbol.asyncIterator], p[Symbol.asyncIterator]());

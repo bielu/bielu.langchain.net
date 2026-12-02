@@ -1,0 +1,1 @@
+async function* g() { yield 1; yield 2; } var it = g(); it.next().then(r => { console.log("c1", r.value); return it.next(); }).then(r => { console.log("c2", r.value); return it.next(); }).then(r => console.log("c3", r.done), e => console.log("c ERR", e.message));

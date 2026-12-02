@@ -97,11 +97,14 @@ A C# console app that streams tokens from a fake chat model through a `RunnableS
 Decision: **stay with TsClr** and fix it. This supersedes the recommendation above.
 
 - TsClr has async support, but `await` runs synchronously. Its own `specs/09-async-concurrency.md` describes state machines, which are not implemented.
-- Idea under test: rewrite async and generator functions into state machines with Babel before TsClr compiles them. **Partly working** with fixes #1 to #4: of the probes in `spike/probes-async`, 02, 03, 06 and 10 match Node; 04 misses its last line; 05, 11 and 12 still fail. `spike/run-ilverify.sh` helps locate invalid IL.
+- Idea under test: rewrite async and generator functions into state machines with Babel before TsClr compiles them. With fixes #1 to #6 combined, **all probes in `spike/probes-async`, `probes-done` and `probes-agen` match Node**. These are small cases; LangChain has not been recompiled yet.
 - Confirmed bug: computed calls (`obj[key]()`) lose `this`. Fix submitted as PR [davidwhitney/TsClr#1](https://github.com/davidwhitney/TsClr/pull/1); full suite shows no regression.
 - Confirmed bug: a named function expression cannot see its own name. Fix verified by its test and `spike/probes-nfe/n.js`, submitted as PR [davidwhitney/TsClr#2](https://github.com/davidwhitney/TsClr/pull/2); full suite shows no regression.
 - Confirmed bug: `fn.apply(this, arguments)` passed no arguments (`spike/probes-args/a.js`). PR [davidwhitney/TsClr#3](https://github.com/davidwhitney/TsClr/pull/3); full suite 759/759.
 - Confirmed bug: a parameter or local sharing a function name gave invalid IL or wrong values. PR [davidwhitney/TsClr#4](https://github.com/davidwhitney/TsClr/pull/4); full suite shows no regression.
+- Confirmed bug: `for...of` did not close the iterator on early exit. PR [davidwhitney/TsClr#5](https://github.com/davidwhitney/TsClr/pull/5); no suite regression.
+- Confirmed bug: writes from two or more function levels down were lost. PR [davidwhitney/TsClr#6](https://github.com/davidwhitney/TsClr/pull/6); suite 759/759.
+- Next: make the Babel pass part of the compile, then rerun `@langchain/core`.
 - Baseline suite on `b9cc2d5`: 757 of 758 pass, with intermittent failures. It finishes when run alone in a container.
 - Running several test containers at once exhausted Docker's memory; run one at a time.
 
