@@ -98,7 +98,7 @@ Decision: **stay with TsClr** and fix it. This supersedes the recommendation abo
 
 - TsClr has async support, but `await` runs synchronously. Its own `specs/09-async-concurrency.md` describes state machines, which are not implemented.
 - Idea under test: rewrite async and generator functions into state machines with Babel before TsClr compiles them. **Not working yet.**
-- Confirmed bug: computed calls (`obj[key]()`) lose `this`. Fix and regression test written; full-suite comparison still to run.
+- Confirmed bug: computed calls (`obj[key]()`) lose `this`. Fix submitted as draft PR [davidwhitney/TsClr#1](https://github.com/davidwhitney/TsClr/pull/1); full-suite comparison still to run.
 - Confirmed bug: a named function expression cannot see its own name. Fix written, not yet verified.
 - Running several test containers at once exhausted Docker's memory; run one at a time.
 
