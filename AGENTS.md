@@ -1,0 +1,29 @@
+# AGENTS.md
+
+Guidance for AI coding agents. Humans should also read [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+## What this project is
+
+An attempt to compile the LangChain.js SDK to .NET with TsClr and offer it as a library. See [PLAN.md](./PLAN.md) for what works and what does not.
+
+## Layout
+
+| Path | Purpose |
+|------|---------|
+| `src/Bielu.LangChain` | C# wrapper; `typescript/` is the facade compiled with LangChain |
+| `src/Bielu.LangChain.Tests` | xUnit and Shouldly tests |
+| `src/Bielu.LangChain.ApiService`, `.AppHost`, `.ServiceDefaults` | Example application on .NET Aspire |
+| `build/` | Docker build of the compiled DLL; `build/Dockerfile` pins the TsClr and LangChain commits |
+| `examples/` | Runnable examples |
+| `spike/` | Throwaway experiments and probes |
+| `docs/` | Findings log |
+
+## Conventions
+
+- Target `net10.0`; shared properties are in `src/Directory.Build.props`.
+- Package versions live in `Directory.Packages.props`; no `Version` attribute on references.
+- `Bielu.StaticCode.Analyzers` runs on every project.
+- Nothing is published. Do not add packing or publishing without being asked.
+- Do not commit compiled output (`artifacts/`): TsClr has no licence file.
+- Move the pinned compiler commit only after tests and examples pass.
+- The JavaScript runtime is bound to one thread; all calls go through `LangChainRuntime`.

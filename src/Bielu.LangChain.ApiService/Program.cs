@@ -1,4 +1,4 @@
-using Bielu.LangChain;
+﻿using Bielu.LangChain;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();

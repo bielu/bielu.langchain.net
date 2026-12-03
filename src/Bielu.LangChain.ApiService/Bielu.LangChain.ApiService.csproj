@@ -5,10 +5,4 @@
     <ProjectReference Include="..\Bielu.LangChain.ServiceDefaults\Bielu.LangChain.ServiceDefaults.csproj" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
-
 </Project>

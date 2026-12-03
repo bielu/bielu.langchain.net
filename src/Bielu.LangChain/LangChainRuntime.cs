@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
@@ -32,7 +32,7 @@ public sealed class LangChainRuntime : IDisposable
     public async Task<Message> CreateHumanMessageAsync(string content)
     {
         ArgumentNullException.ThrowIfNull(content);
-        var json = await InvokeAsync("createHumanMessage", content);
+        var json = await InvokeAsync("createHumanMessage", content).ConfigureAwait(false);
         return JsonSerializer.Deserialize<Message>(json, Json)!;
     }
 
