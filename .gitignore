@@ -3,3 +3,6 @@ tsclr/
 tsclr-*/
 spike/suite-results*.txt
 spike/out-core/
+artifacts/
+bin/
+obj/

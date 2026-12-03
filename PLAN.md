@@ -125,3 +125,5 @@ Decision: **stay with TsClr** and fix it. This supersedes the recommendation abo
 1. Switch to SharpTS, or stay with TsClr?
 2. Which LangChain features are required first?
 3. Upstream contributions, or a private fork?
+- **Later the same day:** `HumanMessage` runs on .NET, as a console [example](examples/human-message/) and called from C# in an Aspire solution under `src/`. This needed two more fixes: extending an imported class, and initialising a derived class's fields after `super()`.
+- PRs [#10](https://github.com/davidwhitney/TsClr/pull/10) (`export default <expression>`) and [#11](https://github.com/davidwhitney/TsClr/pull/11) (ambient declarations) are open. The two newest fixes are on fork branches, suites pending.

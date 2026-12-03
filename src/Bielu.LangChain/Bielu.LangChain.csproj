@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <CompiledLangChain>$(MSBuildThisFileDirectory)../../artifacts/langchain</CompiledLangChain>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The only assembly C# code names types from -->
+    <Reference Include="TsClr.Runtime" HintPath="$(CompiledLangChain)/TsClr.Runtime.dll" />
+    <!-- The compiled code has type names C# cannot express, so it is loaded by path -->
+    <Content Include="$(CompiledLangChain)/LangChain.Core.Compiled.dll;$(CompiledLangChain)/TsClr.Node.dll;$(CompiledLangChain)/TsClr.Extensions.PackageShims.dll"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="RequireCompiledLangChain" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(CompiledLangChain)/LangChain.Core.Compiled.dll')"
+           Text="The compiled LangChain DLL is missing. Run: sh build/build-langchain.sh (needs Docker)." />
+  </Target>
+
+</Project>
