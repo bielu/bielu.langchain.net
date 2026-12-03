@@ -6,3 +6,5 @@ spike/out-core/
 artifacts/
 bin/
 obj/
+TestResults/
+dist/

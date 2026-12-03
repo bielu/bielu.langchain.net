@@ -2,5 +2,6 @@
   <Project Path="Bielu.LangChain.ApiService/Bielu.LangChain.ApiService.csproj" />
   <Project Path="Bielu.LangChain.AppHost/Bielu.LangChain.AppHost.csproj" />
   <Project Path="Bielu.LangChain.ServiceDefaults/Bielu.LangChain.ServiceDefaults.csproj" />
+  <Project Path="Bielu.LangChain.Tests/Bielu.LangChain.Tests.csproj" />
   <Project Path="Bielu.LangChain/Bielu.LangChain.csproj" />
 </Solution>

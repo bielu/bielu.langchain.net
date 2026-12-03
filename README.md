@@ -1,5 +1,7 @@
 # bielu.langchain.net
 
+[![CI](https://github.com/bielu/bielu.langchain.net/actions/workflows/ci.yml/badge.svg)](https://github.com/bielu/bielu.langchain.net/actions/workflows/ci.yml)
+
 An experiment: can [LangChain.js](https://github.com/langchain-ai/langchainjs) be compiled into a .NET library with [TsClr](https://github.com/davidwhitney/TsClr)?
 
 **Status: early proof of concept.** C# can create a LangChain `HumanMessage` through the compiled code. All of `@langchain/core` also assembles into a DLL, but most of it has never been run. Do not use this as a library.
@@ -42,4 +44,4 @@ Then open `/messages/human?content=hi` on the `apiservice` resource (`http://loc
 
 ## Third-party code
 
-This repository does not include TsClr or LangChain.js source; the build clones them inside Docker, and `artifacts/` is not committed. LangChain.js is MIT licensed. TsClr has no license file (its `package.json` says ISC), so check with its author before distributing built binaries.
+This repository is [MIT licensed](LICENSE). It does not include TsClr or LangChain.js source; the build clones them inside Docker, and `artifacts/` is not committed. LangChain.js is MIT licensed. TsClr has no license file (its `package.json` says ISC), so check with its author before distributing built binaries.
