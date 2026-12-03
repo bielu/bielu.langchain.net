@@ -18,6 +18,8 @@ Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streamin
 
 **Build level** ([report](docs/build-report.md)): 1,044 of 1,088 published files compile and assemble on their own. 16 more assemble with code silently left out, 25 fail to compile and 3 fail to assemble. Of the 21 packages, 12 assemble as a whole; none of the six largest does.
 
+The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what milestone 2 will compile.
+
 ## Scope
 
 Assumed: the `langchain` package and everything it installs. Versions are pinned in `build/report/package-lock.json`:

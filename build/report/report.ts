@@ -10,14 +10,25 @@ import { compile } from "./src/TsClr/compiler";
 
 interface Pkg { name: string; version: string; files: string[] }
 interface Job { id: number; label: string; files: string[]; ilasm: string; standIns: boolean }
-interface Result { id: number; stage: "ok" | "compile" | "assemble"; causes: string[]; todos: string[] }
+interface Result { id: number; stage: "ok" | "compile" | "assemble"; causes: string[]; messages: Record<string, string>; todos: string[] }
 
 const unique = (items: string[]) => [...new Set(items)];
 
+/** The message as reported, with only the temporary and build paths removed */
+function withoutPaths(message: string): string {
+  return message.replace(/\/(tmp|work)\/[^\s:'")]+/g, "<path>").trim().slice(0, 240);
+}
+
+/** Records a cause under its grouping key and keeps the first full message for it */
+function note(result: Result, message: string, suffix = ""): void {
+  const cause = normalise(message) + suffix;
+  if (!result.causes.includes(cause)) result.causes.push(cause);
+  result.messages[cause] ??= withoutPaths(message);
+}
+
 /** Removes the parts of a message that differ between occurrences of one problem */
 function normalise(message: string): string {
-  return message
-    .replace(/\/(tmp|work)\/[^\s:'")]+/g, "<path>")
+  return withoutPaths(message)
     .replace(/(['"`]).*?\1/g, "<name>")
     .replace(/\bIL_\w+|\b\d+\b/g, "N")
     .trim()
@@ -51,7 +62,7 @@ ${err.stderr ?? ""}`.split("\n");
         continue;
       }
       const errors = unique(lines.filter(l => /error/i.test(l) && !/\*{3,}|error code=/.test(l))
-        .map(l => normalise(l.replace(/^.*?error\s*(--)?\s*:?\s*/i, "")))).filter(Boolean);
+        .map(l => l.replace(/^.*?error\s*(--)?\s*:?\s*/i, "").trim())).filter(Boolean);
       return errors.length > 0 ? errors : ["ilasm failed without an error line"];
     }
   }
@@ -59,7 +70,7 @@ ${err.stderr ?? ""}`.split("\n");
 
 function run(job: Job): Result {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "job-"));
-  const result: Result = { id: job.id, stage: "ok", causes: [], todos: [] };
+  const result: Result = { id: job.id, stage: "ok", causes: [], messages: {}, todos: [] };
   try {
     let il: string;
     try {
@@ -68,13 +79,15 @@ function run(job: Job): Result {
       });
       const lowering = compiled.diagnostics.filter(d => d.includes("lowering failed"));
       if (lowering.length > 0) {
-        return { ...result, stage: "compile", causes: unique(lowering.map(d => normalise(d.slice(d.indexOf("async lowering"))))) };
+        lowering.forEach(d => note(result, d.slice(d.indexOf("async lowering"))));
+        return { ...result, stage: "compile" };
       }
       il = compiled.il;
     } catch (err: any) {
       const frame = /src[\\/]TsClr[\\/]([\w\\/.-]+?\.ts):(\d+)/.exec(err.stack ?? "");
       const where = frame ? ` (${frame[1]}:${frame[2]})` : "";
-      return { ...result, stage: "compile", causes: [normalise(String(err.message).split("\n")[0]) + where] };
+      note(result, String(err.message).split("\n")[0], where);
+      return { ...result, stage: "compile" };
     }
     // The compiler writes a comment where it cannot emit something and carries on,
     // so the assembly is valid but does not do what the source says
@@ -84,7 +97,7 @@ function run(job: Job): Result {
     const errors = assemble(job.ilasm, source, out, job.standIns);
     if (errors.length > 0) {
       result.stage = "assemble";
-      result.causes = errors.slice(0, 5);
+      errors.slice(0, 5).forEach(e => note(result, e));
     }
     return result;
   } finally {
@@ -118,7 +131,7 @@ function runAll(jobs: Job[], workers: number, timeoutMs: number): Promise<Result
         console.log(`${result.stage.padEnd(8)} ${job.label}`);
         take();
       };
-      const lost = (cause: string) => finish({ id: job.id, stage: "compile", causes: [cause], todos: [] }, true);
+      const lost = (cause: string) => finish({ id: job.id, stage: "compile", causes: [cause], messages: {}, todos: [] }, true);
       const timer = setTimeout(() => lost(`timed out after ${timeoutMs / 1000} s`), timeoutMs);
       current.once("message", message => finish(message as Result, false));
       current.once("exit", (code, signal) => lost(`compiler process died (${signal ?? code})`));
@@ -150,6 +163,9 @@ function findPackages(project: string): Pkg[] {
   }).filter(p => p.files.length > 0);
 }
 
+/** Inline code in the report */
+const code = (text: string) => "`" + text.replace(/`/g, "'") + "`";
+
 function table(header: string[], rows: (string | number)[][]): string {
   const line = (cells: (string | number)[]) => `| ${cells.map(c => String(c).replace(/\|/g, "\\|")).join(" | ")} |`;
   return [line(header), line(header.map(() => "---")), ...rows.map(line)].join("\n");
@@ -178,15 +194,15 @@ async function main(project: string, ilasm: string, reportFile: string) {
   }).sort((a, b) => b.p.files.length - a.p.files.length);
   const total = (key: "clean" | "todo" | "compile" | "assemble") => rows.reduce((sum, r) => sum + r[key], 0);
 
-  const causes = new Map<string, { stage: string; files: string[] }>();
-  const add = (stage: string, cause: string, file: string) => {
+  const causes = new Map<string, { stage: string; message: string; files: string[] }>();
+  const add = (stage: string, cause: string, message: string, file: string) => {
     const key = `${stage}\0${cause}`;
-    if (!causes.has(key)) causes.set(key, { stage, files: [] });
+    if (!causes.has(key)) causes.set(key, { stage, message, files: [] });
     causes.get(key)!.files.push(file);
   };
   fileResults.forEach((r, i) => {
-    r.causes.forEach(c => add(r.stage, c, relative(files[i].file)));
-    r.todos.forEach(t => add("silently skipped", t, relative(files[i].file)));
+    r.causes.forEach(c => add(r.stage, c, r.messages[c] ?? c, relative(files[i].file)));
+    r.todos.forEach(t => add("silently skipped", t, t, relative(files[i].file)));
   });
 
   const report = [
@@ -213,16 +229,16 @@ async function main(project: string, ilasm: string, reportFile: string) {
     "",
     "A file can appear under several causes.",
     "",
-    table(["Stage", "Cause", "Files", "Example"],
+    table(["Stage", "Cause", "Files", "Example file", "Example message"],
       [...causes].sort(([a, x], [b, y]) => y.files.length - x.files.length || a.localeCompare(b))
-        .map(([key, v]) => [v.stage, `\`${key.split("\0")[1].replace(/`/g, "'")}\``, v.files.length, v.files[0]])),
+        .map(([key, v]) => [v.stage, code(key.split(" ")[1]), v.files.length, v.files[0], code(v.message)])),
     "",
     "## Whole-package failures",
     "",
     "The compiler stops at its first error, so a package may have further problems behind the one shown.",
     "",
     ...rows.filter(r => r.whole.stage !== "ok").flatMap(r =>
-      [`- **${r.p.name}** (${r.whole.stage}): ${r.whole.causes.map(c => `\`${c.replace(/`/g, "'")}\``).join("; ")}`]),
+      [`- **${r.p.name}** (${r.whole.stage}): ${r.whole.causes.map(c => code(r.whole.messages[c] ?? c)).join("; ")}`]),
     "",
     "## Files that do not build cleanly",
     "",

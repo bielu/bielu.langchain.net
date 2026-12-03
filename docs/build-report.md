@@ -39,32 +39,32 @@ column compiles all files of a package together, without stand-ins.
 
 A file can appear under several causes.
 
-| Stage | Cause | Files | Example |
-| --- | --- | --- | --- |
-| silently skipped | `Spread` | 16 | langsmith/lib/experimental/otel/processor.mjs |
-| compile | `Unsupported expression: ImportKeyword (lowering/ast-to-ir.ts:307)` | 8 | @langchain/langgraph-sdk/dist/client/stream/handles/subgraphs.js |
-| compile | `async lowering failed: <path>: <name> containing <name> or <name> is not supported by the regenerator transform. Please add @babel/plugin-transform-nullish-coalescing-operator to your Babel config.` | 6 | @langchain/langgraph/dist/pregel/replay.js |
-| compile | `async lowering failed: <path>: unknown Expression of type <name>` | 6 | @langchain/core/dist/retrievers/index.js |
-| assemble | `syntax error at token <name> in:   .field public static valuetype [TsClr.Runtime]TsClr.Runtime.CilBinding.JSValue any` | 2 | zod/v4/classic/schemas.js |
-| assemble | `Duplicate method declaration` | 1 | @langchain/langgraph-sdk/node_modules/eventemitter3/dist/eventemitter3.esm.js |
-| compile | `async lowering failed: <path>: <name> containing <name> or <name> is not supported by the regenerator transform. Please add @babel/plugin-transform-logical-assignment-operators to your Babel config.` | 1 | @langchain/langgraph-sdk/dist/stream/submit-coordinator.js |
-| compile | `Unknown local: addEdge (emit/emit-state.ts:139)` | 1 | @langchain/langgraph/dist/graph/graph.js |
-| compile | `Unknown local: estimateString (emit/emit-state.ts:139)` | 1 | langsmith/lib/utils/fast-safe-stringify/index.mjs |
-| compile | `Unknown local: generator (emit/emit-state.ts:139)` | 1 | @langchain/core/dist/runnables/base.js |
-| compile | `Unsupported expression: MetaProperty (lowering/ast-to-ir.ts:307)` | 1 | langsmith/lib/vitest/utils/esm.mjs |
+| Stage | Cause | Files | Example file | Example message |
+| --- | --- | --- | --- | --- |
+| silently skipped | `Spread` | 16 | langsmith/lib/experimental/otel/processor.mjs | `Spread` |
+| compile | `Unsupported expression: ImportKeyword (lowering/ast-to-ir.ts:307)` | 8 | @langchain/langgraph-sdk/dist/client/stream/handles/subgraphs.js | `Unsupported expression: ImportKeyword` |
+| compile | `async lowering failed: <path>: <name> containing <name> or <name> is not supported by the regenerator transform. Please add @babel/plugin-transform-nullish-coalescing-operator to your Babel config.` | 6 | @langchain/langgraph/dist/pregel/replay.js | `async lowering failed: <path>: '??' containing 'yield' or 'await' is not supported by the regenerator transform. Please add @babel/plugin-transform-nullish-coalescing-operator to your Babel config.` |
+| compile | `async lowering failed: <path>: unknown Expression of type <name>` | 6 | @langchain/core/dist/retrievers/index.js | `async lowering failed: <path>: unknown Expression of type "OptionalCallExpression"` |
+| assemble | `syntax error at token <name> in:   .field public static valuetype [TsClr.Runtime]TsClr.Runtime.CilBinding.JSValue any` | 2 | zod/v4/classic/schemas.js | `syntax error at token 'any' in:   .field public static valuetype [TsClr.Runtime]TsClr.Runtime.CilBinding.JSValue any` |
+| assemble | `Duplicate method declaration` | 1 | @langchain/langgraph-sdk/node_modules/eventemitter3/dist/eventemitter3.esm.js | `Duplicate method declaration` |
+| compile | `async lowering failed: <path>: <name> containing <name> or <name> is not supported by the regenerator transform. Please add @babel/plugin-transform-logical-assignment-operators to your Babel config.` | 1 | @langchain/langgraph-sdk/dist/stream/submit-coordinator.js | `async lowering failed: <path>: '??=' containing 'yield' or 'await' is not supported by the regenerator transform. Please add @babel/plugin-transform-logical-assignment-operators to your Babel config.` |
+| compile | `Unknown local: addEdge (emit/emit-state.ts:139)` | 1 | @langchain/langgraph/dist/graph/graph.js | `Unknown local: addEdge` |
+| compile | `Unknown local: estimateString (emit/emit-state.ts:139)` | 1 | langsmith/lib/utils/fast-safe-stringify/index.mjs | `Unknown local: estimateString` |
+| compile | `Unknown local: generator (emit/emit-state.ts:139)` | 1 | @langchain/core/dist/runnables/base.js | `Unknown local: generator` |
+| compile | `Unsupported expression: MetaProperty (lowering/ast-to-ir.ts:307)` | 1 | langsmith/lib/vitest/utils/esm.mjs | `Unsupported expression: MetaProperty` |
 
 ## Whole-package failures
 
 The compiler stops at its first error, so a package may have further problems behind the one shown.
 
-- **@langchain/core** (compile): `Unknown local: generator (emit/emit-state.ts:139)`
-- **langsmith** (compile): `Unsupported expression: ImportKeyword (lowering/ast-to-ir.ts:307)`
-- **zod** (assemble): `syntax error at token <name> in:   .field public static valuetype [TsClr.Runtime]TsClr.Runtime.CilBinding.JSValue any`
-- **@langchain/langgraph-sdk** (compile): `Unsupported expression: ImportKeyword (lowering/ast-to-ir.ts:307)`
-- **@langchain/langgraph** (compile): `Unknown local: addEdge (emit/emit-state.ts:139)`
-- **langchain** (compile): `Unsupported expression: ImportKeyword (lowering/ast-to-ir.ts:307)`
-- **@langchain/langgraph-checkpoint** (compile): `async lowering failed: <path>: unknown Expression of type <name>`
-- **js-tiktoken** (assemble): `Duplicate field declaration: <name>`; `Duplicate method declaration`
+- **@langchain/core** (compile): `Unknown local: generator`
+- **langsmith** (compile): `Unsupported expression: ImportKeyword`
+- **zod** (assemble): `syntax error at token 'any' in:   .field public static valuetype [TsClr.Runtime]TsClr.Runtime.CilBinding.JSValue any`
+- **@langchain/langgraph-sdk** (compile): `Unsupported expression: ImportKeyword`
+- **@langchain/langgraph** (compile): `Unknown local: addEdge`
+- **langchain** (compile): `Unsupported expression: ImportKeyword`
+- **@langchain/langgraph-checkpoint** (compile): `async lowering failed: <path>: unknown Expression of type "OptionalMemberExpression"`
+- **js-tiktoken** (assemble): `Duplicate field declaration: '$initialized'`; `Duplicate method declaration`
 - **@langchain/langgraph-sdk > eventemitter3** (assemble): `Duplicate method declaration`
 
 ## Files that do not build cleanly
