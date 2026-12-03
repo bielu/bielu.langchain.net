@@ -21,7 +21,9 @@ function visit(file: string): void {
   for (const { fileName: specifier } of ts.preProcessFile(js, true, true).importedFiles) {
     if (!specifier.startsWith(".")) { external.add(specifier); continue; }
     const base = path.resolve(path.dirname(file), specifier.replace(/\.js$/, ""));
-    const target = [base + ".ts", path.join(base, "index.ts")].find(f => fs.existsSync(f));
+    // LangChain vendors a few plain JavaScript modules
+    const target = [base + ".ts", path.join(base, "index.ts"), base + ".js", path.join(base, "index.js")]
+      .find(f => fs.existsSync(f));
     if (!target) throw new Error(`${file}: cannot resolve ${specifier}`);
     visit(target);
   }
@@ -32,7 +34,7 @@ visit(path.resolve(entry));
 console.log(`modules: ${ordered.length}`);
 console.log(`not compiled (npm dependencies): ${[...external].sort().join(", ") || "none"}`);
 
-const result = compile({ inputFiles: ordered, assemblyName, outputDir: outDir, packageName: "core", lowerAsync: true });
+const result = compile({ inputFiles: ordered, assemblyName, outputDir: outDir, packageName: "core", lowerAsync: true, keepModuleOrder: true });
 const failed = result.diagnostics.filter(d => d.includes("lowering failed"));
 if (failed.length > 0) throw new Error(failed.join("\n"));
 

@@ -127,3 +127,10 @@ Decision: **stay with TsClr** and fix it. This supersedes the recommendation abo
 3. Upstream contributions, or a private fork?
 - **Later the same day:** `HumanMessage` runs on .NET, as a console [example](examples/human-message/) and called from C# in an Aspire solution under `src/`. This needed two more fixes: extending an imported class, and initialising a derived class's fields after `super()`.
 - PRs [#10](https://github.com/davidwhitney/TsClr/pull/10) (`export default <expression>`) and [#11](https://github.com/davidwhitney/TsClr/pull/11) (ambient declarations) are open. The two newest fixes are on fork branches, suites pending.
+
+### Next target: `PromptTemplate` (does not work yet)
+
+- `spike/app-prompt-template` pulls in 136 modules and the npm packages `zod`, `p-queue`, `mustache`, `langsmith` and `@cfworker/json-schema`, which are not compiled.
+- Fixed on the way: `import * as ns` from a compiled module, built-in parent classes, and module initialisation order (a `keepModuleOrder` option on the fork). All 136 modules now initialise.
+- **Blocker:** TsClr builds a parent class as a separate object and copies its properties onto the child. A parent constructor therefore cannot call methods the subclass overrides, and its `this` is not the instance (`spike/probes-super/s.ts`). `BasePromptTemplate` does the former, and so fails. This needs construction in TsClr to be reworked.
+- [#12](https://github.com/davidwhitney/TsClr/pull/12) (field order) is open.
