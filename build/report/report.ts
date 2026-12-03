@@ -1,0 +1,241 @@
+// Compiles every JavaScript file of the LangChain SDK, then every package as a
+// whole, and writes a report of what failed and why.
+// Runs inside the TsClr checkout:
+//   node -r ts-node/register/transpile-only report.ts <npm project dir> <ilasm> <report.md>
+import { execFileSync, fork } from "child_process";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { compile } from "./src/TsClr/compiler";
+
+interface Pkg { name: string; version: string; files: string[] }
+interface Job { id: number; label: string; files: string[]; ilasm: string; standIns: boolean }
+interface Result { id: number; stage: "ok" | "compile" | "assemble"; causes: string[]; todos: string[] }
+
+const unique = (items: string[]) => [...new Set(items)];
+
+/** Removes the parts of a message that differ between occurrences of one problem */
+function normalise(message: string): string {
+  return message
+    .replace(/\/(tmp|work)\/[^\s:'")]+/g, "<path>")
+    .replace(/(['"`]).*?\1/g, "<name>")
+    .replace(/\bIL_\w+|\b\d+\b/g, "N")
+    .trim()
+    .slice(0, 200);
+}
+
+/**
+ * Runs ilasm and returns its errors. A relative import of a file outside the
+ * compilation becomes a reference to a class that does not exist; with standIns
+ * an empty class is added for each, so that one file can be measured alone.
+ */
+function assemble(ilasm: string, source: string, out: string, standIns: boolean): string[] {
+  const added = new Set<string>();
+  for (;;) {
+    try {
+      execFileSync(ilasm, ["-dll", "-quiet", `-output=${path.join(out, "Report.dll")}`, source], { stdio: "pipe", maxBuffer: 64 << 20 });
+      return [];
+    } catch (err: any) {
+      const lines = `${err.stdout ?? ""}
+${err.stderr ?? ""}`.split("\n");
+      const missing = standIns
+        ? unique(lines.map(l => /Reference to undefined class '(\.[^']*)'/.exec(l)?.[1] ?? "")).filter(n => n && !added.has(n))
+        : [];
+      if (missing.length > 0) {
+        for (const name of missing) {
+          added.add(name);
+          fs.appendFileSync(source, `
+.class public auto ansi '${name}' extends [System.Runtime]System.Object {}
+`);
+        }
+        continue;
+      }
+      const errors = unique(lines.filter(l => /error/i.test(l) && !/\*{3,}|error code=/.test(l))
+        .map(l => normalise(l.replace(/^.*?error\s*(--)?\s*:?\s*/i, "")))).filter(Boolean);
+      return errors.length > 0 ? errors : ["ilasm failed without an error line"];
+    }
+  }
+}
+
+function run(job: Job): Result {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "job-"));
+  const result: Result = { id: job.id, stage: "ok", causes: [], todos: [] };
+  try {
+    let il: string;
+    try {
+      const compiled = compile({
+        inputFiles: job.files, assemblyName: "Report", outputDir: out, packageName: "report", lowerAsync: true,
+      });
+      const lowering = compiled.diagnostics.filter(d => d.includes("lowering failed"));
+      if (lowering.length > 0) {
+        return { ...result, stage: "compile", causes: unique(lowering.map(d => normalise(d.slice(d.indexOf("async lowering"))))) };
+      }
+      il = compiled.il;
+    } catch (err: any) {
+      const frame = /src[\\/]TsClr[\\/]([\w\\/.-]+?\.ts):(\d+)/.exec(err.stack ?? "");
+      const where = frame ? ` (${frame[1]}:${frame[2]})` : "";
+      return { ...result, stage: "compile", causes: [normalise(String(err.message).split("\n")[0]) + where] };
+    }
+    // The compiler writes a comment where it cannot emit something and carries on,
+    // so the assembly is valid but does not do what the source says
+    result.todos = unique([...il.matchAll(/\/\/ TODO(?: expression)?: (\w+)/g)].map(m => m[1]));
+    const source = path.join(out, "Report.il");
+    fs.writeFileSync(source, il);
+    const errors = assemble(job.ilasm, source, out, job.standIns);
+    if (errors.length > 0) {
+      result.stage = "assemble";
+      result.causes = errors.slice(0, 5);
+    }
+    return result;
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+}
+
+/** Runs jobs in child processes, so a hang or crash costs one job and not the report */
+function runAll(jobs: Job[], workers: number, timeoutMs: number): Promise<Result[]> {
+  const results: Result[] = [];
+  let next = 0;
+  const lane = (): Promise<void> => new Promise(done => {
+    let child: ReturnType<typeof fork> | undefined;
+    const take = () => {
+      if (next >= jobs.length) { child?.kill(); return done(); }
+      const job = jobs[next++];
+      if (!child) {
+        child = fork(__filename, ["--worker"], {
+          execArgv: [...process.execArgv, "--max-old-space-size=1536", "--stack-size=4000"], silent: true,
+        });
+        child.stdout!.resume();
+        child.stderr!.resume();
+      }
+      const current = child;
+      const finish = (result: Result, discard: boolean) => {
+        clearTimeout(timer);
+        current.removeAllListeners("message");
+        current.removeAllListeners("exit");
+        if (discard) { current.kill("SIGKILL"); child = undefined; }
+        results[job.id] = result;
+        console.log(`${result.stage.padEnd(8)} ${job.label}`);
+        take();
+      };
+      const lost = (cause: string) => finish({ id: job.id, stage: "compile", causes: [cause], todos: [] }, true);
+      const timer = setTimeout(() => lost(`timed out after ${timeoutMs / 1000} s`), timeoutMs);
+      current.once("message", message => finish(message as Result, false));
+      current.once("exit", (code, signal) => lost(`compiler process died (${signal ?? code})`));
+      current.send(job);
+    };
+    take();
+  });
+  return Promise.all(Array.from({ length: workers }, lane)).then(() => results);
+}
+
+/** The ES module build of each installed package */
+function findPackages(project: string): Pkg[] {
+  const lock = JSON.parse(fs.readFileSync(path.join(project, "package-lock.json"), "utf-8"));
+  return Object.keys(lock.packages).filter(Boolean).sort().map(key => {
+    const root = path.join(project, key);
+    const found: string[] = [];
+    (function walk(dir: string) {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) { if (entry.name !== "node_modules") walk(full); }
+        else found.push(full);
+      }
+    })(root);
+    const js = found.filter(f => f.endsWith(".js"));
+    const mjs = found.filter(f => f.endsWith(".mjs"));
+    // Packages that ship both builds mark the ES one with .mjs
+    const files = (mjs.length * 2 >= js.length && mjs.length > 0 ? mjs : js).sort();
+    return { name: key.replace(/^node_modules\//, "").replace(/\/node_modules\//g, " > "), version: lock.packages[key].version, files };
+  }).filter(p => p.files.length > 0);
+}
+
+function table(header: string[], rows: (string | number)[][]): string {
+  const line = (cells: (string | number)[]) => `| ${cells.map(c => String(c).replace(/\|/g, "\\|")).join(" | ")} |`;
+  return [line(header), line(header.map(() => "---")), ...rows.map(line)].join("\n");
+}
+
+async function main(project: string, ilasm: string, reportFile: string) {
+  const packages = findPackages(project);
+  const relative = (file: string) => path.relative(path.join(project, "node_modules"), file);
+
+  const files = packages.flatMap(p => p.files.map(file => ({ pkg: p, file })));
+  const fileResults = await runAll(
+    files.map((f, id) => ({ id, label: relative(f.file), files: [f.file], ilasm, standIns: true })), 4, 120_000);
+  const packageResults = await runAll(
+    packages.map((p, id) => ({ id, label: `package ${p.name}`, files: p.files, ilasm, standIns: false })), 2, 600_000);
+
+  const rows = packages.map((p, i) => {
+    const own = fileResults.filter((_, j) => files[j].pkg === p);
+    const whole = packageResults[i];
+    return {
+      p, whole,
+      clean: own.filter(r => r.stage === "ok" && r.todos.length === 0).length,
+      todo: own.filter(r => r.stage === "ok" && r.todos.length > 0).length,
+      compile: own.filter(r => r.stage === "compile").length,
+      assemble: own.filter(r => r.stage === "assemble").length,
+    };
+  }).sort((a, b) => b.p.files.length - a.p.files.length);
+  const total = (key: "clean" | "todo" | "compile" | "assemble") => rows.reduce((sum, r) => sum + r[key], 0);
+
+  const causes = new Map<string, { stage: string; files: string[] }>();
+  const add = (stage: string, cause: string, file: string) => {
+    const key = `${stage}\0${cause}`;
+    if (!causes.has(key)) causes.set(key, { stage, files: [] });
+    causes.get(key)!.files.push(file);
+  };
+  fileResults.forEach((r, i) => {
+    r.causes.forEach(c => add(r.stage, c, relative(files[i].file)));
+    r.todos.forEach(t => add("silently skipped", t, relative(files[i].file)));
+  });
+
+  const report = [
+    "# Whole-SDK build report",
+    "",
+    "Generated by `sh build/report/run.sh`; do not edit by hand.",
+    `Compiler: bielu/TsClr \`${process.env.TSCLR_COMMIT}\`. Packages: \`build/report/package-lock.json\`.`,
+    "",
+    "**This measures whether code compiles and assembles, not whether it runs.** `ilasm` does not verify",
+    "the IL, so a file counted here as clean can still fail when loaded or return wrong results.",
+    "Each file is compiled on its own, with empty stand-ins for the files it imports; the whole-package",
+    "column compiles all files of a package together, without stand-ins.",
+    "",
+    `## Summary: ${total("clean")} of ${files.length} files build cleanly`,
+    "",
+    table(["Package", "Version", "Files", "Clean", "Silently skipped code", "Compile fails", "Assembly fails", "Whole package"],
+      [
+        ...rows.map(r => [r.p.name, r.p.version, r.p.files.length, r.clean, r.todo, r.compile, r.assemble,
+          r.whole.stage !== "ok" ? `${r.whole.stage} fails` : r.whole.todos.length ? "assembles, code skipped" : "assembles"]),
+        ["**Total**", "", files.length, total("clean"), total("todo"), total("compile"), total("assemble"), ""],
+      ]),
+    "",
+    "## Causes in single files",
+    "",
+    "A file can appear under several causes.",
+    "",
+    table(["Stage", "Cause", "Files", "Example"],
+      [...causes].sort(([a, x], [b, y]) => y.files.length - x.files.length || a.localeCompare(b))
+        .map(([key, v]) => [v.stage, `\`${key.split("\0")[1].replace(/`/g, "'")}\``, v.files.length, v.files[0]])),
+    "",
+    "## Whole-package failures",
+    "",
+    "The compiler stops at its first error, so a package may have further problems behind the one shown.",
+    "",
+    ...rows.filter(r => r.whole.stage !== "ok").flatMap(r =>
+      [`- **${r.p.name}** (${r.whole.stage}): ${r.whole.causes.map(c => `\`${c.replace(/`/g, "'")}\``).join("; ")}`]),
+    "",
+    "## Files that do not build cleanly",
+    "",
+    ...fileResults.flatMap((r, i) => r.stage === "ok" && r.todos.length === 0 ? []
+      : [`- \`${relative(files[i].file)}\`: ${r.stage === "ok" ? `skipped ${r.todos.join(", ")}` : `${r.stage} fails`}`]),
+    "",
+  ].join("\n");
+  fs.writeFileSync(reportFile, report);
+}
+
+if (process.argv[2] === "--worker") {
+  process.on("message", job => process.send!(run(job as Job)));
+} else {
+  const [project, ilasm, reportFile] = process.argv.slice(2);
+  main(project, ilasm, reportFile).catch(err => { console.error(err); process.exit(1); });
+}

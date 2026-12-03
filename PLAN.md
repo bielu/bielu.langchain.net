@@ -16,23 +16,23 @@ Compile all of the LangChain.js SDK with [TsClr](https://github.com/davidwhitney
 
 Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streaming), async calls from C#, model calls over the network, tools, `langchain` agents, LangGraph.
 
+**Build level** ([report](docs/build-report.md)): 1,044 of 1,088 published files compile and assemble on their own. 16 more assemble with code silently left out, 25 fail to compile and 3 fail to assemble. Of the 21 packages, 12 assemble as a whole; none of the six largest does.
+
 ## Scope
 
-Assumed: the `langchain` package and everything it installs. Versions from a clean install on 2026-12-03:
+Assumed: the `langchain` package and everything it installs. Versions are pinned in `build/report/package-lock.json`:
 
-| Package | JavaScript files | State |
-|---|---|---|
-| `@langchain/core` 1.5.1 | 324 | source assembles; mostly never run |
-| `langsmith` 0.14.3 | 294 | not tried |
-| `zod` 4.6.7 | 124 | failed (`BREAK_TARGET`, since fixed); not retried |
-| `@langchain/langgraph-sdk` 1.17.0 | 115 | not tried |
-| `@langchain/langgraph` 1.7.7 | 92 | not tried |
-| `langchain` 1.6.9 | 76 | not tried |
-| `@cfworker/json-schema` 4.1.7 | 18 | failed on a regular expression; not retried |
-| `@langchain/langgraph-checkpoint` 1.2.3 | 15 | not tried |
-| `js-tiktoken`, `p-queue`, `eventemitter3`, `mustache`, `base64-js`, and 5 others | about 28 | `mustache` worked; `p-queue` failed |
-
-About 1,090 files in total; `@langchain/core` is under a third.
+| Package | JavaScript files | Clean on their own | Whole package |
+|---|---|---|---|
+| `@langchain/core` 1.5.1 | 324 | 321 | compile fails |
+| `langsmith` 0.14.3 | 297 | 276 | compile fails |
+| `zod` 4.6.7 | 124 | 119 | assembly fails |
+| `@langchain/langgraph-sdk` 1.17.0 | 104 | 99 | compile fails |
+| `@langchain/langgraph` 1.7.7 | 92 | 88 | compile fails |
+| `langchain` 1.6.9 | 76 | 72 | compile fails |
+| `@cfworker/json-schema` 4.1.7 | 18 | 18 | assembles |
+| `@langchain/langgraph-checkpoint` 1.2.3 | 15 | 14 | compile fails |
+| 13 small packages | 38 | 37 | all but `js-tiktoken` and one `eventemitter3` assemble |
 
 **Not in scope unless asked:** the 30-odd provider packages (`libs/providers`), `langchain-classic`, text splitters and MCP adapters. Models come from .NET through `Microsoft.Extensions.AI` `IChatClient`.
 
@@ -48,7 +48,7 @@ Each package passes three levels, and is only "done" at the third:
 
 | # | Milestone | Done when |
 |---|---|---|
-| 1 | **Whole-SDK build report.** One command compiles every package in scope and lists failures by cause | the report is in the repo and rerunnable |
+| 1 | **Whole-SDK build report** (done). `sh build/report/run.sh` compiles every package in scope and lists failures by cause | the report is in the repo and rerunnable |
 | 2 | **npm package resolution.** The build follows `import "zod"` and package `exports` maps, into one or several assemblies | the dependency graph of `langchain` is collected with nothing skipped |
 | 3 | **Everything builds** | level 1 for all packages |
 | 4 | **Everything loads** | level 2 for all packages |
@@ -67,7 +67,7 @@ Milestones 1 to 4 widen what compiles. Milestones 5 to 8 can proceed on `core` a
 - **`AsyncLocalStorage`** is missing, and LangGraph is expected to need it (not yet checked).
 - **Upstream.** 16 pull requests to TsClr are open with no response, so the work may stay on the fork.
 - **Licence.** TsClr has no licence file. Settle this with its author before distributing binaries or publishing a package.
-- **Effort.** Months, not days; milestone 1 will give the first grounded estimate.
+- **Effort.** Months, not days. The build report shows building is a short list of causes; loading and behaving are still unmeasured and are likely the larger part.
 - **Fallback.** If LangGraph proves impractical, write the agent loop in C# and use compiled `core` for prompts, messages and parsers.
 
 ## Working rules

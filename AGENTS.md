@@ -14,6 +14,7 @@ An attempt to compile the LangChain.js SDK to .NET with TsClr and offer it as a 
 | `src/Bielu.LangChain.Tests` | xUnit and Shouldly tests |
 | `src/Bielu.LangChain.ApiService`, `.AppHost`, `.ServiceDefaults` | Example application on .NET Aspire |
 | `build/` | Docker build of the compiled DLL; `build/Dockerfile` pins the TsClr and LangChain commits |
+| `build/report/` | `sh build/report/run.sh` regenerates `docs/build-report.md` |
 | `examples/` | Runnable examples |
 | `spike/` | Throwaway experiments and probes |
 | `docs/` | Findings log |
