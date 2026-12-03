@@ -39,4 +39,7 @@ jobs:
       - name: Test
         run: dotnet test src/Bielu.LangChain.slnx -c Release --no-build
       - name: Run the console example
-        run: sh examples/human-message/run-docker.sh | tee example.txt && grep -q "^type: human" example.txt
+        run: |
+          set -eo pipefail
+          sh examples/human-message/run-docker.sh | tee example.txt
+          grep -q "^type: human" example.txt
