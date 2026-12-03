@@ -30,7 +30,8 @@ Then open `/messages/human?content=hi` on the `apiservice` resource (`http://loc
 | `build/` | Docker build of the compiled DLL |
 | `examples/` | [HumanMessage as a console program](examples/human-message/) |
 | `spike/` | Experiments and probe programs |
-| [PLAN.md](PLAN.md) | Findings and plan |
+| [PLAN.md](PLAN.md) | Plan: compile the whole SDK |
+| [docs/findings-log.md](docs/findings-log.md) | Findings so far |
 
 ## Limits
 

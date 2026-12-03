@@ -1,136 +1,77 @@
-# Compiling LangChain.js to a .NET library: Phase 0 results and plan
+# Plan: compile the whole LangChain SDK for .NET
 
-Date: 2026-12-02. Decision so far: **compile** (not a sidecar or a rewrite).
+Updated 2026-12-03. History and evidence: [docs/findings-log.md](docs/findings-log.md).
 
-Versions: [TsClr](https://github.com/davidwhitney/TsClr) `b9cc2d5`, [SharpTS](https://github.com/nickna/SharpTS) 1.0.12, [LangChain.js](https://github.com/langchain-ai/langchainjs) `d3ab8fc` (`@langchain/core` 1.5.1). All experiments ran in Docker (Linux, .NET 10); see `spike/`.
+## Goal
 
-## Result
+Compile all of the LangChain.js SDK with [TsClr](https://github.com/davidwhitney/TsClr) and offer it as a .NET library, with enough working to build a full agent in the example project.
 
-**Neither compiler can build `@langchain/core` today.** SharpTS looks like the better base, but it has its own gaps.
+## Where we are
 
-## Language probes
+| Works | Evidence |
+|---|---|
+| `HumanMessage`, called from C# through Aspire | `src/`, `examples/human-message/` |
+| `PromptTemplate` formatting (fork branch `poc/shared-construction` only; not yet in the pinned build) | `spike/app-prompt-template/` |
+| `@langchain/core` source assembles into a DLL (241 files). Assembling is not running | `spike/run-core.sh` |
 
-| Probe | TsClr | SharpTS |
+Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streaming), async calls from C#, model calls over the network, tools, `langchain` agents, LangGraph.
+
+## Scope
+
+Assumed: the `langchain` package and everything it installs. Versions from a clean install on 2026-12-03:
+
+| Package | JavaScript files | State |
 |---|---|---|
-| Classes, private field, generics, `extends Error` | pass | **compile error** on `extends Error` ("Superclass must be a class") |
-| Async ordering | **wrong**: each async call runs to completion before the caller continues | **wrong**: top-level caller line prints last |
-| `await` longer than 30 s | **wrong**: returns `undefined`, exit 0 | not tested: type checker rejected `setTimeout` with a `() => void` callback |
-| Generator `finally` on `break` | **wrong**: never runs | **wrong**: never runs |
-| Async generator with `for await` (simple case) | pass | pass |
-| Custom `Symbol.asyncIterator` | **fail** | pass |
-| `AsyncLocalStorage` | **fail** | pass (one simple case) |
-| Streams, `structuredClone`, `crypto.randomUUID`, `\p{L}` | pass | **fail** on `crypto` (null) |
-| Same file names in two folders | pass inside a dependency | pass |
+| `@langchain/core` 1.5.1 | 324 | source assembles; mostly never run |
+| `langsmith` 0.14.3 | 294 | not tried |
+| `zod` 4.6.7 | 124 | failed (`BREAK_TARGET`, since fixed); not retried |
+| `@langchain/langgraph-sdk` 1.17.0 | 115 | not tried |
+| `@langchain/langgraph` 1.7.7 | 92 | not tried |
+| `langchain` 1.6.9 | 76 | not tried |
+| `@cfworker/json-schema` 4.1.7 | 18 | failed on a regular expression; not retried |
+| `@langchain/langgraph-checkpoint` 1.2.3 | 15 | not tried |
+| `js-tiktoken`, `p-queue`, `eventemitter3`, `mustache`, `base64-js`, and 5 others | about 28 | `mustache` worked; `p-queue` failed |
 
-Passing probes are small. They do not show that a feature is complete.
+About 1,090 files in total; `@langchain/core` is under a third.
 
-## Real packages
+**Not in scope unless asked:** the 30-odd provider packages (`libs/providers`), `langchain-classic`, text splitters and MCP adapters. Models come from .NET through `Microsoft.Extensions.AI` `IChatClient`.
 
-| Package | TsClr | SharpTS (first error only) |
+## Definition of done
+
+Each package passes three levels, and is only "done" at the third:
+
+1. **Builds:** every file compiles and the DLL assembles.
+2. **Loads:** all modules initialise.
+3. **Behaves:** selected programs, and then the package's own unit tests, give the same results as Node.
+
+## Milestones
+
+| # | Milestone | Done when |
 |---|---|---|
-| `mustache` | **works** | parse error |
-| `p-queue@6` | runtime error, "is not a constructor" | compiles; cannot load `eventemitter3` |
-| `@cfworker/json-schema` | .NET rejects a regex at init | type errors on its JavaScript |
-| `zod` 4.6.7 | invalid IL: missing `BREAK_TARGET` label | "Unterminated regex literal" |
-| `@langchain/core/messages` | subpath not followed (2 files collected) | parse error inside `zod` |
+| 1 | **Whole-SDK build report.** One command compiles every package in scope and lists failures by cause | the report is in the repo and rerunnable |
+| 2 | **npm package resolution.** The build follows `import "zod"` and package `exports` maps, into one or several assemblies | the dependency graph of `langchain` is collected with nothing skipped |
+| 3 | **Everything builds** | level 1 for all packages |
+| 4 | **Everything loads** | level 2 for all packages |
+| 5 | **Async from C#.** The wrapper runs the JavaScript event loop and returns `Task` | an async LangChain call is awaited from the API service |
+| 6 | **Chains** | `prompt → fake model → output parser` matches Node, including streaming |
+| 7 | **Real model** through `IChatClient` | a real response reaches C# |
+| 8 | **Tools** defined as C# delegates | a model calls one |
+| 9 | **Agent** with `createAgent` and LangGraph | an agent completes a tool loop in the example project |
+| 10 | **Conformance** | LangChain's unit tests run, with a tracked pass rate |
 
-## `@langchain/core` source
+Milestones 1 to 4 widen what compiles. Milestones 5 to 8 can proceed on `core` alongside them.
 
-- **TsClr:** 221 of 241 files produce IL on their own. The 20 failures include `export default` / `export =` assignments (15) and namespace declarations. Assembling the 221 into one DLL then fails with "Duplicate method declaration". More errors may sit behind these.
-- **SharpTS:** stops at a parse error in `utils/namespace.ts:118`.
+## Known risks
 
-## Other TsClr findings
+- **Compiler maturity.** Every new area has exposed several TsClr bugs, some giving wrong values with no error. Loading is no proof of correct behaviour, hence level 3.
+- **`AsyncLocalStorage`** is missing, and LangGraph is expected to need it (not yet checked).
+- **Upstream.** 15 pull requests to TsClr are open with no response, so the work may stay on the fork.
+- **Licence.** TsClr has no licence file. Settle this with its author before distributing binaries or publishing a package.
+- **Effort.** Months, not days; milestone 1 will give the first grounded estimate.
+- **Fallback.** If LangGraph proves impractical, write the agent loop in C# and use compiled `core` for prompts, messages and parsers.
 
-- A relative import in your own project fails to build (`Reference to undefined class './other'`). The CLI compiles only the entry file. Relative imports did work inside a dependency.
-- test262 quick sample: 34 passed, 5 failed, 11 skipped (87.2%).
-- Its unit tests (`vitest`) did not finish within the time limit, so their state is unknown.
-- From source reading, not tested: generators block a thread-pool thread each; runtime state is `[ThreadStatic]` or static; no typed C# API is generated.
+## Working rules
 
-## Choosing the compiler
-
-| | TsClr | SharpTS |
-|---|---|---|
-| License | none detected by GitHub (`package.json` says ISC) | MIT |
-| Last push | 2026-05-01 | 2026-12-01 |
-| Stars | 2 | 169 |
-| Written in | TypeScript, emits IL text | C#, emits IL directly |
-
-**Recommendation: switch to SharpTS.** It is licensed, active, written in C#, and passed the async iteration and context probes that TsClr failed. Both need work on async semantics. SharpTS currently fails earlier on real packages, so this is a judgement about the base to invest in, not about what runs today.
-
-## Plan
-
-Effort figures are rough guesses for one developer who knows compilers and .NET.
-
-### Step 1: size the gap (1 to 2 weeks)
-
-1. Reduce each SharpTS failure above to a minimal repro and report it upstream.
-2. Patch or stub locally to get past each first error, and count what lies behind it.
-3. Ask the maintainer whether LangChain.js is a target they would accept work for.
-
-**Gate:** continue if the error count falls steadily and fixes are accepted upstream, or a fork is acceptable.
-
-### Step 2: compiler fixes (3 to 6 months)
-
-1. Parser and type checker: compile the dependencies' published JavaScript and `core`'s TypeScript without errors. The checker should not block valid JavaScript.
-2. Event loop ordering: callers continue at the first `await`.
-3. Generator cleanup on early exit, `extends Error`, Web Crypto.
-4. Module resolution for transitive packages.
-
-### Step 3: `@langchain/core` (2 to 4 months)
-
-Dependencies from the leaves up (`mustache`, `eventemitter3`, `p-queue`, `@cfworker/json-schema`, `zod`), then `messages`, `prompts`, `output_parsers`, `runnables`, `language_models`, `tools`. Measure by LangChain's own unit tests. Leave `langsmith` tracing out at first if it separates cleanly.
-
-### Step 4: .NET library surface (1 to 3 months)
-
-C# facade with `Task<T>`, `IAsyncEnumerable<T>` and `CancellationToken`; a `Microsoft.Extensions.AI` `IChatClient` adapter so provider SDKs need not be compiled; NuGet packaging and pinned upstream versions.
-
-### Later
-
-`langchain` agents depend on LangGraph.js, which has not been examined.
-
-## First milestone
-
-A C# console app that streams tokens from a fake chat model through a `RunnableSequence` as `IAsyncEnumerable<string>`.
-
-## Progress since Phase 0 (2026-12-02)
-
-Decision: **stay with TsClr** and fix it. This supersedes the recommendation above.
-
-- TsClr has async support, but `await` runs synchronously. Its own `specs/09-async-concurrency.md` describes state machines, which are not implemented.
-- Idea under test: rewrite async and generator functions into state machines with Babel before TsClr compiles them. With fixes #1 to #6 combined, **all probes in `spike/probes-async`, `probes-done` and `probes-agen` match Node**. These are small cases; LangChain has not been recompiled yet.
-- Confirmed bug: computed calls (`obj[key]()`) lose `this`. Fix submitted as PR [davidwhitney/TsClr#1](https://github.com/davidwhitney/TsClr/pull/1); full suite shows no regression.
-- Confirmed bug: a named function expression cannot see its own name. Fix verified by its test and `spike/probes-nfe/n.js`, submitted as PR [davidwhitney/TsClr#2](https://github.com/davidwhitney/TsClr/pull/2); full suite shows no regression.
-- Confirmed bug: `fn.apply(this, arguments)` passed no arguments (`spike/probes-args/a.js`). PR [davidwhitney/TsClr#3](https://github.com/davidwhitney/TsClr/pull/3); full suite 759/759.
-- Confirmed bug: a parameter or local sharing a function name gave invalid IL or wrong values. PR [davidwhitney/TsClr#4](https://github.com/davidwhitney/TsClr/pull/4); full suite shows no regression.
-- Confirmed bug: `for...of` did not close the iterator on early exit. PR [davidwhitney/TsClr#5](https://github.com/davidwhitney/TsClr/pull/5); no suite regression.
-- Confirmed bug: writes from two or more function levels down were lost. PR [davidwhitney/TsClr#6](https://github.com/davidwhitney/TsClr/pull/6); suite 759/759.
-- Confirmed bug: an exported overloaded function failed with "Duplicate method declaration". PR [davidwhitney/TsClr#7](https://github.com/davidwhitney/TsClr/pull/7).
-- Confirmed bug: a `break` nested inside a `switch` clause gave invalid IL or left the enclosing loop. PR [davidwhitney/TsClr#8](https://github.com/davidwhitney/TsClr/pull/8).
-- The Babel pass is now a compiler option, `--lower-async` ([bielu/TsClr feature/lower-async](https://github.com/bielu/TsClr/tree/feature/lower-async), not submitted upstream). With it all 16 async probes match Node, including a 32 s await.
-- Verification (`spike/verify-prs.sh`, `spike/verify-fail.sh`, from the published branches): each of the 8 new tests fails on `main` and passes on its branch; each branch passes the full suite (759/759); all 8 merged pass 766/766; unfixed `main` passes 758/758. The merge does not include `--lower-async`.
-- `@langchain/core` with `--lower-async` (fixes #1 to #6 only): does not build yet. Babel failed to rewrite 32 files; 20 of 241 files do not lower (`export =`/`export default` expressions 15, namespaces 2, other 3); the other 221 assemble with duplicate method errors (#7 addresses one cause) and a missing `BREAK_TARGET` label (#8 addresses it). Not rerun since #7 and #8.
-- Next: fix the Babel rewrite failures, then rerun `@langchain/core`.
-
-### 2026-12-03: `@langchain/core` builds
-
-- With `--lower-async` and all fixes on the combined branch ([bielu/TsClr feature/lower-async](https://github.com/bielu/TsClr/tree/feature/lower-async)), all 241 source files of `@langchain/core` compile and `ilasm` builds the DLL with no errors (`spike/run-core.sh`).
-- **Not yet shown:** that the DLL loads or behaves correctly. Dependencies (`zod`, `p-queue` and others) are not included. Module initialisation order and how relative imports and `export * from` are resolved are unchecked.
-- New fixes: [#9](https://github.com/davidwhitney/TsClr/pull/9) `Symbol.iterator` on built-ins; `export default <expression>` and ambient `declare` statements (fork branches, suites pending).
-- Docker memory raised to 8 GB.
-- Baseline suite on `b9cc2d5`: 757 of 758 pass, with intermittent failures. It finishes when run alone in a container.
-- Running several test containers at once exhausted Docker's memory; run one at a time.
-
-## Open questions
-
-1. Switch to SharpTS, or stay with TsClr?
-2. Which LangChain features are required first?
-3. Upstream contributions, or a private fork?
-- **Later the same day:** `HumanMessage` runs on .NET, as a console [example](examples/human-message/) and called from C# in an Aspire solution under `src/`. This needed two more fixes: extending an imported class, and initialising a derived class's fields after `super()`.
-- PRs [#10](https://github.com/davidwhitney/TsClr/pull/10) (`export default <expression>`) and [#11](https://github.com/davidwhitney/TsClr/pull/11) (ambient declarations) are open. The two newest fixes are on fork branches, suites pending.
-
-### Next target: `PromptTemplate` (does not work yet)
-
-- `spike/app-prompt-template` pulls in 136 modules and the npm packages `zod`, `p-queue`, `mustache`, `langsmith` and `@cfworker/json-schema`, which are not compiled.
-- Fixed on the way: `import * as ns` from a compiled module, built-in parent classes, and module initialisation order (a `keepModuleOrder` option on the fork). All 136 modules now initialise.
-- **Blocker:** TsClr builds a parent class as a separate object and copies its properties onto the child. A parent constructor therefore cannot call methods the subclass overrides, and its `this` is not the instance (`spike/probes-super/s.ts`). `BasePromptTemplate` does the former, and so fails. This needs construction in TsClr to be reworked.
-- [#12](https://github.com/davidwhitney/TsClr/pull/12) (field order) is open.
+- One fix per branch, with a test that fails without it; full test suite before a pull request.
+- Larger design changes stay on the fork until proven.
+- `build/Dockerfile` pins a compiler commit that is known to work; move it only after the examples pass.
