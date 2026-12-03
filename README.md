@@ -30,7 +30,7 @@ Then open `/messages/human?content=hi` on the `apiservice` resource (`http://loc
 | `src/Bielu.LangChain.ApiService` | Minimal API using the wrapper |
 | `src/Bielu.LangChain.AppHost`, `...ServiceDefaults` | .NET Aspire host and shared defaults |
 | `build/` | Docker build of the compiled DLL |
-| `examples/` | [HumanMessage as a console program](examples/human-message/) |
+| `examples/` | Console programs: [HumanMessage](examples/human-message/), [PromptTemplate](examples/prompt-template/) |
 | `spike/` | Experiments and probe programs |
 | [PLAN.md](PLAN.md) | Plan: compile the whole SDK |
 | [docs/findings-log.md](docs/findings-log.md) | Findings so far |
