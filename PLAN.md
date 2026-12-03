@@ -11,7 +11,7 @@ Compile all of the LangChain.js SDK with [TsClr](https://github.com/davidwhitney
 | Works | Evidence |
 |---|---|
 | `HumanMessage`, called from C# through Aspire | `src/`, `examples/human-message/` |
-| `PromptTemplate` formatting (fork branch `poc/shared-construction` only; not yet in the pinned build) | `spike/app-prompt-template/` |
+| `PromptTemplate` formatting, as a console program | `examples/prompt-template/` |
 | `@langchain/core` source assembles into a DLL (241 files). Assembling is not running | `spike/run-core.sh` |
 
 Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streaming), async calls from C#, model calls over the network, tools, `langchain` agents, LangGraph.
@@ -65,7 +65,7 @@ Milestones 1 to 4 widen what compiles. Milestones 5 to 8 can proceed on `core` a
 
 - **Compiler maturity.** Every new area has exposed several TsClr bugs, some giving wrong values with no error. Loading is no proof of correct behaviour, hence level 3.
 - **`AsyncLocalStorage`** is missing, and LangGraph is expected to need it (not yet checked).
-- **Upstream.** 15 pull requests to TsClr are open with no response, so the work may stay on the fork.
+- **Upstream.** 16 pull requests to TsClr are open with no response, so the work may stay on the fork.
 - **Licence.** TsClr has no licence file. Settle this with its author before distributing binaries or publishing a package.
 - **Effort.** Months, not days; milestone 1 will give the first grounded estimate.
 - **Fallback.** If LangGraph proves impractical, write the agent loop in C# and use compiled `core` for prompts, messages and parsers.

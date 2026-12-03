@@ -43,3 +43,8 @@ jobs:
           set -eo pipefail
           sh examples/human-message/run-docker.sh | tee example.txt
           grep -q "^type: human" example.txt
+      - name: Run the prompt template example
+        run: |
+          set -eo pipefail
+          sh examples/prompt-template/run-docker.sh | tee prompt.txt
+          grep -q "^formatted: Tell me a short fact about .NET." prompt.txt
