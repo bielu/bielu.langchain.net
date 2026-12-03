@@ -38,6 +38,11 @@ const result = compile({ inputFiles: ordered, assemblyName, outputDir: outDir, p
 const failed = result.diagnostics.filter(d => d.includes("lowering failed"));
 if (failed.length > 0) throw new Error(failed.join("\n"));
 
+// The compiler writes a comment where it cannot emit something and carries on,
+// which would give a library that runs and does the wrong thing
+const skipped = [...new Set([...result.il.matchAll(/// TODO(?: expression)?: (w+)/g)].map(m => m[1]))];
+if (skipped.length > 0) throw new Error(`the compiler left out code: ${skipped.join(", ")}`);
+
 fs.mkdirSync(outDir, { recursive: true });
 // A library has no entry point of its own; the host calls TsClr.EntryPoint
 const il = outputType === "Library" ? result.il.replace(/^\s*\.entrypoint\s*$/m, "") : result.il;
