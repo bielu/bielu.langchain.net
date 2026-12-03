@@ -231,7 +231,7 @@ async function main(project: string, ilasm: string, reportFile: string) {
     "",
     table(["Stage", "Cause", "Files", "Example file", "Example message"],
       [...causes].sort(([a, x], [b, y]) => y.files.length - x.files.length || a.localeCompare(b))
-        .map(([key, v]) => [v.stage, code(key.split(" ")[1]), v.files.length, v.files[0], code(v.message)])),
+        .map(([key, v]) => [v.stage, code(key.split("\0")[1]), v.files.length, v.files[0], code(v.message)])),
     "",
     "## Whole-package failures",
     "",
