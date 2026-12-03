@@ -2,3 +2,4 @@
 tsclr/
 tsclr-*/
 spike/suite-results*.txt
+spike/out-core/

@@ -104,7 +104,12 @@ Decision: **stay with TsClr** and fix it. This supersedes the recommendation abo
 - Confirmed bug: a parameter or local sharing a function name gave invalid IL or wrong values. PR [davidwhitney/TsClr#4](https://github.com/davidwhitney/TsClr/pull/4); full suite shows no regression.
 - Confirmed bug: `for...of` did not close the iterator on early exit. PR [davidwhitney/TsClr#5](https://github.com/davidwhitney/TsClr/pull/5); no suite regression.
 - Confirmed bug: writes from two or more function levels down were lost. PR [davidwhitney/TsClr#6](https://github.com/davidwhitney/TsClr/pull/6); suite 759/759.
-- Next: make the Babel pass part of the compile, then rerun `@langchain/core`.
+- Confirmed bug: an exported overloaded function failed with "Duplicate method declaration". PR [davidwhitney/TsClr#7](https://github.com/davidwhitney/TsClr/pull/7).
+- Confirmed bug: a `break` nested inside a `switch` clause gave invalid IL or left the enclosing loop. PR [davidwhitney/TsClr#8](https://github.com/davidwhitney/TsClr/pull/8).
+- The Babel pass is now a compiler option, `--lower-async` ([bielu/TsClr feature/lower-async](https://github.com/bielu/TsClr/tree/feature/lower-async), not submitted upstream). With it all 16 async probes match Node, including a 32 s await.
+- Verification (`spike/verify-prs.sh`, `spike/verify-fail.sh`, from the published branches): each of the 8 new tests fails on `main` and passes on its branch; each branch passes the full suite (759/759); all 8 merged pass 766/766; unfixed `main` passes 758/758. The merge does not include `--lower-async`.
+- `@langchain/core` with `--lower-async` (fixes #1 to #6 only): does not build yet. Babel failed to rewrite 32 files; 20 of 241 files do not lower (`export =`/`export default` expressions 15, namespaces 2, other 3); the other 221 assemble with duplicate method errors (#7 addresses one cause) and a missing `BREAK_TARGET` label (#8 addresses it). Not rerun since #7 and #8.
+- Next: fix the Babel rewrite failures, then rerun `@langchain/core`.
 - Baseline suite on `b9cc2d5`: 757 of 758 pass, with intermittent failures. It finishes when run alone in a container.
 - Running several test containers at once exhausted Docker's memory; run one at a time.
 
