@@ -110,6 +110,13 @@ Decision: **stay with TsClr** and fix it. This supersedes the recommendation abo
 - Verification (`spike/verify-prs.sh`, `spike/verify-fail.sh`, from the published branches): each of the 8 new tests fails on `main` and passes on its branch; each branch passes the full suite (759/759); all 8 merged pass 766/766; unfixed `main` passes 758/758. The merge does not include `--lower-async`.
 - `@langchain/core` with `--lower-async` (fixes #1 to #6 only): does not build yet. Babel failed to rewrite 32 files; 20 of 241 files do not lower (`export =`/`export default` expressions 15, namespaces 2, other 3); the other 221 assemble with duplicate method errors (#7 addresses one cause) and a missing `BREAK_TARGET` label (#8 addresses it). Not rerun since #7 and #8.
 - Next: fix the Babel rewrite failures, then rerun `@langchain/core`.
+
+### 2026-12-03: `@langchain/core` builds
+
+- With `--lower-async` and all fixes on the combined branch ([bielu/TsClr feature/lower-async](https://github.com/bielu/TsClr/tree/feature/lower-async)), all 241 source files of `@langchain/core` compile and `ilasm` builds the DLL with no errors (`spike/run-core.sh`).
+- **Not yet shown:** that the DLL loads or behaves correctly. Dependencies (`zod`, `p-queue` and others) are not included. Module initialisation order and how relative imports and `export * from` are resolved are unchecked.
+- New fixes: [#9](https://github.com/davidwhitney/TsClr/pull/9) `Symbol.iterator` on built-ins; `export default <expression>` and ambient `declare` statements (fork branches, suites pending).
+- Docker memory raised to 8 GB.
 - Baseline suite on `b9cc2d5`: 757 of 758 pass, with intermittent failures. It finishes when run alone in a container.
 - Running several test containers at once exhausted Docker's memory; run one at a time.
 

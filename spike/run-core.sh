@@ -1,5 +1,5 @@
 # Compiles the whole @langchain/core source with --lower-async and reports where it stops.
-export NODE_OPTIONS=--max-old-space-size=1400
+export NODE_OPTIONS=--max-old-space-size=3072
 cd /work/tsclr
 git clone -q https://github.com/langchain-ai/langchainjs /tmp/lc && git -C /tmp/lc checkout -q d3ab8fc
 cat > core-probe.ts <<'T'
