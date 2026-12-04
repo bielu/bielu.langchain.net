@@ -19,6 +19,6 @@ dotnet format src/Bielu.LangChain.slnx         # CI fails on unformatted code
 
 ## Pull requests
 
-Open them against `main`. A change that depends on an open pull request is stacked: branch from its branch and target it, so each pull request shows only its own changes. Compiler bugs belong in [TsClr](https://github.com/davidwhitney/TsClr): one fix per branch, with a test that fails without it.
+Open them against `main`. A change that depends on an open pull request is stacked: branch from its branch and target it, so each pull request shows only its own changes. Compiler bugs belong in [TsClr](https://github.com/davidwhitney/TsClr): one fix per branch on the fork, with a test that fails without it, listed in [docs/tsclr-fixes.md](docs/tsclr-fixes.md). Ask before opening a pull request upstream.
 
 There is no release process yet, so no changesets are needed.
