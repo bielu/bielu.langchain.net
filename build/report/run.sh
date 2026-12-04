@@ -6,7 +6,9 @@ ROOT=$(pwd -W 2>/dev/null || pwd)
 export MSYS_NO_PATHCONV=1
 docker build -q -t bielu-langchain-build -f build/Dockerfile build
 CONTAINER=$(docker create --memory 7g -v "$ROOT/build:/build:ro" \
+  -v "$ROOT/PLAN.md:/plan/PLAN.md:ro" \
   bielu-langchain-build bash /build/report/run-in-container.sh)
 trap 'docker rm -f "$CONTAINER" >/dev/null' EXIT
 docker start --attach "$CONTAINER"
 docker cp "$CONTAINER:/out/build-report.md" docs/build-report.md
+docker cp "$CONTAINER:/out/progress.svg" docs/progress.svg

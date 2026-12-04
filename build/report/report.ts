@@ -171,6 +171,38 @@ function table(header: string[], rows: (string | number)[][]): string {
   return [line(header), line(header.map(() => "---")), ...rows.map(line)].join("\n");
 }
 
+interface Measure { label: string; done: number; total: number; measured: boolean }
+
+/** Counts the rows of the milestone table in PLAN.md, and those marked (done) */
+function milestones(planFile: string): Measure {
+  const rows = fs.readFileSync(planFile, "utf-8").split("\n").filter(l => /^\| \d+ \| \*\*/.test(l));
+  if (rows.length === 0) throw new Error(`no milestones found in ${planFile}`);
+  return { label: "Milestones", done: rows.filter(l => l.includes("(done)")).length, total: rows.length, measured: true };
+}
+
+/** One bar per measure. Percentages round down, so 100% means all of it. */
+function progressSvg(measures: Measure[]): string {
+  const rows = measures.map((m, i) => {
+    const percent = m.measured ? Math.floor(100 * m.done / m.total) : 0;
+    const value = m.measured ? `${percent}% (${m.done} of ${m.total})` : "not measured";
+    const y = 12 + i * 30;
+    return [
+      `<text x="12" y="${y + 13}">${m.label}</text>`,
+      `<rect x="190" y="${y}" width="300" height="18" rx="4" fill="#d0d7de"/>`,
+      percent > 0 ? `<rect x="190" y="${y}" width="${3 * percent}" height="18" rx="4" fill="#2da44e"/>` : "",
+      `<text x="502" y="${y + 13}">${value}</text>`,
+    ].join("");
+  });
+  const height = 18 + measures.length * 30;
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="660" height="${height}" font-family="sans-serif" font-size="13" fill="#1f2328">`,
+    `<rect width="660" height="${height}" rx="6" fill="#ffffff"/>`,
+    ...rows,
+    "</svg>",
+    "",
+  ].join("\n");
+}
+
 async function main(project: string, ilasm: string, reportFile: string) {
   const packages = findPackages(project);
   const relative = (file: string) => path.relative(path.join(project, "node_modules"), file);
@@ -247,6 +279,15 @@ async function main(project: string, ilasm: string, reportFile: string) {
     "",
   ].join("\n");
   fs.writeFileSync(reportFile, report);
+
+  // Loading and behaviour have no check across the SDK yet, so they are not given a number
+  fs.writeFileSync(path.join(path.dirname(reportFile), "progress.svg"), progressSvg([
+    milestones(process.env.PLAN_FILE!),
+    { label: "Files that build", done: total("clean"), total: files.length, measured: true },
+    { label: "Packages that build whole", done: rows.filter(r => r.whole.stage === "ok" && r.whole.todos.length === 0).length, total: rows.length, measured: true },
+    { label: "Packages that load", done: 0, total: rows.length, measured: false },
+    { label: "Packages that behave", done: 0, total: rows.length, measured: false },
+  ]));
 }
 
 if (process.argv[2] === "--worker") {
