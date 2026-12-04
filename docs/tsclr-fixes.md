@@ -1,16 +1,64 @@
-# TsClr fixes
+# TsClr changes
 
-Every compiler change this project uses lives on a branch of [bielu/TsClr](https://github.com/bielu/TsClr), one per fix, with a test.
+Every compiler change this project uses lives on a branch of [bielu/TsClr](https://github.com/bielu/TsClr).
 A pull request to [davidwhitney/TsClr](https://github.com/davidwhitney/TsClr) is opened only after approval.
+Upstream `main` was `b9cc2d5` when these branches were made.
 
-## On the fork only
+`poc/shared-construction` is the branch `build/Dockerfile` pins. It holds all the changes together.
 
-| Branch | What it does |
-|---|---|
-| `fix/constructor-rest-param` | Collect a constructor rest parameter into an array |
-| `feature/lower-async` | `--lower-async`: rewrite async functions and generators with Babel before compiling |
-| `fix/lower-async-operators` | Lower `?.`, `??` and `??=` for `--lower-async`; this also rewrites them outside async functions in the same file. Based on `feature/lower-async`, so it applies only to the fork |
-| `poc/shared-construction` | Proof of concept: run a parent constructor on the subclass instance. This is the branch `build/Dockerfile` pins, and it holds all the other fixes |
+## Not yet sent upstream
+
+Each section has the title and description for its pull request.
+
+### 1. Collect a constructor rest parameter into an array
+
+- **Branch:** `fix/constructor-rest-param` (`fcc85e9`)
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/classes.test.ts`
+
+> The constructor of a module-level class bound a rest parameter to the single argument at its position,
+> so using it as an array threw.
+
+### 2. Let nested functions in class bodies see themselves
+
+- **Branch:** `fix/method-nested-self-reference`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/method-nested-functions.test.ts`
+
+> In a method, static method or constructor, a function declaration that referred to its own name
+> threw `ReferenceError` or `TypeError`. The step that adds sibling and self references to a declaration's
+> captures ran only for function bodies. Constructors also did not hoist declarations or share them through
+> the closure environment.
+>
+> A nested function that also needs a variable from two levels up depends on #6.
+
+### 3. Add `--lower-async`
+
+- **Branch:** `feature/lower-async`, commits `ee2f876`, `fb4f1b4` and `1755e7a`, then `358959d` from `fix/lower-async-operators`
+- **Ready:** no. The branch is built on top of the open pull requests below, so it needs rebasing once they are decided
+- **Test:** `test/e2e/lower-async.test.ts`
+- **Ask first:** it adds optional Babel dependencies, so the maintainer may prefer another design
+
+> `await` blocked its caller instead of suspending it. With `--lower-async`, files containing async or generator
+> functions are rewritten into state machines with Babel before compiling. A rewritten file loses its type
+> annotations, and syntax such as `?.` and `??` is lowered throughout that file.
+
+### 4. Add a `keepModuleOrder` option
+
+- **Branch:** `feature/lower-async`, commit `1e70d29`
+- **Ready:** no. It has no test of its own
+
+> Callers that have already computed the module evaluation order can ask the compiler to keep it instead of
+> sorting the modules.
+
+### 5. Run a parent constructor on the subclass instance
+
+- **Branch:** `poc/shared-construction`, commit `5cc7205`
+- **Ready:** no. Proof of concept; it changes the runtime and depends on #14
+- **Test:** `test/e2e/shared-construction.test.ts`
+
+> `super()` built a separate parent object and copied its properties, so a parent constructor could not see
+> overrides and its `this` was not the instance. Methods and accessors now live only on the prototype.
 
 ## Sent upstream
 

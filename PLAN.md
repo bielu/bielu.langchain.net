@@ -18,8 +18,6 @@ Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streamin
 
 **Build level** ([report](docs/build-report.md)): 1,075 of 1,088 published files compile and assemble on their own. None assembles with code left out, 10 fail to compile and 3 fail to assemble. Of the 21 packages, 14 assemble as a whole; of the six largest, only `@langchain/langgraph` does.
 
-**Known behaviour bug, not fixed:** inside a class method, a nested function that reassigns its own name throws `ReferenceError`; the same code in a plain function works. `--lower-async` output has this shape, so a nested async generator in a method fails when run, and inside an async caller it can stop with no output.
-
 The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what milestone 2 will compile.
 
 ## Scope
