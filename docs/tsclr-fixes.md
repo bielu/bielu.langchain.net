@@ -9,6 +9,7 @@ A pull request to [davidwhitney/TsClr](https://github.com/davidwhitney/TsClr) is
 |---|---|
 | `fix/constructor-rest-param` | Collect a constructor rest parameter into an array |
 | `feature/lower-async` | `--lower-async`: rewrite async functions and generators with Babel before compiling |
+| `fix/lower-async-operators` | Lower `?.`, `??` and `??=` for `--lower-async`; this also rewrites them outside async functions in the same file. Based on `feature/lower-async`, so it applies only to the fork |
 | `poc/shared-construction` | Proof of concept: run a parent constructor on the subclass instance. This is the branch `build/Dockerfile` pins, and it holds all the other fixes |
 
 ## Sent upstream
