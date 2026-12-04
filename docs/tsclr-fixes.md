@@ -86,6 +86,16 @@ Each section has the title and description for its pull request.
 > An ES module that only mentions `module.exports`, as in a bundled CommonJS wrapper, was treated as CommonJS
 > and given a `default` export beside its own, which `ilasm` rejected.
 
+### 9. Support function declarations inside try and for-of blocks
+
+- **Branch:** `fix/locals-inside-try`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/functions-inside-try.test.ts`
+
+> A function declared inside a `try`, `catch`, `finally` or `for-of` block failed to compile with `Unknown local`:
+> the locals pre-scan read fields that do not exist. Once compiled, such a function could not see its siblings,
+> because a declaration inside a block was not shared through the closure environment.
+
 ## Sent upstream
 
 All were open without a review on 2026-12-04.
