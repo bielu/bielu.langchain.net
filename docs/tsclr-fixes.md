@@ -96,6 +96,16 @@ Each section has the title and description for its pull request.
 > the locals pre-scan read fields that do not exist. Once compiled, such a function could not see its siblings,
 > because a declaration inside a block was not shared through the closure environment.
 
+### 10. Compile `import()` and `import.meta` to stand-ins
+
+- **Branch:** `feature/module-loading-stubs`
+- **Ready:** applies to upstream `main`
+- **Ask first:** it makes unsupported code build and fail when run instead of failing to build
+- **Test:** `test/e2e/module-loading-stubs.test.ts`
+
+> `import()` and `import.meta` stopped compilation. `import(x)` now returns a promise that rejects with
+> "Dynamic import is not supported by compiled code: x", and `import.meta.url` is a placeholder.
+
 ## Sent upstream
 
 All were open without a review on 2026-12-04.

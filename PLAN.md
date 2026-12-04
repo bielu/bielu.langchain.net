@@ -16,7 +16,7 @@ Compile all of the LangChain.js SDK with [TsClr](https://github.com/davidwhitney
 
 Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streaming), async calls from C#, model calls over the network, tools, `langchain` agents, LangGraph.
 
-**Build level** ([report](docs/build-report.md)): 1,079 of 1,088 published files compile and assemble on their own. None assembles with code left out, 9 fail to compile and none fails to assemble. Of the 21 packages, 18 assemble as a whole; of the six largest, `@langchain/core`, `zod` and `@langchain/langgraph` do.
+**Build level** ([report](docs/build-report.md)): all 1,088 published files compile and assemble, and all 21 packages assemble as a whole, each on its own. Nine files, in `langsmith`, `langgraph-sdk` and `langchain`, rely on stand-ins: dynamic `import()` rejects and `import.meta.url` is a placeholder. Imports between packages are not linked yet (milestone 2).
 
 The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what milestone 2 will compile.
 
@@ -27,11 +27,11 @@ Assumed: the `langchain` package and everything it installs. Versions are pinned
 | Package | JavaScript files | Clean on their own | Whole package |
 |---|---|---|---|
 | `@langchain/core` 1.5.1 | 324 | 324 | assembles |
-| `langsmith` 0.14.3 | 297 | 291 | compile fails |
+| `langsmith` 0.14.3 | 297 | 297 | assembles, with stand-ins |
 | `zod` 4.6.7 | 124 | 124 | assembles |
-| `@langchain/langgraph-sdk` 1.17.0 | 104 | 103 | compile fails |
+| `@langchain/langgraph-sdk` 1.17.0 | 104 | 104 | assembles, with stand-ins |
 | `@langchain/langgraph` 1.7.7 | 92 | 92 | assembles |
-| `langchain` 1.6.9 | 76 | 74 | compile fails |
+| `langchain` 1.6.9 | 76 | 76 | assembles, with stand-ins |
 | `@cfworker/json-schema` 4.1.7 | 18 | 18 | assembles |
 | `@langchain/langgraph-checkpoint` 1.2.3 | 15 | 15 | assembles |
 | 13 small packages | 38 | 38 | all assemble |
@@ -52,7 +52,7 @@ Each package passes three levels, and is only "done" at the third:
 |---|---|---|
 | 1 | **Whole-SDK build report** (done). `sh build/report/run.sh` compiles every package in scope and lists failures by cause | the report is in the repo and rerunnable |
 | 2 | **npm package resolution.** The build follows `import "zod"` and package `exports` maps, into one or several assemblies | the dependency graph of `langchain` is collected with nothing skipped |
-| 3 | **Everything builds** | level 1 for all packages |
+| 3 | **Everything builds** (done), with stand-ins in nine files | level 1 for all packages |
 | 4 | **Everything loads** | level 2 for all packages |
 | 5 | **Async from C#.** The wrapper runs the JavaScript event loop and returns `Task` | an async LangChain call is awaited from the API service |
 | 6 | **Chains** | `prompt → fake model → output parser` matches Node, including streaming |
