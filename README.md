@@ -4,7 +4,7 @@
 
 An experiment: can [LangChain.js](https://github.com/langchain-ai/langchainjs) be compiled into a .NET library with [TsClr](https://github.com/davidwhitney/TsClr)?
 
-**Status: early proof of concept.** C# can create a LangChain `HumanMessage` through the compiled code. All of `@langchain/core` also assembles into a DLL, but most of it has never been run. Do not use this as a library.
+**Status: early proof of concept.** C# can create a LangChain `HumanMessage` through the compiled code. All published files of the SDK also compile and assemble, nine of them with stand-ins, but almost none of that code has been run. Do not use this as a library.
 
 ## Progress
 
