@@ -68,6 +68,15 @@ Each section has the title and description for its pull request.
 
 > A module variable named `any`, as in `zod`, made `ilasm` fail with a syntax error.
 
+### 7. Give colliding module names distinct classes
+
+- **Branch:** `fix/duplicate-module-names`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/duplicate-module-names.test.ts`
+
+> Module names drop build directories such as `lib` and `dist`, and the extension, so two files could declare
+> the same class and `ilasm` failed with duplicate declarations.
+
 ## Sent upstream
 
 All were open without a review on 2026-12-04.
