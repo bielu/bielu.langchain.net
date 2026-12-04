@@ -2,7 +2,7 @@
 <rect width="660" height="168" rx="6" fill="#ffffff"/>
 <text x="12" y="25">Milestones</text><rect x="190" y="12" width="300" height="18" rx="4" fill="#d0d7de"/><rect x="190" y="12" width="30" height="18" rx="4" fill="#2da44e"/><text x="502" y="25">10% (1 of 10)</text>
 <text x="12" y="55">Files that build</text><rect x="190" y="42" width="300" height="18" rx="4" fill="#d0d7de"/><rect x="190" y="42" width="294" height="18" rx="4" fill="#2da44e"/><text x="502" y="55">98% (1077 of 1088)</text>
-<text x="12" y="85">Packages that build whole</text><rect x="190" y="72" width="300" height="18" rx="4" fill="#d0d7de"/><rect x="190" y="72" width="213" height="18" rx="4" fill="#2da44e"/><text x="502" y="85">71% (15 of 21)</text>
+<text x="12" y="85">Packages that build whole</text><rect x="190" y="72" width="300" height="18" rx="4" fill="#d0d7de"/><rect x="190" y="72" width="240" height="18" rx="4" fill="#2da44e"/><text x="502" y="85">80% (17 of 21)</text>
 <text x="12" y="115">Packages that load</text><rect x="190" y="102" width="300" height="18" rx="4" fill="#d0d7de"/><text x="502" y="115">not measured</text>
 <text x="12" y="145">Packages that behave</text><rect x="190" y="132" width="300" height="18" rx="4" fill="#d0d7de"/><text x="502" y="145">not measured</text>
 </svg>
