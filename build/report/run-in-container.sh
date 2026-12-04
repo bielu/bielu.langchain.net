@@ -16,4 +16,4 @@ chmod +x "$ILASM"
 
 cd /work/tsclr
 cp /build/report/report.ts ./report.ts
-TSCLR_COMMIT=$(git rev-parse HEAD) node -r ts-node/register/transpile-only report.ts /tmp/sdk "$ILASM" /out/build-report.md
+PLAN_FILE=/plan/PLAN.md TSCLR_COMMIT=$(git rev-parse HEAD) node -r ts-node/register/transpile-only report.ts /tmp/sdk "$ILASM" /out/build-report.md
