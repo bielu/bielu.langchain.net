@@ -60,6 +60,14 @@ Each section has the title and description for its pull request.
 > `super()` built a separate parent object and copied its properties, so a parent constructor could not see
 > overrides and its `this` was not the instance. Methods and accessors now live only on the prototype.
 
+### 6. Quote names that are marshalling or variant keywords
+
+- **Branch:** `fix/il-keyword-names`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/il-keyword-names.test.ts`
+
+> A module variable named `any`, as in `zod`, made `ilasm` fail with a syntax error.
+
 ## Sent upstream
 
 All were open without a review on 2026-12-04.
