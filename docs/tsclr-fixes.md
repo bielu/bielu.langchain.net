@@ -77,6 +77,15 @@ Each section has the title and description for its pull request.
 > Module names drop build directories such as `lib` and `dist`, and the extension, so two files could declare
 > the same class and `ilasm` failed with duplicate declarations.
 
+### 8. Do not add a second default export to an ES module
+
+- **Branch:** `fix/duplicate-default-export`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/duplicate-default-export.test.ts`
+
+> An ES module that only mentions `module.exports`, as in a bundled CommonJS wrapper, was treated as CommonJS
+> and given a `default` export beside its own, which `ilasm` rejected.
+
 ## Sent upstream
 
 All were open without a review on 2026-12-04.

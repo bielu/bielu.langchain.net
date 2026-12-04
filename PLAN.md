@@ -16,7 +16,7 @@ Compile all of the LangChain.js SDK with [TsClr](https://github.com/davidwhitney
 
 Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streaming), async calls from C#, model calls over the network, tools, `langchain` agents, LangGraph.
 
-**Build level** ([report](docs/build-report.md)): 1,077 of 1,088 published files compile and assemble on their own. None assembles with code left out, 10 fail to compile and 1 fails to assemble. Of the 21 packages, 17 assemble as a whole; of the six largest, `@langchain/core`, `zod` and `@langchain/langgraph` do.
+**Build level** ([report](docs/build-report.md)): 1,078 of 1,088 published files compile and assemble on their own. None assembles with code left out, 10 fail to compile and none fails to assemble. Of the 21 packages, 18 assemble as a whole; of the six largest, `@langchain/core`, `zod` and `@langchain/langgraph` do.
 
 The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what milestone 2 will compile.
 
@@ -34,7 +34,7 @@ Assumed: the `langchain` package and everything it installs. Versions are pinned
 | `langchain` 1.6.9 | 76 | 74 | compile fails |
 | `@cfworker/json-schema` 4.1.7 | 18 | 18 | assembles |
 | `@langchain/langgraph-checkpoint` 1.2.3 | 15 | 15 | assembles |
-| 13 small packages | 38 | 37 | all but one `eventemitter3` assemble |
+| 13 small packages | 38 | 38 | all assemble |
 
 **Not in scope unless asked:** the 30-odd provider packages (`libs/providers`), `langchain-classic`, text splitters and MCP adapters. Models come from .NET through `Microsoft.Extensions.AI` `IChatClient`.
 

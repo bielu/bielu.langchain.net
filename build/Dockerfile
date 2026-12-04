@@ -7,6 +7,6 @@ USER build
 WORKDIR /work
 # TsClr fork: fixes not yet merged upstream, --lower-async, and the proof of concept
 # that runs a parent constructor on the subclass instance (poc/shared-construction)
-ARG TSCLR_COMMIT=7bf4141d0d5aed90cfc8411679997c81e70c9a41
+ARG TSCLR_COMMIT=ee10809aaf1d3ce47d6689d3b2b578d3a07a8a4c
 ARG LANGCHAIN_COMMIT=d3ab8fc
 RUN git clone -q https://github.com/bielu/TsClr tsclr  && git -C tsclr checkout -q $TSCLR_COMMIT  && git clone -q https://github.com/langchain-ai/langchainjs langchainjs  && git -C langchainjs checkout -q $LANGCHAIN_COMMIT  && cd tsclr && npm install --ignore-scripts --no-audit --no-fund  && dotnet build src/TsClr.Extensions.PackageShims/TsClr.Extensions.PackageShims.csproj -c Release -v q
