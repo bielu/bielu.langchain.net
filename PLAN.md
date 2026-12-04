@@ -16,7 +16,7 @@ Compile all of the LangChain.js SDK with [TsClr](https://github.com/davidwhitney
 
 Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streaming), async calls from C#, model calls over the network, tools, `langchain` agents, LangGraph.
 
-**Build level** ([report](docs/build-report.md)): 1,044 of 1,088 published files compile and assemble on their own. 16 more assemble with code silently left out, 25 fail to compile and 3 fail to assemble. Of the 21 packages, 12 assemble as a whole; none of the six largest does.
+**Build level** ([report](docs/build-report.md)): 1,060 of 1,088 published files compile and assemble on their own. None assembles with code left out, 25 fail to compile and 3 fail to assemble. Of the 21 packages, 12 assemble as a whole; none of the six largest does.
 
 The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what milestone 2 will compile.
 
@@ -27,8 +27,8 @@ Assumed: the `langchain` package and everything it installs. Versions are pinned
 | Package | JavaScript files | Clean on their own | Whole package |
 |---|---|---|---|
 | `@langchain/core` 1.5.1 | 324 | 321 | compile fails |
-| `langsmith` 0.14.3 | 297 | 276 | compile fails |
-| `zod` 4.6.7 | 124 | 119 | assembly fails |
+| `langsmith` 0.14.3 | 297 | 289 | compile fails |
+| `zod` 4.6.7 | 124 | 122 | assembly fails |
 | `@langchain/langgraph-sdk` 1.17.0 | 104 | 99 | compile fails |
 | `@langchain/langgraph` 1.7.7 | 92 | 88 | compile fails |
 | `langchain` 1.6.9 | 76 | 72 | compile fails |
@@ -67,7 +67,7 @@ Milestones 1 to 4 widen what compiles. Milestones 5 to 8 can proceed on `core` a
 
 - **Compiler maturity.** Every new area has exposed several TsClr bugs, some giving wrong values with no error. Loading is no proof of correct behaviour, hence level 3.
 - **`AsyncLocalStorage`** is missing, and LangGraph is expected to need it (not yet checked).
-- **Upstream.** 16 pull requests to TsClr are open with no response, so the work may stay on the fork.
+- **Upstream.** 17 pull requests to TsClr are open with no response, so the work may stay on the fork.
 - **Licence.** TsClr has no licence file. Settle this with its author before distributing binaries or publishing a package.
 - **Effort.** Months, not days. The build report shows building is a short list of causes; loading and behaving are still unmeasured and are likely the larger part.
 - **Fallback.** If LangGraph proves impractical, write the agent loop in C# and use compiled `core` for prompts, messages and parsers.
