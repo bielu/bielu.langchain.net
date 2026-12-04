@@ -16,7 +16,7 @@ Compile all of the LangChain.js SDK with [TsClr](https://github.com/davidwhitney
 
 Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streaming), async calls from C#, model calls over the network, tools, `langchain` agents, LangGraph.
 
-**Build level** ([report](docs/build-report.md)): 1,078 of 1,088 published files compile and assemble on their own. None assembles with code left out, 10 fail to compile and none fails to assemble. Of the 21 packages, 18 assemble as a whole; of the six largest, `@langchain/core`, `zod` and `@langchain/langgraph` do.
+**Build level** ([report](docs/build-report.md)): 1,079 of 1,088 published files compile and assemble on their own. None assembles with code left out, 9 fail to compile and none fails to assemble. Of the 21 packages, 18 assemble as a whole; of the six largest, `@langchain/core`, `zod` and `@langchain/langgraph` do.
 
 The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what milestone 2 will compile.
 
@@ -27,7 +27,7 @@ Assumed: the `langchain` package and everything it installs. Versions are pinned
 | Package | JavaScript files | Clean on their own | Whole package |
 |---|---|---|---|
 | `@langchain/core` 1.5.1 | 324 | 324 | assembles |
-| `langsmith` 0.14.3 | 297 | 290 | compile fails |
+| `langsmith` 0.14.3 | 297 | 291 | compile fails |
 | `zod` 4.6.7 | 124 | 124 | assembles |
 | `@langchain/langgraph-sdk` 1.17.0 | 104 | 103 | compile fails |
 | `@langchain/langgraph` 1.7.7 | 92 | 92 | assembles |
