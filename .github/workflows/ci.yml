@@ -6,8 +6,8 @@ name: CI
 on:
   push:
     branches: [ main ]
+  # Any base branch, so that stacked pull requests are checked too
   pull_request:
-    branches: [ main ]
   workflow_dispatch:
 
 permissions:
