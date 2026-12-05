@@ -219,7 +219,35 @@ Each section has the title and description for its pull request.
 
 > `(a, b = a.name) => () => a` read `a` as undefined in the default.
 
+### 23. Let members of a local class see its name
+
+- **Branch:** `fix/local-class-self-reference`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/local-class-self-reference.test.ts`
+
+> In a class declared in a function, or a class expression, methods, getters and static methods saw the class's
+> own name as undefined, and static members could not read the function's variables.
+
+### 24. Inherit static members
+
+- **Branch:** `fix/inherit-static-members`
+- **Ready:** no. It builds on #14 (upstream) and #17
+- **Test:** `test/e2e/inherit-static-members.test.ts`
+
+> A subclass constructor did not have its parent as prototype, so no static member was inherited.
+
+### 25. Give a class expression that extends a default constructor
+
+- **Branch:** `fix/class-expression-default-ctor`
+- **Ready:** no. It builds on #24
+- **Test:** `test/e2e/class-expression-default-ctor.test.ts`
+
+> `class extends P {}` as an expression never called `P`'s constructor.
+
 ### Seen, not fixed
+
+- `ReadableStream` in the runtime has no `pull`, and `reader.read()` returns a promise without `then`.
+  This stops LangChain's streaming.
 
 - A function with `number` parameters that passes them through nested calls can produce invalid IL in the
   numeric fast path. Found while writing the test for #21; nothing in the SDK is known to hit it.

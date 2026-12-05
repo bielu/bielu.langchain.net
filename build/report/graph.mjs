@@ -7,7 +7,7 @@ import path from "node:path";
 import { createRequire, isBuiltin } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const [project, typescriptDir, reportFile, jsonFile] = process.argv.slice(2);
+const [project, typescriptDir, reportFile, jsonFile, program] = process.argv.slice(2);
 const ts = createRequire(import.meta.url)(typescriptDir);
 const modules = path.join(project, "node_modules");
 const relative = file => path.relative(modules, file).split(path.sep).join("/");
@@ -92,6 +92,9 @@ for (const name of ROOTS) {
     visit(target.file);
   }
 }
+
+// A program to compile with the SDK comes last, after everything it can import
+if (program) visit(path.resolve(program));
 
 // An import() target can be missing from the static graph; it is only listed
 const dynamicOnly = [...new Set(edges.filter(e => e.kind === "dynamic" && e.file && !seen.has(e.file)).map(e => e.file))];

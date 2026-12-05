@@ -22,6 +22,8 @@ Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streamin
 
 **Load level** (`sh spike/load/run.sh`): the initialisers of all 672 files run, and the program exits without error. That covers 14 of the 21 packages; the other 7 are not reachable from `langchain` and `@langchain/core`, so milestone 4 stays open until they load too. Running an initialiser is not proof of correct behaviour.
 
+**Behaviour** (`sh spike/behave/run.sh`): a prompt → fake model → string parser program gives the same output as Node in 6 of its 8 steps, `invoke` of the whole chain included. `batch` fails inside `p-queue`, cause not yet found. `stream` fails because the runtime's `ReadableStream` is a stub.
+
 The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what the product will compile once it loads.
 
 ## Scope
