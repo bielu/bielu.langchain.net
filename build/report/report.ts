@@ -10,7 +10,7 @@ import { compile } from "./src/TsClr/compiler";
 
 interface Pkg { name: string; version: string; files: string[] }
 interface Job { id: number; label: string; files: string[]; ilasm: string; standIns: boolean }
-interface Result { id: number; stage: "ok" | "compile" | "assemble"; causes: string[]; messages: Record<string, string>; todos: string[] }
+interface Result { id: number; stage: "ok" | "compile" | "assemble"; causes: string[]; messages: Record<string, string>; todos: string[]; standIn?: boolean }
 
 const unique = (items: string[]) => [...new Set(items)];
 
@@ -91,6 +91,8 @@ function run(job: Job): Result {
     }
     // The compiler writes a comment where it cannot emit something and carries on,
     // so the assembly is valid but does not do what the source says
+    // Dynamic import() and import.meta compile to stand-ins, recognisable by these strings
+    result.standIn = il.includes("Dynamic import is not supported by compiled code") || il.includes("file:///tsclr-compiled-module");
     result.todos = unique([...il.matchAll(/\/\/ TODO(?: expression)?: (\w+)/g)].map(m => m[1]));
     const source = path.join(out, "Report.il");
     fs.writeFileSync(source, il);
@@ -171,7 +173,7 @@ function table(header: string[], rows: (string | number)[][]): string {
   return [line(header), line(header.map(() => "---")), ...rows.map(line)].join("\n");
 }
 
-interface Measure { label: string; done: number; total: number; measured: boolean }
+interface Measure { label: string; done: number; total: number; measured: boolean; standIns?: number }
 
 /** Counts the rows of the milestone table in PLAN.md, and those marked (done) */
 function milestones(planFile: string): Measure {
@@ -184,7 +186,7 @@ function milestones(planFile: string): Measure {
 function progressSvg(measures: Measure[]): string {
   const rows = measures.map((m, i) => {
     const percent = m.measured ? Math.floor(100 * m.done / m.total) : 0;
-    const value = m.measured ? `${percent}% (${m.done} of ${m.total})` : "not measured";
+    const value = m.measured ? `${percent}% (${m.done} of ${m.total})${m.standIns ? `, ${m.standIns} with stand-ins` : ""}` : "not measured";
     const y = 12 + i * 30;
     return [
       `<text x="12" y="${y + 13}">${m.label}</text>`,
@@ -195,8 +197,8 @@ function progressSvg(measures: Measure[]): string {
   });
   const height = 18 + measures.length * 30;
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="660" height="${height}" font-family="sans-serif" font-size="13" fill="#1f2328">`,
-    `<rect width="660" height="${height}" rx="6" fill="#ffffff"/>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="780" height="${height}" font-family="sans-serif" font-size="13" fill="#1f2328">`,
+    `<rect width="780" height="${height}" rx="6" fill="#ffffff"/>`,
     ...rows,
     "</svg>",
     "",
@@ -219,12 +221,13 @@ async function main(project: string, ilasm: string, reportFile: string) {
     return {
       p, whole,
       clean: own.filter(r => r.stage === "ok" && r.todos.length === 0).length,
+      standIn: own.filter(r => r.stage === "ok" && r.standIn).length,
       todo: own.filter(r => r.stage === "ok" && r.todos.length > 0).length,
       compile: own.filter(r => r.stage === "compile").length,
       assemble: own.filter(r => r.stage === "assemble").length,
     };
   }).sort((a, b) => b.p.files.length - a.p.files.length);
-  const total = (key: "clean" | "todo" | "compile" | "assemble") => rows.reduce((sum, r) => sum + r[key], 0);
+  const total = (key: "clean" | "standIn" | "todo" | "compile" | "assemble") => rows.reduce((sum, r) => sum + r[key], 0);
 
   const causes = new Map<string, { stage: string; message: string; files: string[] }>();
   const add = (stage: string, cause: string, message: string, file: string) => {
@@ -248,13 +251,16 @@ async function main(project: string, ilasm: string, reportFile: string) {
     "Each file is compiled on its own, with empty stand-ins for the files it imports; the whole-package",
     "column compiles all files of a package together, without stand-ins.",
     "",
+    "**Stand-ins:** dynamic `import()` compiles to a promise that rejects, and `import.meta` has a placeholder `url`.",
+    "Code that reaches either does not do what it does in Node.",
+    "",
     `## Summary: ${total("clean")} of ${files.length} files build cleanly`,
     "",
-    table(["Package", "Version", "Files", "Clean", "Silently skipped code", "Compile fails", "Assembly fails", "Whole package"],
+    table(["Package", "Version", "Files", "Clean", "Of which with stand-ins", "Silently skipped code", "Compile fails", "Assembly fails", "Whole package"],
       [
-        ...rows.map(r => [r.p.name, r.p.version, r.p.files.length, r.clean, r.todo, r.compile, r.assemble,
-          r.whole.stage !== "ok" ? `${r.whole.stage} fails` : r.whole.todos.length ? "assembles, code skipped" : "assembles"]),
-        ["**Total**", "", files.length, total("clean"), total("todo"), total("compile"), total("assemble"), ""],
+        ...rows.map(r => [r.p.name, r.p.version, r.p.files.length, r.clean, r.standIn, r.todo, r.compile, r.assemble,
+          r.whole.stage !== "ok" ? `${r.whole.stage} fails` : r.whole.todos.length ? "assembles, code skipped" : r.whole.standIn ? "assembles, with stand-ins" : "assembles"]),
+        ["**Total**", "", files.length, total("clean"), total("standIn"), total("todo"), total("compile"), total("assemble"), ""],
       ]),
     "",
     "## Causes in single files",
@@ -283,8 +289,8 @@ async function main(project: string, ilasm: string, reportFile: string) {
   // Loading and behaviour have no check across the SDK yet, so they are not given a number
   fs.writeFileSync(path.join(path.dirname(reportFile), "progress.svg"), progressSvg([
     milestones(process.env.PLAN_FILE!),
-    { label: "Files that build", done: total("clean"), total: files.length, measured: true },
-    { label: "Packages that build whole", done: rows.filter(r => r.whole.stage === "ok" && r.whole.todos.length === 0).length, total: rows.length, measured: true },
+    { label: "Files that build", done: total("clean"), total: files.length, measured: true, standIns: total("standIn") },
+    { label: "Packages that build whole", done: rows.filter(r => r.whole.stage === "ok" && r.whole.todos.length === 0).length, total: rows.length, measured: true, standIns: rows.filter(r => r.whole.stage === "ok" && r.whole.standIn).length },
     { label: "Packages that load", done: 0, total: rows.length, measured: false },
     { label: "Packages that behave", done: 0, total: rows.length, measured: false },
   ]));

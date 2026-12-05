@@ -16,9 +16,11 @@ Compile all of the LangChain.js SDK with [TsClr](https://github.com/davidwhitney
 
 Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streaming), async calls from C#, model calls over the network, tools, `langchain` agents, LangGraph.
 
-**Build level** ([report](docs/build-report.md)): 1,075 of 1,088 published files compile and assemble on their own. None assembles with code left out, 10 fail to compile and 3 fail to assemble. Of the 21 packages, 14 assemble as a whole; of the six largest, only `@langchain/langgraph` does.
+**Build level** ([report](docs/build-report.md)): all 1,088 published files compile and assemble, and all 21 packages assemble as a whole, each on its own. Nine files, in `langsmith`, `langgraph-sdk` and `langchain`, rely on stand-ins: dynamic `import()` rejects and `import.meta.url` is a placeholder. In that report each package stands alone.
 
-The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what milestone 2 will compile.
+**Dependency graph** ([report](docs/dependency-graph.md)): 672 files in 14 packages are reachable from the exports of `langchain` and `@langchain/core`. They compile and assemble as one assembly with all 2,220 `import` and `export from` statements and all 5 `require()` calls bound to their targets, and no missing export. One computed `import()` cannot be followed. Nothing in this assembly has been loaded, and the product DLL is still built from the TypeScript source.
+
+The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what the product will compile once it loads.
 
 ## Scope
 
@@ -26,15 +28,15 @@ Assumed: the `langchain` package and everything it installs. Versions are pinned
 
 | Package | JavaScript files | Clean on their own | Whole package |
 |---|---|---|---|
-| `@langchain/core` 1.5.1 | 324 | 324 | assembly fails |
-| `langsmith` 0.14.3 | 297 | 290 | compile fails |
-| `zod` 4.6.7 | 124 | 122 | assembly fails |
-| `@langchain/langgraph-sdk` 1.17.0 | 104 | 103 | compile fails |
+| `@langchain/core` 1.5.1 | 324 | 324 | assembles |
+| `langsmith` 0.14.3 | 297 | 297 | assembles, with stand-ins |
+| `zod` 4.6.7 | 124 | 124 | assembles |
+| `@langchain/langgraph-sdk` 1.17.0 | 104 | 104 | assembles, with stand-ins |
 | `@langchain/langgraph` 1.7.7 | 92 | 92 | assembles |
-| `langchain` 1.6.9 | 76 | 74 | compile fails |
+| `langchain` 1.6.9 | 76 | 76 | assembles, with stand-ins |
 | `@cfworker/json-schema` 4.1.7 | 18 | 18 | assembles |
 | `@langchain/langgraph-checkpoint` 1.2.3 | 15 | 15 | assembles |
-| 13 small packages | 38 | 37 | all but `js-tiktoken` and one `eventemitter3` assemble |
+| 13 small packages | 38 | 38 | all assemble |
 
 **Not in scope unless asked:** the 30-odd provider packages (`libs/providers`), `langchain-classic`, text splitters and MCP adapters. Models come from .NET through `Microsoft.Extensions.AI` `IChatClient`.
 
@@ -51,8 +53,8 @@ Each package passes three levels, and is only "done" at the third:
 | # | Milestone | Done when |
 |---|---|---|
 | 1 | **Whole-SDK build report** (done). `sh build/report/run.sh` compiles every package in scope and lists failures by cause | the report is in the repo and rerunnable |
-| 2 | **npm package resolution.** The build follows `import "zod"` and package `exports` maps, into one or several assemblies | the dependency graph of `langchain` is collected with nothing skipped |
-| 3 | **Everything builds** | level 1 for all packages |
+| 2 | **npm package resolution** (done), in the report build. The build follows `import "zod"` and package `exports` maps, into one or several assemblies | the dependency graph of `langchain` is collected with nothing skipped |
+| 3 | **Everything builds** (done), with stand-ins in nine files | level 1 for all packages |
 | 4 | **Everything loads** | level 2 for all packages |
 | 5 | **Async from C#.** The wrapper runs the JavaScript event loop and returns `Task` | an async LangChain call is awaited from the API service |
 | 6 | **Chains** | `prompt → fake model → output parser` matches Node, including streaming |
@@ -66,7 +68,7 @@ Milestones 1 to 4 widen what compiles. Milestones 5 to 8 can proceed on `core` a
 ## Known risks
 
 - **Compiler maturity.** Every new area has exposed several TsClr bugs, some giving wrong values with no error. Loading is no proof of correct behaviour, hence level 3.
-- **`AsyncLocalStorage`** is missing, and LangGraph is expected to need it (not yet checked).
+- **`AsyncLocalStorage`** is missing, and it is needed at load time. LangGraph's main entry creates one as it loads, so this is expected to block milestone 4, not only agents. `@langchain/core/context` and `@langchain/core/callbacks/dispatch` do the same, but nothing else in the graph imports them. LangGraph also has a `web` entry (also its `browser` condition) without `async_hooks`; whether that is enough has not been tried.
 - **Upstream.** 17 pull requests to TsClr are open with no response, so the work may stay on the fork. New fixes are kept there until approved to send ([list](docs/tsclr-fixes.md)).
 - **Licence.** TsClr has no licence file. Settle this with its author before distributing binaries or publishing a package.
 - **Effort.** Months, not days. The build report shows building is a short list of causes; loading and behaving are still unmeasured and are likely the larger part.

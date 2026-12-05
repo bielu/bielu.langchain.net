@@ -60,6 +60,87 @@ Each section has the title and description for its pull request.
 > `super()` built a separate parent object and copied its properties, so a parent constructor could not see
 > overrides and its `this` was not the instance. Methods and accessors now live only on the prototype.
 
+### 6. Quote names that are marshalling or variant keywords
+
+- **Branch:** `fix/il-keyword-names`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/il-keyword-names.test.ts`
+
+> A module variable named `any`, as in `zod`, made `ilasm` fail with a syntax error.
+
+### 7. Give colliding module names distinct classes
+
+- **Branch:** `fix/duplicate-module-names`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/duplicate-module-names.test.ts`
+
+> Module names drop build directories such as `lib` and `dist`, and the extension, so two files could declare
+> the same class and `ilasm` failed with duplicate declarations.
+
+### 8. Do not add a second default export to an ES module
+
+- **Branch:** `fix/duplicate-default-export`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/duplicate-default-export.test.ts`
+
+> An ES module that only mentions `module.exports`, as in a bundled CommonJS wrapper, was treated as CommonJS
+> and given a `default` export beside its own, which `ilasm` rejected.
+
+### 9. Support function declarations inside try and for-of blocks
+
+- **Branch:** `fix/locals-inside-try`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/functions-inside-try.test.ts`
+
+> A function declared inside a `try`, `catch`, `finally` or `for-of` block failed to compile with `Unknown local`:
+> the locals pre-scan read fields that do not exist. Once compiled, such a function could not see its siblings,
+> because a declaration inside a block was not shared through the closure environment.
+
+### 10. Compile `import()` and `import.meta` to stand-ins
+
+- **Branch:** `feature/module-loading-stubs`
+- **Ready:** applies to upstream `main`
+- **Ask first:** it makes unsupported code build and fail when run instead of failing to build
+- **Test:** `test/e2e/module-loading-stubs.test.ts`
+
+> `import()` and `import.meta` stopped compilation. `import(x)` now returns a promise that rejects with
+> "Dynamic import is not supported by compiled code: x", and `import.meta.url` is a placeholder.
+
+### 11. Link imports to modules of the compilation, and support `export *`
+
+- **Branch:** `feature/link-modules`
+- **Ready:** no. It is based on `fix/namespace-import` (#13), so it waits for that
+- **Ask first:** it adds a `resolveImport` option to `compile()`
+- **Test:** `test/e2e/link-modules.test.ts`
+
+> An import of a package was always left to the runtime, even when the package was compiled into the same
+> assembly. `compile()` now takes `resolveImport`, which names the file an import loads. `export * from` and
+> `export * as ns from` were ignored without an error; they now re-export. Imports of names the target does
+> not export are reported as diagnostics.
+>
+> This also changes the default: without `resolveImport`, a relative import now binds to the exact file it names
+> among the inputs, ahead of the old name matching.
+
+### 12. Export an anonymous default function or class
+
+- **Branch:** `fix/anonymous-default-export`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/modules.test.ts`
+- **Conflicts with #7 above (upstream):** both edit the same condition; keep the `node.body` check and the unnamed case
+- **Known gap:** the unnamed function or class has the `.name` `$default_export`, where JavaScript gives `default`
+
+> `export default function () {}` and `export default class {}` were not exported, so importing them threw
+> `MissingMethodException`.
+
+### 13. Link `require()` to modules of the compilation
+
+- **Branch:** `feature/link-require`
+- **Ready:** no. It builds on #11
+- **Test:** `test/e2e/link-require.test.ts`
+
+> `require()` of a module compiled into the same assembly was not bound to it. It now runs the module if it has
+> not run yet and returns its exports, so a cycle sees the exports set so far.
+
 ## Sent upstream
 
 All were open without a review on 2026-12-04.

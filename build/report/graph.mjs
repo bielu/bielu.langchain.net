@@ -1,0 +1,190 @@
+// Collects every module reachable from the public entry points of the SDK, using
+// Node's own resolver, and writes it as a report and as JSON.
+// Runs in the build image:
+//   node --experimental-import-meta-resolve graph.mjs <npm project dir> <typescript dir> <report.md> <graph.json>
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire, isBuiltin } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const [project, typescriptDir, reportFile, jsonFile] = process.argv.slice(2);
+const ts = createRequire(import.meta.url)(typescriptDir);
+const modules = path.join(project, "node_modules");
+const relative = file => path.relative(modules, file).split(path.sep).join("/");
+
+/** The packages whose every export is a root of the graph */
+const ROOTS = ["langchain", "@langchain/core"];
+
+/** What a file asks for: `import` and `export from`, `require()`, and `import()` */
+function requests(file) {
+  const found = [];
+  const source = ts.createSourceFile(file, fs.readFileSync(file, "utf-8"), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  const add = (kind, node) => found.push({ kind, specifier: node && ts.isStringLiteralLike(node) ? node.text : null });
+  (function visit(node) {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
+      add("import", node.moduleSpecifier);
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      add("dynamic", node.arguments[0]);
+    } else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "require") {
+      add("require", node.arguments[0]);
+    }
+    ts.forEachChild(node, visit);
+  })(source);
+  return found;
+}
+
+/** The file or built-in that Node would load, or the reason it would not */
+function resolve(kind, specifier, parent) {
+  if (isBuiltin(specifier)) return { builtin: specifier.replace(/^node:/, "") };
+  try {
+    const target = kind === "require"
+      ? createRequire(parent).resolve(specifier)
+      : fileURLToPath(import.meta.resolve(specifier, pathToFileURL(parent).href));
+    // import.meta.resolve answers for a relative path whether or not the file is there
+    return fs.existsSync(target) ? { file: target } : { error: "ENOENT" };
+  } catch (err) {
+    return { error: err.code ?? err.message };
+  }
+}
+
+const packageName = specifier => specifier.split("/").slice(0, specifier.startsWith("@") ? 2 : 1).join("/");
+
+/** The package.json that governs a file */
+function owner(file) {
+  for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
+    const manifest = path.join(dir, "package.json");
+    if (fs.existsSync(manifest)) {
+      const json = JSON.parse(fs.readFileSync(manifest, "utf-8"));
+      if (json.name) return { dir, json };
+    }
+  }
+}
+
+const order = [];
+const edges = [];
+const seen = new Set();
+
+/** Depth first, so that `order` lists dependencies before the files that need them */
+function visit(file) {
+  if (seen.has(file)) return; // also breaks import cycles
+  seen.add(file);
+  if (/\.(js|mjs|cjs)$/.test(file)) {
+    for (const { kind, specifier } of requests(file)) {
+      const edge = { from: file, kind, specifier, ...(specifier === null ? {} : resolve(kind, specifier, file)) };
+      edges.push(edge);
+      if (kind !== "dynamic" && edge.file) visit(edge.file);
+    }
+  }
+  order.push(file);
+}
+
+// Every subpath of each root package, as an application could import it
+const entry = path.join(project, "entry.mjs");
+const unexpanded = [];
+for (const name of ROOTS) {
+  const { exports } = JSON.parse(fs.readFileSync(path.join(modules, name, "package.json"), "utf-8"));
+  for (const key of Object.keys(exports)) {
+    if (key.includes("*")) { unexpanded.push(`${name} ${key}`); continue; }
+    if (key.endsWith("package.json")) continue;
+    const specifier = name + key.slice(1);
+    const target = resolve("import", specifier, entry);
+    if (!target.file) throw new Error(`cannot resolve the export ${specifier}: ${target.error}`);
+    visit(target.file);
+  }
+}
+
+// An import() target can be missing from the static graph; it is only listed
+const dynamicOnly = [...new Set(edges.filter(e => e.kind === "dynamic" && e.file && !seen.has(e.file)).map(e => e.file))];
+
+/** Optional peers that are not installed are expected; anything else is a gap */
+function isOptionalPeer(edge) {
+  const { json } = owner(edge.from);
+  const name = packageName(edge.specifier);
+  return Boolean(json.peerDependenciesMeta?.[name]?.optional);
+}
+
+const failed = edges.filter(e => e.error);
+const optional = failed.filter(isOptionalPeer);
+const unresolved = failed.filter(e => !isOptionalPeer(e));
+const nonLiteral = edges.filter(e => e.specifier === null);
+const builtins = new Map();
+for (const e of edges.filter(e => e.builtin)) {
+  if (!builtins.has(e.builtin)) builtins.set(e.builtin, new Set());
+  builtins.get(e.builtin).add(relative(e.from));
+}
+
+const packages = new Map();
+for (const file of order) {
+  const { dir, json } = owner(file);
+  const key = relative(dir).replace(/\/node_modules\//g, " > ");
+  if (!packages.has(key)) packages.set(key, { version: json.version, es: 0, cjs: 0, other: 0 });
+  const isModule = file.endsWith(".mjs") || (file.endsWith(".js") && owner(file).json.type === "module");
+  packages.get(key)[isModule ? "es" : /\.(js|cjs)$/.test(file) ? "cjs" : "other"]++;
+}
+
+const code = text => "`" + String(text).replace(/`/g, "'") + "`";
+const table = (header, rows) => [header, header.map(() => "---"), ...rows].map(r => `| ${r.join(" | ")} |`).join("\n");
+const followed = kind => edges.filter(e => e.kind === kind && e.file).length;
+const list = (items, none) => items.length ? [...new Set(items)].sort().map(i => `- ${i}`) : [none];
+const describe = e => `${code(e.specifier)} from ${code(relative(e.from))} (${e.kind}, ${e.error})`;
+
+const report = [
+  "# Dependency graph",
+  "",
+  "Generated by `sh build/report/run.sh`; do not edit by hand.",
+  "",
+  `Every module reachable from the exports of ${ROOTS.map(code).join(" and ")}, resolved by Node ${process.version} itself.`,
+  "These files are also compiled as one assembly, [linked below](#linked-as-one-assembly).",
+  "The [build report](build-report.md) counts every published file instead, so its totals differ.",
+  "",
+  `## ${order.length} files in ${packages.size} packages`,
+  "",
+  table(["Package", "Version", "ES modules", "CommonJS", "Other"],
+    [...packages].sort(([a], [b]) => a.localeCompare(b)).map(([name, p]) => [name, p.version, p.es, p.cjs, p.other])),
+  "",
+  "## Imports",
+  "",
+  table(["Kind", "Count"], [
+    ["`import` and `export from`, followed", followed("import")],
+    ["`require()`, followed", followed("require")],
+    ["`import()`, recorded but not followed", followed("dynamic")],
+    ["Node built-ins", edges.filter(e => e.builtin).length],
+    ["Optional peer dependencies, not installed", optional.length],
+    ["Computed specifiers, which cannot be followed", nonLiteral.length],
+    ["**Unresolved**", unresolved.length],
+  ]),
+  "",
+  "## Unresolved",
+  "",
+  ...list(unresolved.map(describe), "None."),
+  "",
+  "## Computed specifiers",
+  "",
+  ...list(nonLiteral.map(e => `${code(relative(e.from))} (${e.kind})`), "None."),
+  "",
+  "## Optional peers that are not installed",
+  "",
+  ...list(optional.map(e => code(packageName(e.specifier))), "None."),
+  "",
+  "## Node built-ins reached",
+  "",
+  table(["Built-in", "Files", "Example"],
+    [...builtins].sort(([a], [b]) => a.localeCompare(b)).map(([name, files]) => [code(name), files.size, code([...files][0])])),
+  "",
+  "## Only reached through `import()`",
+  "",
+  ...list(dynamicOnly.map(f => code(relative(f))), "None."),
+  "",
+  "## Export patterns not expanded",
+  "",
+  ...list(unexpanded.map(code), "None."),
+  "",
+].join("\n");
+fs.writeFileSync(reportFile, report);
+
+fs.writeFileSync(jsonFile, JSON.stringify({
+  order: order.map(relative),
+  edges: edges.filter(e => e.file).map(e => ({ from: relative(e.from), kind: e.kind, specifier: e.specifier, to: relative(e.file) })),
+}, null, 1));
+
+console.log(`graph: ${order.length} files, ${packages.size} packages, ${unresolved.length} unresolved`);
