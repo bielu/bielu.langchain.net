@@ -18,9 +18,9 @@ Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streamin
 
 **Build level** ([report](docs/build-report.md)): all 1,088 published files compile and assemble, and all 21 packages assemble as a whole, each on its own. Nine files, in `langsmith`, `langgraph-sdk` and `langchain`, rely on stand-ins: dynamic `import()` rejects and `import.meta.url` is a placeholder. In that report each package stands alone.
 
-**Dependency graph** ([report](docs/dependency-graph.md)): 672 files in 14 packages are reachable from the exports of `langchain` and `@langchain/core`. They compile and assemble as one assembly with all 2,220 `import` and `export from` statements bound to their targets and no missing export. Not linked: the 5 `require()` calls of the CommonJS dependencies, which is what remains of milestone 2. One computed `import()` cannot be followed. Nothing in this assembly has been loaded, and the product DLL is still built from the TypeScript source.
+**Dependency graph** ([report](docs/dependency-graph.md)): 672 files in 14 packages are reachable from the exports of `langchain` and `@langchain/core`. They compile and assemble as one assembly with all 2,220 `import` and `export from` statements and all 5 `require()` calls bound to their targets, and no missing export. One computed `import()` cannot be followed. Nothing in this assembly has been loaded, and the product DLL is still built from the TypeScript source.
 
-The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what milestone 2 will compile.
+The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what the product will compile once it loads.
 
 ## Scope
 
@@ -53,7 +53,7 @@ Each package passes three levels, and is only "done" at the third:
 | # | Milestone | Done when |
 |---|---|---|
 | 1 | **Whole-SDK build report** (done). `sh build/report/run.sh` compiles every package in scope and lists failures by cause | the report is in the repo and rerunnable |
-| 2 | **npm package resolution.** The build follows `import "zod"` and package `exports` maps, into one or several assemblies | the dependency graph of `langchain` is collected with nothing skipped |
+| 2 | **npm package resolution** (done), in the report build. The build follows `import "zod"` and package `exports` maps, into one or several assemblies | the dependency graph of `langchain` is collected with nothing skipped |
 | 3 | **Everything builds** (done), with stand-ins in nine files | level 1 for all packages |
 | 4 | **Everything loads** | level 2 for all packages |
 | 5 | **Async from C#.** The wrapper runs the JavaScript event loop and returns `Task` | an async LangChain call is awaited from the API service |

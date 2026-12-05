@@ -15,15 +15,16 @@ const relative = (file: string) => path.relative(modules, file).split(path.sep).
 const graph = JSON.parse(fs.readFileSync(graphFile, "utf-8"));
 
 const files: string[] = graph.order.filter((f: string) => /\.(js|mjs|cjs)$/.test(f)).map((f: string) => path.join(modules, f));
-// The same specifier can mean different files, so the importer is part of the key
-const edges = new Map<string, string>(graph.edges.filter((e: any) => e.kind === "import")
-  .map((e: any) => [`${e.from}\0${e.specifier}`, path.join(modules, e.to)]));
+// The same specifier can mean different files by importer, and by import or require
+const edges = new Map<string, string>(graph.edges.filter((e: any) => e.kind !== "dynamic")
+  .map((e: any) => [`${e.kind}\0${e.from}\0${e.specifier}`, path.join(modules, e.to)]));
+const requireEdges = graph.edges.filter((e: any) => e.kind === "require");
 
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "link-"));
 const result = compile({
   inputFiles: files, assemblyName: "Sdk", outputDir: out, packageName: "sdk", lowerAsync: true,
   keepModuleOrder: true, // the graph lists dependencies first, as Node would run them
-  resolveImport: (specifier, importer) => edges.get(`${relative(importer)}\0${specifier}`),
+  resolveImport: (specifier, importer, kind) => edges.get(`${kind}\0${relative(importer)}\0${specifier}`),
 });
 
 // ilasm would succeed even if the compiler had dropped a module
@@ -35,7 +36,8 @@ if (result.modules.length !== files.length || lost.length > 0) {
 const imports = result.modules.flatMap(m => m.imports.map(i => ({ from: relative(m.fileName), ...i })));
 const bound = imports.filter(i => i.target);
 const unbound = imports.filter(i => !i.target && !isBuiltin(i.source));
-const missing = result.diagnostics.filter(d => / has no export /.test(d)).map(d => d.replace(`${modules}/`, ""));
+const required = result.modules.reduce((sum, m) => sum + (m.requires?.size ?? 0), 0);
+const missing =result.diagnostics.filter(d => / has no export /.test(d)).map(d => d.replace(`${modules}/`, ""));
 const skipped = [...result.il.matchAll(/\/\/ TODO(?: expression)?: (\w+)/g)].length;
 
 const source = path.join(out, "Sdk.il");
@@ -56,13 +58,14 @@ fs.appendFileSync(reportFile, [
   "",
   "## Linked as one assembly",
   "",
-  "**Linking is not running.** Nothing here has been loaded. `require()` calls are not linked.",
+  "**Linking is not running.** Nothing here has been loaded.",
   "",
   "| Measure | Result |",
   "| --- | --- |",
   `| Modules compiled | ${result.modules.length} of ${files.length} |`,
   `| \`import\` and \`export from\` bound to a module | ${bound.length} |`,
   `| Left unbound, built-ins aside | ${unbound.length} |`,
+  `| \`require()\` bound to a module | ${required} of ${requireEdges.length} |`,
   `| Imported names the target does not export | ${missing.length} |`,
   `| Constructs the compiler skipped | ${skipped} |`,
   `| Assembles | ${assembled} |`,
@@ -77,4 +80,4 @@ fs.appendFileSync(reportFile, [
   "",
 ].join("\n"));
 
-console.log(`link: ${bound.length} bound, ${unbound.length} unbound, ${missing.length} missing, assembles ${assembled}`);
+console.log(`link: ${bound.length} bound, ${unbound.length} unbound, ${required}/${requireEdges.length} required, ${missing.length} missing, assembles ${assembled}`);

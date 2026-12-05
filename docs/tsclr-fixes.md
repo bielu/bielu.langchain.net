@@ -132,6 +132,15 @@ Each section has the title and description for its pull request.
 > `export default function () {}` and `export default class {}` were not exported, so importing them threw
 > `MissingMethodException`.
 
+### 13. Link `require()` to modules of the compilation
+
+- **Branch:** `feature/link-require`
+- **Ready:** no. It builds on #11
+- **Test:** `test/e2e/link-require.test.ts`
+
+> `require()` of a module compiled into the same assembly was not bound to it. It now runs the module if it has
+> not run yet and returns its exports, so a cycle sees the exports set so far.
+
 ## Sent upstream
 
 All were open without a review on 2026-12-04.

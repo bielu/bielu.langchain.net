@@ -73,13 +73,14 @@ None.
 
 ## Linked as one assembly
 
-**Linking is not running.** Nothing here has been loaded. `require()` calls are not linked.
+**Linking is not running.** Nothing here has been loaded.
 
 | Measure | Result |
 | --- | --- |
 | Modules compiled | 672 of 672 |
 | `import` and `export from` bound to a module | 2220 |
 | Left unbound, built-ins aside | 0 |
+| `require()` bound to a module | 5 of 5 |
 | Imported names the target does not export | 0 |
 | Constructs the compiler skipped | 0 |
 | Assembles | yes |
