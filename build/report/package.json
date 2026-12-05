@@ -4,6 +4,7 @@
   "description": "The packages measured by the build report",
   "dependencies": {
     "@langchain/core": "1.5.1",
-    "langchain": "1.6.9"
+    "langchain": "1.6.9",
+    "web-streams-polyfill": "4.5.1"
   }
 }

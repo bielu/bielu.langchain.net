@@ -244,10 +244,75 @@ Each section has the title and description for its pull request.
 
 > `class extends P {}` as an expression never called `P`'s constructor.
 
+### 26. Add Array shift, unshift, findLast and findLastIndex
+
+- **Branch:** `fix/array-shift-unshift`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/array-shift-unshift.test.ts`
+
+> Arrays had no `shift` or `unshift`, which `p-queue` needs, nor `findLast` or `findLastIndex`.
+
+### 27. Let any enclosing function's local shadow a module variable
+
+- **Branch:** `fix/shadow-grandparent-local`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/shadow-grandparent-local.test.ts`
+
+> Only the nearest function's locals counted, and `new` and template literals passed nothing on, so a nested function read the module variable instead.
+
+### 28. Relay captures through every kind of statement and expression
+
+- **Branch:** `fix/relay-captures`
+- **Ready:** no. It builds on #27
+- **Test:** `test/e2e/relay-captures.test.ts`
+
+> A function nested two levels down lost its variable when it sat inside a property access, `new`, a template literal, a `try` block, a condition and so on.
+
+### 29. Call the local that shadows a module function
+
+- **Branch:** `fix/shadowed-direct-call`
+- **Ready:** no. It builds on #4 (upstream)
+- **Test:** `test/e2e/shadowed-direct-call.test.ts`
+
+> Calling a parameter or local named like a module function called the module function, with no error. Minified code does this all the time.
+
+### 30. Run a class expression's constructor on the subclass instance
+
+- **Branch:** `fix/class-expression-shared-construction`
+- **Ready:** no. It builds on the shared-construction proof of concept
+- **Test:** `test/e2e/class-expression-shared-construction.test.ts`
+
+> `super()` did that only for class declarations, so a parent written as a class expression saw a different `this`.
+
+### 31. Lower template literals before regenerator
+
+- **Branch:** `fix/lower-async-template-literal`
+- **Ready:** no. Part of `--lower-async` (#3); adds one Babel dependency
+- **Test:** `test/e2e/lower-async-template-literal.test.ts`
+
+> Regenerator cannot rewrite a template literal in a generator body, so the whole file failed to lower and was compiled as written, reported only as a diagnostic.
+
+### 32. Find super in every kind of statement and expression
+
+- **Branch:** `fix/super-in-every-node`
+- **Ready:** no. It builds on #24
+- **Test:** `test/e2e/super-in-every-node.test.ts`
+
+> `super` after `&&` or `||`, in `typeof`, a template literal, spread, a `try` block or a `for...of` iterable was reported as not defined.
+
 ### Seen, not fixed
 
-- `ReadableStream` in the runtime has no `pull`, and `reader.read()` returns a promise without `then`.
-  This stops LangChain's streaming.
+- The runtime's `ReadableStream` is a stub: no `pull`, and `reader.read()` returns an object without `then`.
+  The linked build replaces it with `web-streams-polyfill` ([prelude](../build/report/prelude.mjs)).
+
+- A `catch` binding read by an arrow function is `undefined`, with no error.
+
+- Resolving a pending promise with an object runs its reactions later than Node does.
+
+- Without `--lower-async`, `for await` over a hand-written async iterator throws.
+
+- Missing: `String.prototype.substr`, `toLocaleLowerCase`, `toLocaleUpperCase`, `Number.prototype.toPrecision`,
+  `toExponential`, and `toLocaleString` on arrays and numbers.
 
 - A function with `number` parameters that passes them through nested calls can produce invalid IL in the
   numeric fast path. Found while writing the test for #21; nothing in the SDK is known to hit it.
