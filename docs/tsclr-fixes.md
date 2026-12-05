@@ -278,8 +278,8 @@ Each section has the title and description for its pull request.
 
 ### 30. Run a class expression's constructor on the subclass instance
 
-- **Branch:** `fix/class-expression-shared-construction`
-- **Ready:** no. It builds on the shared-construction proof of concept
+- **Branch:** commit `af24437` on `poc/shared-construction`; `fix/class-expression-shared-construction` points there, with the whole proof of concept
+- **Ready:** no. It builds on the shared-construction proof of concept (`5cc7205`), which does not pass its own tests without later changes
 - **Test:** `test/e2e/class-expression-shared-construction.test.ts`
 
 > `super()` did that only for class declarations, so a parent written as a class expression saw a different `this`.
@@ -287,10 +287,10 @@ Each section has the title and description for its pull request.
 ### 31. Lower template literals before regenerator
 
 - **Branch:** `fix/lower-async-template-literal`
-- **Ready:** no. Part of `--lower-async` (#3); adds one Babel dependency
+- **Ready:** no. It builds on `fix/lower-async-operators`, part of `--lower-async` (#3); adds one Babel dependency
 - **Test:** `test/e2e/lower-async-template-literal.test.ts`
 
-> Regenerator cannot rewrite a template literal in a generator body, so the whole file failed to lower and was compiled as written, reported only as a diagnostic.
+> Regenerator cannot rewrite a template literal that contains `await` or `yield`, so the whole file failed to lower and was compiled as written, reported only as a diagnostic.
 
 ### 32. Find super in every kind of statement and expression
 
