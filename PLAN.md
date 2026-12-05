@@ -18,7 +18,9 @@ Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streamin
 
 **Build level** ([report](docs/build-report.md)): all 1,088 published files compile and assemble, and all 21 packages assemble as a whole, each on its own. Nine files, in `langsmith`, `langgraph-sdk` and `langchain`, rely on stand-ins: dynamic `import()` rejects and `import.meta.url` is a placeholder. In that report each package stands alone.
 
-**Dependency graph** ([report](docs/dependency-graph.md)): 672 files in 14 packages are reachable from the exports of `langchain` and `@langchain/core`. They compile and assemble as one assembly with all 2,220 `import` and `export from` statements and all 5 `require()` calls bound to their targets, and no missing export. One computed `import()` cannot be followed. Nothing in this assembly has been loaded, and the product DLL is still built from the TypeScript source.
+**Dependency graph** ([report](docs/dependency-graph.md)): 672 files in 14 packages are reachable from the exports of `langchain` and `@langchain/core`. They compile and assemble as one assembly with all 2,220 `import` and `export from` statements and all 5 `require()` calls bound to their targets, and no missing export. One computed `import()` cannot be followed. The product DLL is still built from the TypeScript source.
+
+**Load level** (`sh spike/load/run.sh`): of the 672 files, the initialisers of the first 600 run without error, including all of `zod` and `langsmith` and 249 of 252 files of `@langchain/core`. The next, LangGraph's main entry, fails creating an `AsyncLocalStorage`. Running an initialiser is not proof of correct behaviour.
 
 The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what the product will compile once it loads.
 
