@@ -18,6 +18,8 @@ Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streamin
 
 **Build level** ([report](docs/build-report.md)): all 1,088 published files compile and assemble, and all 21 packages assemble as a whole, each on its own. Nine files, in `langsmith`, `langgraph-sdk` and `langchain`, rely on stand-ins: dynamic `import()` rejects and `import.meta.url` is a placeholder. Imports between packages are not linked yet (milestone 2).
 
+**Dependency graph** ([report](docs/dependency-graph.md)): 672 files in 14 packages are reachable from the exports of `langchain` and `@langchain/core`, with no import unresolved. One computed `import()` cannot be followed. In a trial (`sh spike/graph/run.sh`), those files compiled and assembled as a single assembly (about 22 s to compile, 3.7 GB of memory, a 23 MB DLL), still without links between packages.
+
 The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what milestone 2 will compile.
 
 ## Scope
@@ -66,7 +68,7 @@ Milestones 1 to 4 widen what compiles. Milestones 5 to 8 can proceed on `core` a
 ## Known risks
 
 - **Compiler maturity.** Every new area has exposed several TsClr bugs, some giving wrong values with no error. Loading is no proof of correct behaviour, hence level 3.
-- **`AsyncLocalStorage`** is missing, and LangGraph is expected to need it (not yet checked).
+- **`AsyncLocalStorage`** is missing, and it is needed at load time. LangGraph's main entry creates one as it loads, so this is expected to block milestone 4, not only agents. `@langchain/core/context` and `@langchain/core/callbacks/dispatch` do the same, but nothing else in the graph imports them. LangGraph also has a `web` entry (also its `browser` condition) without `async_hooks`; whether that is enough has not been tried.
 - **Upstream.** 17 pull requests to TsClr are open with no response, so the work may stay on the fork. New fixes are kept there until approved to send ([list](docs/tsclr-fixes.md)).
 - **Licence.** TsClr has no licence file. Settle this with its author before distributing binaries or publishing a package.
 - **Effort.** Months, not days. The build report shows building is a short list of causes; loading and behaving are still unmeasured and are likely the larger part.
