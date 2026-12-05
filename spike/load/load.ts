@@ -16,6 +16,9 @@ const result = compile({
   inputFiles: files, assemblyName: "Sdk", outputDir: out, packageName: "sdk", lowerAsync: true, keepModuleOrder: true,
   resolveImport: (specifier, importer, kind) => edges.get(key(kind, relative(importer), specifier)),
 });
+// A file that failed to lower is compiled as written, and behaves differently
+const unlowered = result.diagnostics.filter(d => d.includes("lowering failed"));
+if (unlowered.length > 0) throw new Error(unlowered.join(String.fromCharCode(10)));
 fs.writeFileSync(path.join(out, "Sdk.il"), result.il);
 fs.writeFileSync(path.join(out, "tsclr.imports.json"), result.importsJson);
 const bin = path.resolve("src/TsClr.Extensions.PackageShims/bin/Release/net10.0");
