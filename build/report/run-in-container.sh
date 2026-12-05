@@ -17,5 +17,6 @@ ILASM=$(find "$HOME/.nuget/packages" -type f -name ilasm | head -1)
 chmod +x "$ILASM"
 
 cd /work/tsclr
-cp /build/report/report.ts ./report.ts
+cp /build/report/report.ts /build/report/link.ts ./
+node --max-old-space-size=6000 --stack-size=4000 -r ts-node/register/transpile-only link.ts /tmp/sdk "$ILASM" /tmp/graph.json /out/dependency-graph.md
 PLAN_FILE=/plan/PLAN.md TSCLR_COMMIT=$(git rev-parse HEAD) node -r ts-node/register/transpile-only report.ts /tmp/sdk "$ILASM" /out/build-report.md

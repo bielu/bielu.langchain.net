@@ -106,6 +106,27 @@ Each section has the title and description for its pull request.
 > `import()` and `import.meta` stopped compilation. `import(x)` now returns a promise that rejects with
 > "Dynamic import is not supported by compiled code: x", and `import.meta.url` is a placeholder.
 
+### 11. Link imports to modules of the compilation, and support `export *`
+
+- **Branch:** `feature/link-modules`
+- **Ready:** no. It is based on `fix/namespace-import` (#13), so it waits for that
+- **Ask first:** it adds a `resolveImport` option to `compile()`
+- **Test:** `test/e2e/link-modules.test.ts`
+
+> An import of a package was always left to the runtime, even when the package was compiled into the same
+> assembly. `compile()` now takes `resolveImport`, which names the file an import loads. `export * from` and
+> `export * as ns from` were ignored without an error; they now re-export. Imports of names the target does
+> not export are reported as diagnostics.
+
+### 12. Export an anonymous default function or class
+
+- **Branch:** `fix/anonymous-default-export`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/modules.test.ts`
+
+> `export default function () {}` and `export default class {}` were not exported, so importing them threw
+> `MissingMethodException`.
+
 ## Sent upstream
 
 All were open without a review on 2026-12-04.
