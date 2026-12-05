@@ -18,6 +18,8 @@ Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streamin
 
 **Build level** ([report](docs/build-report.md)): all 1,088 published files compile and assemble, and all 21 packages assemble as a whole, each on its own. Nine files, in `langsmith`, `langgraph-sdk` and `langchain`, rely on stand-ins: dynamic `import()` rejects and `import.meta.url` is a placeholder. Imports between packages are not linked yet (milestone 2).
 
+**Dependency graph** ([report](docs/dependency-graph.md)): 672 files in 14 packages are reachable from the exports of `langchain` and `@langchain/core`, with no import unresolved. One computed `import()` cannot be followed. In a one-off trial, those files compiled and assembled as a single assembly (about 22 s to compile, 3.7 GB of memory, a 23 MB DLL), still without links between packages.
+
 The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what milestone 2 will compile.
 
 ## Scope

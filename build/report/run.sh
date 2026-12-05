@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compiles the whole LangChain SDK in Docker and writes docs/build-report.md.
+# Compiles the whole LangChain SDK in Docker and writes the reports in docs/.
 set -e
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd -W 2>/dev/null || pwd)
@@ -11,4 +11,5 @@ CONTAINER=$(docker create --memory 7g -v "$ROOT/build:/build:ro" \
 trap 'docker rm -f "$CONTAINER" >/dev/null' EXIT
 docker start --attach "$CONTAINER"
 docker cp "$CONTAINER:/out/build-report.md" docs/build-report.md
+docker cp "$CONTAINER:/out/dependency-graph.md" docs/dependency-graph.md
 docker cp "$CONTAINER:/out/progress.svg" docs/progress.svg
