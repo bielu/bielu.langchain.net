@@ -141,6 +141,58 @@ Each section has the title and description for its pull request.
 > `require()` of a module compiled into the same assembly was not bound to it. It now runs the module if it has
 > not run yet and returns its exports, so a cycle sees the exports set so far.
 
+### 14. Keep the field of a module variable that is shadowed further in
+
+- **Branch:** `fix/exported-captured-variable`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/modules.test.ts`
+
+> A module variable lost its static field when any function captured a parameter or local of the same name, so
+> exporting it threw `MissingFieldException`. This is the shape of a compiled TypeScript enum or namespace.
+
+### 15. Add the `BigInt` function
+
+- **Branch:** `fix/bigint-global`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/bigint-global.test.ts`
+
+> `BigInt` was not defined. Adds it with `asIntN` and `asUintN`.
+
+### 16. Translate code point escapes in unicode regular expressions
+
+- **Branch:** `fix/regex-code-point-escape`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/regex-code-point-escape.test.ts`
+- **Known gap:** code points above `\u{ffff}` are not translated
+
+> A pattern with `\u{...}` and the `u` flag threw `RegexParseException`.
+
+### 17. Call `super()` as a value when the parent is not a class of the module
+
+- **Branch:** `fix/extends-variable-parent`
+- **Ready:** no. It builds on #14 (upstream)
+- **Test:** `test/e2e/extends-variable-parent.test.ts`
+
+> A class extending a function held in a variable, as with a required `EventEmitter`, threw
+> `MissingMethodException` on `super()`.
+
+### 18. Make `DataView` work over a new `ArrayBuffer`
+
+- **Branch:** `fix/dataview-buffer-bigint`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/dataview-buffer-bigint.test.ts`
+- **Ask first:** `getBigInt64` and `getBigUint64` now return a BigInt, as in JavaScript, not a number
+
+> `new DataView(new ArrayBuffer(n))` threw, and `buffer`, `byteLength` and `byteOffset` were not readable.
+
+### 19. Create `arguments` in class constructors
+
+- **Branch:** `fix/constructor-arguments`
+- **Ready:** no. It builds on #17 (upstream)
+- **Test:** `test/e2e/constructor-arguments.test.ts`
+
+> `arguments` was not defined in a class constructor, and spreading an `arguments` object threw.
+
 ## Sent upstream
 
 All were open without a review on 2026-12-04.
