@@ -117,12 +117,17 @@ Each section has the title and description for its pull request.
 > assembly. `compile()` now takes `resolveImport`, which names the file an import loads. `export * from` and
 > `export * as ns from` were ignored without an error; they now re-export. Imports of names the target does
 > not export are reported as diagnostics.
+>
+> This also changes the default: without `resolveImport`, a relative import now binds to the exact file it names
+> among the inputs, ahead of the old name matching.
 
 ### 12. Export an anonymous default function or class
 
 - **Branch:** `fix/anonymous-default-export`
 - **Ready:** yes, applies to upstream `main`
 - **Test:** `test/e2e/modules.test.ts`
+- **Conflicts with #7 above (upstream):** both edit the same condition; keep the `node.body` check and the unnamed case
+- **Known gap:** the unnamed function or class has the `.name` `$default_export`, where JavaScript gives `default`
 
 > `export default function () {}` and `export default class {}` were not exported, so importing them threw
 > `MissingMethodException`.
