@@ -193,6 +193,37 @@ Each section has the title and description for its pull request.
 
 > `arguments` was not defined in a class constructor, and spreading an `arguments` object threw.
 
+### 20. Add `AsyncLocalStorage`
+
+- **Branch:** `feature/async-local-storage`
+- **Ready:** applies to upstream `main`
+- **Ask first:** it changes how the event loop and promises run callbacks
+- **Test:** `test/e2e/async-local-storage.test.ts`; across lowered `await`, on `poc/shared-construction` only
+
+> Adds `AsyncLocalStorage` from `node:async_hooks` with `getStore`, `run`, `exit`, `enterWith` and `disable`.
+> Microtasks, timers and promise reactions run with the stores that were current when they were queued or registered.
+
+### 21. Declare a large enough `.maxstack`
+
+- **Branch:** `fix/maxstack-deep-expressions`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/maxstack-deep-expressions.test.ts`
+
+> Every function declared `.maxstack 16`, so a deeply nested expression threw `InvalidProgramException`.
+
+### 22. Let a parameter default read a captured parameter
+
+- **Branch:** `fix/default-reads-captured-param`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/default-reads-captured-param.test.ts`
+
+> `(a, b = a.name) => () => a` read `a` as undefined in the default.
+
+### Seen, not fixed
+
+- A function with `number` parameters that passes them through nested calls can produce invalid IL in the
+  numeric fast path. Found while writing the test for #21; nothing in the SDK is known to hit it.
+
 ## Sent upstream
 
 All were open without a review on 2026-12-04.

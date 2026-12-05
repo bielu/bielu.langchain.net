@@ -20,7 +20,7 @@ Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streamin
 
 **Dependency graph** ([report](docs/dependency-graph.md)): 672 files in 14 packages are reachable from the exports of `langchain` and `@langchain/core`. They compile and assemble as one assembly with all 2,220 `import` and `export from` statements and all 5 `require()` calls bound to their targets, and no missing export. One computed `import()` cannot be followed. The product DLL is still built from the TypeScript source.
 
-**Load level** (`sh spike/load/run.sh`): of the 672 files, the initialisers of the first 600 run without error, including all of `zod` and `langsmith` and 249 of 252 files of `@langchain/core`. The next, LangGraph's main entry, fails creating an `AsyncLocalStorage`. Running an initialiser is not proof of correct behaviour.
+**Load level** (`sh spike/load/run.sh`): the initialisers of all 672 files run, and the program exits without error. That covers 14 of the 21 packages; the other 7 are not reachable from `langchain` and `@langchain/core`, so milestone 4 stays open until they load too. Running an initialiser is not proof of correct behaviour.
 
 The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what the product will compile once it loads.
 
@@ -70,7 +70,7 @@ Milestones 1 to 4 widen what compiles. Milestones 5 to 8 can proceed on `core` a
 ## Known risks
 
 - **Compiler maturity.** Every new area has exposed several TsClr bugs, some giving wrong values with no error. Loading is no proof of correct behaviour, hence level 3.
-- **`AsyncLocalStorage`** is missing, and it is needed at load time. LangGraph's main entry creates one as it loads, so this is expected to block milestone 4, not only agents. `@langchain/core/context` and `@langchain/core/callbacks/dispatch` do the same, but nothing else in the graph imports them. LangGraph also has a `web` entry (also its `browser` condition) without `async_hooks`; whether that is enough has not been tried.
+- **`AsyncLocalStorage`** is now in the runtime fork: queued callbacks carry the stores current when they were queued. It is tested on timers, microtasks, promise reactions and lowered `await`, but not yet under LangChain's own use of it.
 - **Upstream.** 17 pull requests to TsClr are open with no response, so the work may stay on the fork. New fixes are kept there until approved to send ([list](docs/tsclr-fixes.md)).
 - **Licence.** TsClr has no licence file. Settle this with its author before distributing binaries or publishing a package.
 - **Effort.** Months, not days. The build report shows building is a short list of causes; loading and behaving are still unmeasured and are likely the larger part.
