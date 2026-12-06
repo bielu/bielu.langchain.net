@@ -37,7 +37,44 @@ public sealed class LangChainRuntime : IDisposable
         return JsonSerializer.Deserialize<Message>(json, Json)!;
     }
 
-    internal Task<string> InvokeAsync(string export, string argument)
+    internal Task<string> InvokeAsync(string export, string argument) =>
+        InvokeAsync(export, () => [JSValue.FromString(argument)]);
+
+    /// <summary>
+    /// Calls an export with a function that C# provides, which JavaScript can await.
+    /// The task of the function is settled back on the JavaScript thread.
+    /// </summary>
+    internal Task<string> InvokeAsync(string export, Func<string, Task<string>> host, string argument) =>
+        InvokeAsync(export, () => [WrapHost(host), JSValue.FromString(argument)]);
+
+    private JSValue WrapHost(Func<string, Task<string>> host) =>
+        JSValue.FromObject(new JSNativeFunction((_, args) =>
+        {
+            // The JavaScript side passes (value, resolve, reject) and builds the promise itself
+            var resolve = args[1];
+            var reject = args[2];
+            Task<string> task;
+            try
+            {
+                task = host(args[0].ToStringJS());
+            }
+            catch (Exception ex)
+            {
+                task = Task.FromException<string>(ex);
+            }
+
+            // Whatever thread finishes the task, the promise is settled on the JavaScript thread
+            task.ContinueWith(finished => _work.Add(() =>
+            {
+                if (finished.IsCompletedSuccessfully)
+                    resolve.Call(JSValue.Undefined, [JSValue.FromString(finished.Result)]);
+                else
+                    reject.Call(JSValue.Undefined, [JSValue.FromString(finished.Exception!.GetBaseException().Message)]);
+            }), TaskScheduler.Default);
+            return JSValue.Undefined;
+        }, "host", 3));
+
+    private Task<string> InvokeAsync(string export, Func<JSValue[]> arguments)
     {
         var result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         _work.Add(() =>
@@ -47,7 +84,7 @@ public sealed class LangChainRuntime : IDisposable
                 var getter = _assembly.GetType("core.dotnet_exports", throwOnError: true)!
                     .GetMethod("$GetExport$" + export)!;
                 var function = (JSValue)getter.Invoke(null, null)!;
-                var value = function.Call(JSValue.Undefined, [JSValue.FromString(argument)]);
+                var value = function.Call(JSValue.Undefined, arguments());
                 if (value.Type == JSType.Object && value.AsObject() is JSPromise promise)
                 {
                     // The worker loop keeps running the event loop, so the promise settles later

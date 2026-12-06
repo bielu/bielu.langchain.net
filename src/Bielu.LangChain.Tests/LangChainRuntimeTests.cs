@@ -52,6 +52,33 @@ public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
     }
 
     [Fact]
+    public async Task JavaScriptAwaitingAHostTask_GetsItsResult_FromAnotherThread()
+    {
+        string? calledOn = null;
+
+        var result = await fixture.Runtime.InvokeAsync("callHost", async input =>
+        {
+            calledOn = Thread.CurrentThread.Name;
+            await Task.Delay(20);
+            return input.ToUpperInvariant();
+        }, "abc").WaitAsync(TimeSpan.FromSeconds(30));
+
+        result.ShouldBe("host said: ABC");
+        calledOn.ShouldBe("LangChain JavaScript");
+    }
+
+    [Fact]
+    public async Task JavaScriptAwaitingAHostTask_ThatFails_SeesARejection()
+    {
+        var call = fixture.Runtime.InvokeAsync("callHost",
+            _ => Task.FromException<string>(new InvalidOperationException("host failed")), "x")
+            .WaitAsync(TimeSpan.FromSeconds(30));
+
+        var error = await Should.ThrowAsync<InvalidOperationException>(() => call);
+        error.Message.ShouldContain("host failed");
+    }
+
+    [Fact]
     public async Task AsyncExport_CalledConcurrently_EachGetsItsOwnResult()
     {
         var calls = Enumerable.Range(0, 20).Select(i => fixture.Runtime.InvokeAsync("later", i.ToString()));
