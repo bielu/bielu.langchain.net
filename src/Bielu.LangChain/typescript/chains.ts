@@ -2,6 +2,7 @@
 import { PromptTemplate } from "@langchain/core/prompts";
 import { StringOutputParser } from "@langchain/core/output_parsers";
 import { HostChatModel } from "./models.js";
+import { buildAgent } from "./agents.js";
 import { buildTools } from "./tools.js";
 
 /** One step of a chain, as C# describes it. hosts holds a (host, streamHost) pair for each model. */
@@ -18,6 +19,8 @@ export function build(step: Step, hosts: any[]): any {
       return PromptTemplate.fromTemplate(step.template as string);
     case "model":
       return new HostChatModel(hosts[(step.model as number) * 2], hosts[(step.model as number) * 2 + 1]);
+    case "agent":
+      return buildAgent(build({ kind: "model", model: step.model }, hosts), step.tools as any[], hosts);
     case "tools":
       return buildTools(step.tools as { name: string; description: string; host: number }[], hosts);
     case "stringParser":

@@ -1,5 +1,6 @@
 // The surface that C# calls. It is compiled together with the SDK as published to npm:
 // its imports are package imports, as an application writes them. Values cross the boundary as strings.
+import "./polyfills.js";
 import { HumanMessage } from "@langchain/core/messages";
 import { build } from "./chains.js";
 import { settle } from "./host.js";
@@ -51,4 +52,6 @@ export function createHumanMessage(content: string): string {
   const message = new HumanMessage(content);
   return JSON.stringify({ type: message.type, content: message.content, text: message.text });
 }
+
+
 

@@ -66,7 +66,7 @@ Each package passes three levels, and is only "done" at the third:
 | 6 | **Chains** (done), with a fake model, on the linked assembly | `prompt → fake model → output parser` matches Node, including streaming |
 | 7 | **Real model** through `IChatClient`. **Started:** chains run on the product DLL with a fake `IChatClient` and an echo client in the API service | a real response reaches C# |
 | 8 | **Tools** defined as C# delegates (done). `ChatModel(client, tools: [...])` sends the client declarations only, and `ToolRunner` runs the model's calls through LangChain tools | a model calls one: a scripted client asks for a tool, the delegate runs with the parsed arguments, and the next request carries the result |
-| 9 | **Agent** with `createAgent` and LangGraph | an agent completes a tool loop in the example project |
+| 9 | **Agent** with `createAgent` and LangGraph. **Started:** the `Agent` step and its tests exist; the tests are skipped because LangGraph cannot run a graph in compiled code yet (`docs/tsclr-fixes.md`) | an agent completes a tool loop in the example project |
 | 10 | **Conformance** | LangChain's unit tests run, with a tracked pass rate |
 | 11 | **Chat example** on Aspire. A Blazor chat page backed by the API service, which runs a LangChain agent over a real open source model (for example through Ollama, hosted by the AppHost, behind `IChatClient`) | a user chats in the browser, the model calls a C# tool, and the answer streams into the page |
 

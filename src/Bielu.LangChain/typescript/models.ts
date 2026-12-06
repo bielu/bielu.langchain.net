@@ -19,6 +19,11 @@ export class HostChatModel extends BaseChatModel {
     this.streamHost = streamHost;
   }
 
+  /** An agent binds its tools to the model. C# attaches their declarations to each request, so nothing changes here. */
+  bindTools(_tools: unknown): this {
+    return this;
+  }
+
   _llmType(): string {
     return "host";
   }
