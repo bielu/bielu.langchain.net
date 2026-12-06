@@ -48,15 +48,80 @@ public sealed class LangChainRuntime : IDisposable
     internal Task<string> RunChainAsync(IChatClient client, string topic)
     {
         ArgumentNullException.ThrowIfNull(client);
-        return InvokeAsync("runChain", async payload =>
-        {
-            var sent = JsonSerializer.Deserialize<List<ChatPayload>>(payload, Json)!
-                .Select(m => new ChatMessage(ToRole(m.Role), m.Content))
-                .ToList();
-            var response = await client.GetResponseAsync(sent).ConfigureAwait(false);
-            return response.Text;
-        }, topic);
+        return InvokeAsync("runChain", () => [.. ClientFunctions(client), JSValue.FromString(topic)]);
     }
+
+    /// <summary>Runs the chain once for each topic, through the chain's own <c>batch</c>.</summary>
+    internal async Task<string[]> RunChainBatchAsync(IChatClient client, IReadOnlyList<string> topics)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        var json = JsonSerializer.Serialize(topics, Json);
+        var answers = await InvokeAsync("runChainBatch", () => [.. ClientFunctions(client), JSValue.FromString(json)])
+            .ConfigureAwait(false);
+        return JsonSerializer.Deserialize<string[]>(answers, Json)!;
+    }
+
+    /// <summary>
+    /// Runs the chain through its own <c>stream</c>. <paramref name="onChunk"/> is called on the
+    /// JavaScript thread for each piece, so it should not block.
+    /// </summary>
+    internal Task RunChainStreamAsync(IChatClient client, string topic, Action<string> onChunk)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(onChunk);
+        return InvokeAsync("runChainStream", () =>
+        [
+            ..ClientFunctions(client),
+            JSValue.FromString(topic),
+            JSValue.FromObject(new JSNativeFunction((_, args) =>
+            {
+                onChunk(args[0].ToStringJS());
+                return JSValue.Undefined;
+            }, "onChunk", 1)),
+        ]);
+    }
+
+    /// <summary>The two functions the facade's chat model calls: one answer, and a stream of pieces.</summary>
+    private JSValue[] ClientFunctions(IChatClient client) =>
+    [
+        WrapHost(async payload =>
+            (await client.GetResponseAsync(ToMessages(payload)).ConfigureAwait(false)).Text),
+        WrapStreamHost(client),
+    ];
+
+    private static List<ChatMessage> ToMessages(string payload) =>
+        JsonSerializer.Deserialize<List<ChatPayload>>(payload, Json)!
+            .Select(m => new ChatMessage(ToRole(m.Role), m.Content))
+            .ToList();
+
+    private JSValue WrapStreamHost(IChatClient client) =>
+        JSValue.FromObject(new JSNativeFunction((thisArg, args) =>
+        {
+            // The JavaScript side passes (input, onChunk, done, fail)
+            var input = args[0].ToStringJS();
+            var onChunk = args[1];
+            var done = args[2];
+            var fail = args[3];
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await foreach (var update in client.GetStreamingResponseAsync(ToMessages(input)).ConfigureAwait(false))
+                    {
+                        var text = update.Text;
+                        if (text.Length > 0)
+                            _work.Add(() => onChunk.Call(JSValue.Undefined, [JSValue.FromString(text)]));
+                    }
+
+                    _work.Add(() => done.Call(JSValue.Undefined, []));
+                }
+                catch (Exception ex)
+                {
+                    _work.Add(() => fail.Call(JSValue.Undefined, [JSValue.FromString(ex.Message)]));
+                }
+            });
+            return JSValue.Undefined;
+        }, "streamHost", 4));
 
     private static ChatRole ToRole(string type) => type switch
     {

@@ -14,7 +14,7 @@ Compile all of the LangChain.js SDK with [TsClr](https://github.com/davidwhitney
 | `PromptTemplate` formatting, as a console program | `examples/prompt-template/` |
 | `@langchain/core` source assembles into a DLL (241 files). Assembling is not running | `spike/run-core.sh` |
 
-Not working or never tried in the product DLL: model calls over the network, streaming through a chat model, tools, `langchain` agents, LangGraph.
+Not working or never tried in the product DLL: model calls over the network, tools, `langchain` agents, LangGraph.
 
 **Build level** ([report](docs/build-report.md)): all 1,088 published files compile and assemble, and all 21 packages assemble as a whole, each on its own. Nine files, in `langsmith`, `langgraph-sdk` and `langchain`, rely on stand-ins: dynamic `import()` rejects and `import.meta.url` is a placeholder. In that report each package stands alone.
 
@@ -24,7 +24,7 @@ Not working or never tried in the product DLL: model calls over the network, str
 
 **Async** (`dotnet test src/Bielu.LangChain.slnx`): the worker thread runs the JavaScript event loop between calls. An export that returns a promise settles a `Task`, a rejection becomes an exception, and JavaScript can await a C# function that returns a `Task`, settled back on the JavaScript thread. Tested on `core` with small exports; no chain or model yet.
 
-**Behaviour** (`sh spike/behave/run.sh`): a prompt → fake model → string parser program gives the same output as Node in all 8 of its steps, `invoke`, `batch` and `stream` of the whole chain included. It is one program with a fake model, run on the linked assembly. On the product DLL, a prompt → chat model → string parser chain runs with the model answered by a fake `IChatClient` (`ChatClientChainTests`); `batch` and `stream` are not tried there.
+**Behaviour** (`sh spike/behave/run.sh`): a prompt → fake model → string parser program gives the same output as Node in all 8 of its steps, `invoke`, `batch` and `stream` of the whole chain included. It is one program with a fake model, run on the linked assembly. On the product DLL, a prompt → chat model → string parser chain runs with the model answered by a fake `IChatClient` (`ChatClientChainTests`); `batch` and `stream` through the chat model work there too (streaming from `IChatClient.GetStreamingResponseAsync`).
 
 The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which the product DLL used to be built from; the examples still are. The product DLL now compiles the JavaScript published to npm, as the report does, so it carries the whole of `langchain` and `@langchain/core` with their dependencies.
 
