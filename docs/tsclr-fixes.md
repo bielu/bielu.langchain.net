@@ -300,12 +300,18 @@ Each section has the title and description for its pull request.
 
 > `super` after `&&` or `||`, in `typeof`, a template literal, spread, a `try` block or a `for...of` iterable was reported as not defined.
 
+### 33. Keep a catch binding in the closure environment when an inner function reads it
+
+- **Branch:** `fix/catch-binding-closure`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/catch-binding-closure.test.ts`
+
+> An arrow function or callback created in a `catch` block saw the binding as `undefined`, with no error. It read the closure environment, and the catch handler only stored the exception in a local. A `for...of` variable was already copied across.
+
 ### Seen, not fixed
 
 - The runtime's `ReadableStream` is a stub: no `pull`, and `reader.read()` returns an object without `then`.
   The linked build replaces it with `web-streams-polyfill` ([prelude](../build/report/prelude.mjs)).
-
-- A `catch` binding read by an arrow function is `undefined`, with no error.
 
 - Resolving a pending promise with an object runs its reactions later than Node does.
 
