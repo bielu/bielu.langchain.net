@@ -316,6 +316,7 @@ Each section has the title and description for its pull request.
 - A promise made by `JSPromise.FromExecutor` has `Object.prototype`, so it has no `then`. C# code that needs a pending promise should
   have JavaScript create it with `new Promise` (see `callHost` in the facade).
 
+- `validate` of `@cfworker/json-schema` compiles to invalid IL (`InvalidProgramException` in `sdk.cfworker.json-schema.validate.validate`), so a LangChain tool whose schema is plain JSON Schema fails on its first call. A tool with a zod schema runs. The facade gives its tools `z.any()` and C# binds and checks the arguments. Not traced.
 - The `text` getter of an AI message throws `Cannot read properties of undefined (reading 'map')` once compiled; `content` works. The facade reads `content`
   (`textOf` in `dotnet_exports.ts`). The cause is not traced.
 

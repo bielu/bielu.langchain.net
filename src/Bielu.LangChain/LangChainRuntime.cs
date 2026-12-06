@@ -189,5 +189,8 @@ public sealed partial class LangChainRuntime : IDisposable
 }
 
 /// <summary>A LangChain message.</summary>
-public sealed record Message(string Type, string Content, string Text);
+public sealed record Message(string Type, string Content, string Text, IReadOnlyList<ToolCall>? ToolCalls = null, string? ToolCallId = null);
+
+/// <summary>A call a model asked for: the tool to run, and the arguments, as JSON.</summary>
+public sealed record ToolCall(string Id, string Name, JsonElement Args);
 

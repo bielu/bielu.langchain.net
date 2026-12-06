@@ -80,9 +80,24 @@ public sealed partial class LangChainRuntime
     }
 
     private static List<ChatMessage> ToMessages(string payload) =>
-        JsonSerializer.Deserialize<List<ChatPayload>>(payload, Json)!
-            .Select(m => new ChatMessage(ToRole(m.Role), m.Content))
-            .ToList();
+        JsonSerializer.Deserialize<List<ChatPayload>>(payload, Json)!.Select(ToMessage).ToList();
+
+    private static ChatMessage ToMessage(ChatPayload m)
+    {
+        var role = ToRole(m.Role);
+        if (m.ToolCallId is not null)
+            return new ChatMessage(role, [new FunctionResultContent(m.ToolCallId, m.Content)]);
+        var message = new ChatMessage(role, m.Content);
+        foreach (var call in m.ToolCalls ?? [])
+        {
+            var arguments = call.Args.ValueKind == JsonValueKind.Object
+                ? call.Args.EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value.Clone())
+                : [];
+            message.Contents.Add(new FunctionCallContent(call.Id, call.Name, arguments));
+        }
+
+        return message;
+    }
 
     private static ChatRole ToRole(string type) => type switch
     {
@@ -100,7 +115,7 @@ public sealed partial class LangChainRuntime
     private sealed class ChainCall : IDisposable
     {
         private readonly LangChainRuntime _runtime;
-        private readonly List<ChatModel> _models = [];
+        private readonly StepRegistry _registry = new();
         private readonly ConcurrentDictionary<string, Exception> _errors = new();
         private readonly CancellationTokenSource _cancellation;
 
@@ -108,8 +123,8 @@ public sealed partial class LangChainRuntime
         {
             _runtime = runtime;
             var root = new SequenceStep(steps);
-            root.Collect(_models);
-            Spec = root.ToJson(_models).ToJsonString();
+            root.Collect(_registry);
+            Spec = root.ToJson(_registry).ToJsonString();
             _cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         }
 
@@ -124,9 +139,12 @@ public sealed partial class LangChainRuntime
             _cancellation.Dispose();
         }
 
-        /// <summary>A (one answer, a stream) pair of functions for each chat model. Call on the JavaScript thread.</summary>
+        /// <summary>A (one answer, a stream) pair of functions for each chat model, then one function for each tool. Call on the JavaScript thread.</summary>
         public JSValue[] Functions() =>
-            _models.SelectMany(model => new[] { Answer(model), Stream(model) }).ToArray();
+        [
+            .. _registry.Models.SelectMany(model => new[] { Answer(model), Stream(model) }),
+            .. _registry.Tools.Select(RunTool),
+        ];
 
         /// <summary>The exception a failed run stands for, or null when it succeeded.</summary>
         public Exception? Failure(string result)
@@ -155,9 +173,41 @@ public sealed partial class LangChainRuntime
             return id;
         }
 
+        /// <summary>What the client is sent: the options of the model, and the declarations of its tools. The tools never reach the client as functions it could run.</summary>
+        private static ChatOptions? OptionsOf(ChatModel model)
+        {
+            if (model.Tools.Count == 0) return model.Options;
+            var options = model.Options?.Clone() ?? new ChatOptions();
+            options.Tools = [.. options.Tools ?? [], .. model.Tools.Select(tool => (AITool)tool.AsDeclarationOnly())];
+            return options;
+        }
+
         private JSValue Answer(ChatModel model) =>
             _runtime.WrapHost(async payload =>
-                (await model.Client.GetResponseAsync(ToMessages(payload), model.Options, _cancellation.Token).ConfigureAwait(false)).Text,
+            {
+                var response = await model.Client.GetResponseAsync(ToMessages(payload), OptionsOf(model), _cancellation.Token).ConfigureAwait(false);
+                var calls = response.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
+                    .Select(call => new ToolCall(call.CallId, call.Name, JsonSerializer.SerializeToElement(call.Arguments, Json)))
+                    .ToList();
+                return JsonSerializer.Serialize(new ModelAnswer(response.Text, calls), Json);
+            },
+                Remember);
+
+        /// <summary>Runs a tool with the arguments LangChain parsed, and returns what it produced as text.</summary>
+        private JSValue RunTool(AIFunction tool) =>
+            _runtime.WrapHost(async argumentsJson =>
+            {
+                var values = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(argumentsJson, Json) ?? [];
+                var arguments = new AIFunctionArguments(values.ToDictionary(p => p.Key, p => (object?)p.Value));
+                var result = await tool.InvokeAsync(arguments, _cancellation.Token).ConfigureAwait(false);
+                return result switch
+                {
+                    null => string.Empty,
+                    string text => text,
+                    JsonElement { ValueKind: JsonValueKind.String } element => element.GetString()!,
+                    _ => JsonSerializer.Serialize(result, Json),
+                };
+            },
                 Remember);
 
         private JSValue Stream(ChatModel model) =>
@@ -168,11 +218,19 @@ public sealed partial class LangChainRuntime
                 var onChunk = args[1];
                 var done = args[2];
                 var fail = args[3];
+                if (model.Tools.Count > 0)
+                {
+                    // A call made while streaming would be dropped without a word, so refuse instead
+                    var id = Remember(new NotSupportedException("A chat model with tools cannot be streamed yet: its tool calls would be lost."));
+                    _runtime._work.Add(() => fail.Call(JSValue.Undefined, [JSValue.FromString(id)]));
+                    return JSValue.Undefined;
+                }
+
                 _ = Task.Run(async () =>
                 {
                     try
                     {
-                        await foreach (var update in model.Client.GetStreamingResponseAsync(ToMessages(input), model.Options, _cancellation.Token).ConfigureAwait(false))
+                        await foreach (var update in model.Client.GetStreamingResponseAsync(ToMessages(input), OptionsOf(model), _cancellation.Token).ConfigureAwait(false))
                         {
                             var text = update.Text;
                             if (text.Length > 0)
@@ -193,4 +251,7 @@ public sealed partial class LangChainRuntime
 }
 
 /// <summary>A message as the facade sends it to the chat client.</summary>
-internal sealed record ChatPayload(string Role, string Content);
+internal sealed record ChatPayload(string Role, string Content, List<ToolCall>? ToolCalls = null, string? ToolCallId = null);
+
+/// <summary>What the facade receives for one answer of a chat client.</summary>
+internal sealed record ModelAnswer(string Text, List<ToolCall> ToolCalls);

@@ -1,9 +1,13 @@
 // The surface that C# calls. It is compiled together with the SDK as published to npm:
 // its imports are package imports, as an application writes them. Values cross the boundary as strings.
-import { AIMessageChunk, HumanMessage } from "@langchain/core/messages";
+import { AIMessage, AIMessageChunk, HumanMessage } from "@langchain/core/messages";
+import { tool } from "@langchain/core/tools";
+import { z } from "zod";
 import type { BaseMessage } from "@langchain/core/messages";
-import { SimpleChatModel } from "@langchain/core/language_models/chat_models";
+import { BaseChatModel } from "@langchain/core/language_models/chat_models";
+import { RunnableLambda } from "@langchain/core/runnables";
 import { ChatGenerationChunk } from "@langchain/core/outputs";
+import type { ChatResult } from "@langchain/core/outputs";
 import { PromptTemplate } from "@langchain/core/prompts";
 import { StringOutputParser } from "@langchain/core/output_parsers";
 
@@ -15,13 +19,13 @@ type StreamHost = (input: string, onChunk: (text: string) => void, done: () => v
 
 /** C# keeps the exception its client threw; the id travels through JavaScript so that C# can throw the original */
 function hostError(id: string): Error {
-  const error = new Error("The chat client failed");
+  const error = new Error("The C# function failed");
   (error as any).hostId = id;
   return error;
 }
 
 /** A chat model whose answers come from C#, where an IChatClient produces them */
-class HostChatModel extends SimpleChatModel {
+class HostChatModel extends BaseChatModel {
   host: Host;
   streamHost: StreamHost;
 
@@ -35,9 +39,12 @@ class HostChatModel extends SimpleChatModel {
     return "host";
   }
 
-  async _call(messages: BaseMessage[]): Promise<string> {
+  /** C# answers with JSON: the text, and the tool calls the model asked for */
+  async _generate(messages: BaseMessage[]): Promise<ChatResult> {
     const payload = toPayload(messages);
-    return new Promise<string>((resolve, reject) => this.host(payload, resolve, id => reject(hostError(id))));
+    const answer = JSON.parse(await new Promise<string>((resolve, reject) => this.host(payload, resolve, id => reject(hostError(id)))));
+    const toolCalls = answer.toolCalls.map((call: any) => ({ id: call.id, name: call.name, args: call.args, type: "tool_call" }));
+    return { generations: [{ text: answer.text, message: new AIMessage({ content: answer.text, tool_calls: toolCalls }) }] };
   }
 
   async *_streamResponseChunks(messages: BaseMessage[], _options: unknown, runManager?: any): AsyncGenerator<ChatGenerationChunk> {
@@ -76,13 +83,23 @@ function textOf(message: any): string {
   return typeof message.content === "string" ? message.content : message.text;
 }
 
-function wireMessage(message: any): { type: string; content: string; text: string } {
+function wireMessage(message: any): any {
   const text = textOf(message);
-  return { type: message.type, content: text, text };
+  const calls = message.tool_calls;
+  return {
+    type: message.type,
+    content: text,
+    text,
+    toolCalls: calls && calls.length > 0 ? calls.map((c: any) => ({ id: c.id, name: c.name, args: c.args })) : undefined,
+    toolCallId: message.tool_call_id,
+  };
 }
 
 function toPayload(messages: BaseMessage[]): string {
-  return JSON.stringify(messages.map(message => ({ role: message.type, content: textOf(message) })));
+  return JSON.stringify(messages.map(message => {
+    const wire = wireMessage(message);
+    return { role: wire.type, content: wire.content, toolCalls: wire.toolCalls, toolCallId: wire.toolCallId };
+  }));
 }
 
 /** One step of a chain, as C# describes it. hosts holds a (host, streamHost) pair for each model. */
@@ -91,6 +108,29 @@ interface Step {
   template?: string;
   model?: number;
   steps?: Step[];
+  tools?: { name: string; description: string; host: number }[];
+}
+
+/** The tools of C#, as LangChain tools. C# binds and checks the arguments, so the schema here accepts any. definition.host is the position of the tool function in hosts, after the pair of each model. */
+function buildTools(definitions: { name: string; description: string; host: number }[], hosts: any[]): any {
+  const byName: { [name: string]: any } = {};
+  for (const definition of definitions) {
+    const host: Host = hosts[definition.host];
+    byName[definition.name] = tool(
+      (input: any) => new Promise<string>((resolve, reject) => host(JSON.stringify(input), resolve, id => reject(hostError(id)))),
+      { name: definition.name, description: definition.description, schema: z.any() } as any,
+    );
+  }
+  return RunnableLambda.from(async (message: any) => {
+    const calls = message.tool_calls || message.toolCalls || [];
+    const results = [];
+    for (const call of calls) {
+      const found = byName[call.name];
+      if (!found) throw new Error("No tool is named " + call.name);
+      results.push(await found.invoke({ id: call.id, name: call.name, args: call.args, type: "tool_call" }));
+    }
+    return results;
+  });
 }
 
 function build(step: Step, hosts: any[]): any {
@@ -99,6 +139,8 @@ function build(step: Step, hosts: any[]): any {
       return PromptTemplate.fromTemplate(step.template as string);
     case "model":
       return new HostChatModel(hosts[(step.model as number) * 2], hosts[(step.model as number) * 2 + 1]);
+    case "tools":
+      return buildTools(step.tools as { name: string; description: string; host: number }[], hosts);
     case "stringParser":
       return new StringOutputParser();
     case "sequence": {
@@ -115,6 +157,7 @@ function build(step: Step, hosts: any[]): any {
 /** What C# receives for the value a step produced: any step can be the last one */
 function toData(value: any): any {
   if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map(toData);
   // A message is recognised by its shape; instanceof is not reliable across the linked modules
   if (value && typeof value.type === "string" && "content" in value) return wireMessage(value);
   if (value && typeof value.toChatMessages === "function") {
@@ -122,6 +165,16 @@ function toData(value: any): any {
       text: value.toString(),
       messages: value.toChatMessages().map((m: BaseMessage) => wireMessage(m)),
     };
+  }
+  return value;
+}
+
+/** A PromptValue that C# serialised holds messages; a model takes those as a list of messages. */
+function fromData(json: string): any {
+  const value = JSON.parse(json);
+  if (value && typeof value.text === "string" && "messages" in value && !Array.isArray(value.messages)) return value.text;
+  if (value && Array.isArray(value.messages) && typeof value.text === "string") {
+    return value.messages.map((m: any) => ({ type: m.type, content: m.content, tool_calls: m.toolCalls, tool_call_id: m.toolCallId }));
   }
   return value;
 }
@@ -141,19 +194,19 @@ async function settle(work: () => Promise<unknown>): Promise<string> {
 }
 
 export function invoke(spec: string, input: string, ...hosts: any[]): Promise<string> {
-  return settle(async () => toData(await build(JSON.parse(spec), hosts).invoke(JSON.parse(input))));
+  return settle(async () => toData(await build(JSON.parse(spec), hosts).invoke(fromData(input))));
 }
 
 /** The inputs arrive as a JSON array and the outputs leave as one */
 export function batch(spec: string, inputs: string, ...hosts: any[]): Promise<string> {
-  return settle(async () => (await build(JSON.parse(spec), hosts).batch(JSON.parse(inputs))).map(toData));
+  return settle(async () => (await build(JSON.parse(spec), hosts).batch((JSON.parse(inputs) as string[]).map(i => fromData(JSON.stringify(i))))).map(toData));
 }
 
 /** Calls onChunk with each chunk as JSON. A chunk is what the last step streams, not the final value. */
 export function stream(spec: string, input: string, onChunk: (chunk: string) => void, ...hosts: any[]): Promise<string> {
   return settle(async () => {
     let count = 0;
-    for await (const chunk of await build(JSON.parse(spec), hosts).stream(JSON.parse(input))) {
+    for await (const chunk of await build(JSON.parse(spec), hosts).stream(fromData(input))) {
       onChunk(JSON.stringify(toData(chunk)));
       count++;
     }
@@ -186,3 +239,4 @@ export function createHumanMessage(content: string): string {
   const message = new HumanMessage(content);
   return JSON.stringify({ type: message.type, content: message.content, text: message.text });
 }
+

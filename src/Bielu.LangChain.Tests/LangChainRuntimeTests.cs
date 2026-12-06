@@ -24,6 +24,7 @@ public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
         message.ShouldBe(new Message("human", content, content));
     }
 
+
     [Fact]
     public async Task CreateHumanMessage_ConcurrentCalls_EachGetTheirOwnResult()
     {
