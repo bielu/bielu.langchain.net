@@ -1,4 +1,4 @@
-using Bielu.LangChain;
+﻿using Bielu.LangChain;
 using Bielu.LangChain.ApiService;
 using Microsoft.Extensions.AI;
 
@@ -23,7 +23,7 @@ static IReadOnlyDictionary<string, object?> Topic(string? topic) =>
     new Dictionary<string, object?> { ["topic"] = topic ?? ".NET" };
 
 app.MapGet("/chains/topic", async (string? topic, LangChainRuntime langChain, IChatClient client, CancellationToken cancellationToken) =>
-    new { answer = await langChain.InvokeAsync(TopicChain(client), Topic(topic), cancellationToken) });
+    new { answer = await langChain.InvokeAsync(TopicChain(client), Topic(topic), cancellationToken).ConfigureAwait(false) });
 
 app.MapGet("/chains/topic/stream", (string? topic, LangChainRuntime langChain, IChatClient client, CancellationToken cancellationToken) =>
     langChain.StreamAsync(TopicChain(client), Topic(topic), cancellationToken));

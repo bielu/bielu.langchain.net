@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using Microsoft.Extensions.AI;
 
 namespace Bielu.LangChain.ApiService;
@@ -18,7 +18,7 @@ internal sealed class EchoChatClient : IChatClient
     {
         foreach (var word in Echo(messages).Split(' '))
         {
-            await Task.Delay(50, cancellationToken);
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
             yield return new ChatResponseUpdate(ChatRole.Assistant, word + " ");
         }
     }

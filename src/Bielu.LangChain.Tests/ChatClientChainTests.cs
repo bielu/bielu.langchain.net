@@ -83,7 +83,7 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
         var client = new FakeChatClient { Pieces = ["Hel", "lo", " there"] };
         var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
 
-        var chunks = await Collect(Runtime.StreamAsync(chain, Topic("chains")));
+        var chunks = await CollectAsync(Runtime.StreamAsync(chain, Topic("chains")));
 
         chunks.ShouldBe(["Hel", "lo", " there"]);
         client.StreamedFrom.ShouldHaveSingleItem()[0].Text.ShouldBe("Tell me about chains.");
@@ -94,7 +94,7 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
     {
         var client = new FakeChatClient { Pieces = ["Hel", "lo"] };
 
-        var chunks = await Collect(Runtime.StreamAsync(TopicPrompt.Pipe(new ChatModel(client)), Topic("chains")));
+        var chunks = await CollectAsync(Runtime.StreamAsync(TopicPrompt.Pipe(new ChatModel(client)), Topic("chains")));
 
         chunks.Select(c => c.Content).ShouldBe(["Hel", "lo"]);
         chunks.ShouldAllBe(c => c.Type == "ai");
@@ -172,7 +172,7 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
         error.Message.ShouldContain("name");
     }
 
-    private static async Task<List<T>> Collect<T>(IAsyncEnumerable<T> source)
+    private static async Task<List<T>> CollectAsync<T>(IAsyncEnumerable<T> source)
     {
         var items = new List<T>();
         using var timeout = new CancellationTokenSource(Limit);
