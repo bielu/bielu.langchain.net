@@ -15,12 +15,12 @@ namespace Bielu.LangChain;
 /// </summary>
 public sealed partial class LangChainRuntime : IDisposable
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>The compiled facade, as the compiler names the module of build/product facade.</summary>
     private const string FacadeModule = "sdk._app.main.mjs";
 
-    private readonly BlockingCollection<Action> _work = new();
+    internal readonly BlockingCollection<Action> _work = new();
     private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Thread _thread;
     private Assembly _assembly = null!;
@@ -50,7 +50,7 @@ public sealed partial class LangChainRuntime : IDisposable
     internal Task<string> CallAsync(string export, Func<string, Task<string>> host, string argument) =>
         CallAsync(export, () => [WrapHost(host), JSValue.FromString(argument)]);
 
-    private JSValue WrapHost(Func<string, Task<string>> host, Func<Exception, string>? describeError = null) =>
+    internal JSValue WrapHost(Func<string, Task<string>> host, Func<Exception, string>? describeError = null) =>
         JSValue.FromObject(new JSNativeFunction((_, args) =>
         {
             // The JavaScript side passes (value, resolve, reject) and builds the promise itself
@@ -187,10 +187,4 @@ public sealed partial class LangChainRuntime : IDisposable
         _thread.Join(TimeSpan.FromSeconds(5));
     }
 }
-
-/// <summary>A LangChain message.</summary>
-public sealed record Message(string Type, string Content, string Text, IReadOnlyList<ToolCall>? ToolCalls = null, string? ToolCallId = null);
-
-/// <summary>A call a model asked for: the tool to run, and the arguments, as JSON.</summary>
-public sealed record ToolCall(string Id, string Name, JsonElement Args);
 
