@@ -33,4 +33,31 @@ public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
 
         messages.Select(m => m.Content).ShouldBe(contents);
     }
+
+    [Fact]
+    public async Task AsyncExport_AwaitingATimer_SettlesTheTask()
+    {
+        var result = await fixture.Runtime.InvokeAsync("later", "x").WaitAsync(TimeSpan.FromSeconds(30));
+
+        result.ShouldBe("later: x");
+    }
+
+    [Fact]
+    public async Task AsyncExport_ThatThrows_FaultsTheTaskWithTheMessage()
+    {
+        var call = fixture.Runtime.InvokeAsync("failLater", "boom").WaitAsync(TimeSpan.FromSeconds(30));
+
+        var error = await Should.ThrowAsync<InvalidOperationException>(() => call);
+        error.Message.ShouldContain("boom");
+    }
+
+    [Fact]
+    public async Task AsyncExport_CalledConcurrently_EachGetsItsOwnResult()
+    {
+        var calls = Enumerable.Range(0, 20).Select(i => fixture.Runtime.InvokeAsync("later", i.ToString()));
+
+        var results = await Task.WhenAll(calls).WaitAsync(TimeSpan.FromSeconds(30));
+
+        results.ShouldBe(Enumerable.Range(0, 20).Select(i => $"later: {i}"));
+    }
 }

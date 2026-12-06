@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
 using TsClr.Runtime;
+using TsClr.Runtime.Async;
 using TsClr.Runtime.CilBinding;
 
 namespace Bielu.LangChain;
@@ -36,7 +37,7 @@ public sealed class LangChainRuntime : IDisposable
         return JsonSerializer.Deserialize<Message>(json, Json)!;
     }
 
-    private Task<string> InvokeAsync(string export, string argument)
+    internal Task<string> InvokeAsync(string export, string argument)
     {
         var result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         _work.Add(() =>
@@ -46,7 +47,27 @@ public sealed class LangChainRuntime : IDisposable
                 var getter = _assembly.GetType("core.dotnet_exports", throwOnError: true)!
                     .GetMethod("$GetExport$" + export)!;
                 var function = (JSValue)getter.Invoke(null, null)!;
-                result.SetResult(function.Call(JSValue.Undefined, [JSValue.FromString(argument)]).ToStringJS());
+                var value = function.Call(JSValue.Undefined, [JSValue.FromString(argument)]);
+                if (value.Type == JSType.Object && value.AsObject() is JSPromise promise)
+                {
+                    // The worker loop keeps running the event loop, so the promise settles later
+                    promise.Then(
+                        JSValue.FromObject(new JSFunction((_, args) =>
+                        {
+                            result.SetResult(args.Length > 0 ? args[0].ToStringJS() : "undefined");
+                            return JSValue.Undefined;
+                        })),
+                        JSValue.FromObject(new JSFunction((_, args) =>
+                        {
+                            result.SetException(new InvalidOperationException(
+                                args.Length > 0 ? args[0].ToStringJS() : "The promise was rejected"));
+                            return JSValue.Undefined;
+                        })));
+                }
+                else
+                {
+                    result.SetResult(value.ToStringJS());
+                }
             }
             catch (Exception ex)
             {
@@ -80,8 +101,14 @@ public sealed class LangChainRuntime : IDisposable
                     return;
                 }
 
-                foreach (var action in _work.GetConsumingEnumerable())
-                    action();
+                // One loop for both kinds of work: calls from C#, then the JavaScript event loop
+                // (microtasks and timers), so that a promise returned by an export can settle.
+                var loop = EventLoop.Current!;
+                while (!_work.IsCompleted)
+                {
+                    if (_work.TryTake(out var action, 1)) action();
+                    loop.PumpOnce();
+                }
             }, new TsClrConfig());
         }
         catch (Exception ex)
