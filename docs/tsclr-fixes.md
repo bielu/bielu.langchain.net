@@ -313,6 +313,9 @@ Each section has the title and description for its pull request.
 - The runtime's `ReadableStream` is a stub: no `pull`, and `reader.read()` returns an object without `then`.
   The linked build replaces it with `web-streams-polyfill` ([prelude](../build/report/prelude.mjs)).
 
+- A promise made by `JSPromise.FromExecutor` has `Object.prototype`, so it has no `then`. C# code that needs a pending promise should
+  have JavaScript create it with `new Promise` (see `callHost` in the facade).
+
 - Resolving a pending promise with an object runs its reactions later than Node does.
 
 - Without `--lower-async`, `for await` over a hand-written async iterator throws.
