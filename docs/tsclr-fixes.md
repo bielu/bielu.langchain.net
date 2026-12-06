@@ -316,6 +316,9 @@ Each section has the title and description for its pull request.
 - A promise made by `JSPromise.FromExecutor` has `Object.prototype`, so it has no `then`. C# code that needs a pending promise should
   have JavaScript create it with `new Promise` (see `callHost` in the facade).
 
+- The `text` getter of an AI message throws `Cannot read properties of undefined (reading 'map')` once compiled; `content` works. The facade reads `content`
+  (`textOf` in `dotnet_exports.ts`). The cause is not traced.
+
 - Resolving a pending promise with an object runs its reactions later than Node does.
 
 - Without `--lower-async`, `for await` over a hand-written async iterator throws.

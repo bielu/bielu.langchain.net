@@ -1,18 +1,29 @@
-﻿using Microsoft.Extensions.AI;
+﻿using System.Runtime.CompilerServices;
+using Microsoft.Extensions.AI;
 using Shouldly;
 
 namespace Bielu.LangChain.Tests;
 
-/// <summary>A chain whose model is answered by an <see cref="IChatClient"/>, on the product DLL.</summary>
+/// <summary>Chains built from C#, with the model answered by an <see cref="IChatClient"/>, on the product DLL.</summary>
 [Collection(RuntimeCollection.Name)]
 public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
 {
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
+
+    private LangChainRuntime Runtime => fixture.Runtime;
+
+    private static IReadOnlyDictionary<string, object?> Topic(string topic) =>
+        new Dictionary<string, object?> { ["topic"] = topic };
+
+    private static Prompt TopicPrompt => Prompt.FromTemplate("Tell me about {topic}.");
+
     [Fact]
     public async Task Chain_SendsTheFormattedPromptToTheClient_AndReturnsItsAnswer()
     {
-        var client = new FakeChatClient(_ => "Hello there");
+        var client = new FakeChatClient { Answer = _ => "Hello there" };
+        var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
 
-        var answer = await fixture.Runtime.RunChainAsync(client, "chains").WaitAsync(TimeSpan.FromSeconds(60));
+        var answer = await Runtime.InvokeAsync(chain, Topic("chains")).WaitAsync(Limit);
 
         answer.ShouldBe("Hello there");
         var sent = client.Received.ShouldHaveSingleItem();
@@ -21,77 +32,215 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
     }
 
     [Fact]
-    public async Task Chain_WhenTheClientFails_FaultsWithItsMessage()
+    public async Task Chain_PassesTheModelsOptionsToTheClient()
     {
-        var client = new FakeChatClient(_ => throw new InvalidOperationException("model is down"));
+        var client = new FakeChatClient { Answer = _ => "ok" };
+        var model = new ChatModel(client, new ChatOptions { ModelId = "some-model", Temperature = 0.25f });
 
-        var call = fixture.Runtime.RunChainAsync(client, "chains").WaitAsync(TimeSpan.FromSeconds(60));
+        await Runtime.InvokeAsync(TopicPrompt.Pipe(model).Pipe(new StringParser()), Topic("x")).WaitAsync(Limit);
 
-        var error = await Should.ThrowAsync<InvalidOperationException>(() => call);
-        error.Message.ShouldContain("model is down");
+        var options = client.Options.ShouldHaveSingleItem().ShouldNotBeNull();
+        options.ModelId.ShouldBe("some-model");
+        options.Temperature.ShouldBe(0.25f);
     }
 
     [Fact]
-    public async Task Batch_AnswersEveryTopic_InOrder_ThroughTheChainsOwnBatch()
+    public async Task Prompt_OnItsOwn_ProducesItsTextAndMessages()
     {
-        var client = new FakeChatClient(messages => "answer to: " + messages[^1].Text);
+        var value = await Runtime.InvokeAsync(TopicPrompt, Topic("chains")).WaitAsync(Limit);
+
+        value.Text.ShouldBe("Tell me about chains.");
+        value.Messages.ShouldNotBeNull().ShouldHaveSingleItem().Type.ShouldBe("human");
+    }
+
+    [Fact]
+    public async Task PromptAndModel_WithoutAParser_ProduceTheModelsMessage()
+    {
+        var client = new FakeChatClient { Answer = _ => "Hello there" };
+
+        var message = await Runtime.InvokeAsync(TopicPrompt.Pipe(new ChatModel(client)), Topic("chains")).WaitAsync(Limit);
+
+        message.Type.ShouldBe("ai");
+        message.Content.ShouldBe("Hello there");
+    }
+
+    [Fact]
+    public async Task Batch_AnswersEveryTopic_InOrder()
+    {
+        var client = new FakeChatClient { Answer = messages => "answer to: " + messages[^1].Text };
+        var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
         var topics = Enumerable.Range(0, 5).Select(i => $"topic {i}").ToArray();
 
-        var answers = await fixture.Runtime.RunChainBatchAsync(client, topics).WaitAsync(TimeSpan.FromSeconds(60));
+        var answers = await Runtime.BatchAsync(chain, topics.Select(Topic)).WaitAsync(Limit);
 
         answers.ShouldBe(topics.Select(t => $"answer to: Tell me about {t}."));
         client.Received.Count.ShouldBe(5);
     }
 
     [Fact]
-    public async Task Stream_DeliversEachPieceTheClientStreams_InOrder()
+    public async Task Stream_YieldsEachPieceTheClientStreams_InOrder()
     {
-        var client = new FakeChatClient(_ => "unused", ["Hel", "lo", " there"]);
-        var chunks = new List<string>();
+        var client = new FakeChatClient { Pieces = ["Hel", "lo", " there"] };
+        var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
 
-        await fixture.Runtime.RunChainStreamAsync(client, "chains", chunks.Add).WaitAsync(TimeSpan.FromSeconds(60));
+        var chunks = await Collect(Runtime.StreamAsync(chain, Topic("chains")));
 
         chunks.ShouldBe(["Hel", "lo", " there"]);
         client.StreamedFrom.ShouldHaveSingleItem()[0].Text.ShouldBe("Tell me about chains.");
     }
 
     [Fact]
-    public async Task Stream_WhenTheClientFailsPartWay_DeliversWhatCameFirst_ThenFaults()
+    public async Task Stream_OfAModel_YieldsPartialMessages()
     {
-        var client = new FakeChatClient(_ => "unused", ["Hel", null]);
+        var client = new FakeChatClient { Pieces = ["Hel", "lo"] };
+
+        var chunks = await Collect(Runtime.StreamAsync(TopicPrompt.Pipe(new ChatModel(client)), Topic("chains")));
+
+        chunks.Select(c => c.Content).ShouldBe(["Hel", "lo"]);
+        chunks.ShouldAllBe(c => c.Type == "ai");
+    }
+
+    [Fact]
+    public async Task Stream_WhenTheClientFailsPartWay_YieldsWhatCameFirst_ThenThrowsTheOriginalException()
+    {
+        var failure = new HttpRequestException("stream broke");
+        var client = new FakeChatClient { Pieces = ["Hel"], FailWith = failure };
+        var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
         var chunks = new List<string>();
 
-        var call = fixture.Runtime.RunChainStreamAsync(client, "chains", chunks.Add).WaitAsync(TimeSpan.FromSeconds(60));
+        var error = await Should.ThrowAsync<HttpRequestException>(async () =>
+        {
+            await foreach (var chunk in Runtime.StreamAsync(chain, Topic("chains")).WithCancellation(CancellationToken.None))
+                chunks.Add(chunk);
+        });
 
-        var error = await Should.ThrowAsync<InvalidOperationException>(() => call);
-        error.Message.ShouldContain("stream broke");
+        error.ShouldBeSameAs(failure);
         chunks.ShouldBe(["Hel"]);
     }
 
-    /// <summary>Answers with <c>answer</c>; streams <c>pieces</c>, where a null piece throws.</summary>
-    private sealed class FakeChatClient(Func<IList<ChatMessage>, string> answer, string?[]? pieces = null) : IChatClient
+    [Fact]
+    public async Task Stream_StoppedEarly_CancelsTheClient()
     {
+        var client = new FakeChatClient { Pieces = ["one", "two", "three"], HoldAfterPieces = true };
+        var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
+
+        await foreach (var chunk in Runtime.StreamAsync(chain, Topic("chains")))
+        {
+            chunk.ShouldBe("one");
+            break;
+        }
+
+        await client.Cancelled.Task.WaitAsync(Limit);
+    }
+
+    [Fact]
+    public async Task Invoke_WhenTheClientFails_ThrowsTheOriginalException()
+    {
+        var failure = new HttpRequestException("model is down");
+        var client = new FakeChatClient { Answer = _ => throw failure };
+        var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
+
+        var error = await Should.ThrowAsync<HttpRequestException>(() => Runtime.InvokeAsync(chain, Topic("x")).WaitAsync(Limit));
+
+        error.ShouldBeSameAs(failure);
+    }
+
+    [Fact]
+    public async Task Invoke_WhenTheTokenIsCancelled_StopsTheClientAndThrowsCancellation()
+    {
+        var client = new FakeChatClient { Answer = _ => "never", HoldAnswer = true };
+        var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
+        using var source = new CancellationTokenSource();
+
+        var call = Runtime.InvokeAsync(chain, Topic("x"), source.Token);
+        await client.Started.Task.WaitAsync(Limit);
+        await source.CancelAsync();
+
+        var error = await Record.ExceptionAsync(() => call.WaitAsync(Limit));
+        error.ShouldBeAssignableTo<OperationCanceledException>();
+        await client.Cancelled.Task.WaitAsync(Limit);
+    }
+
+    [Fact]
+    public async Task Invoke_WhenLangChainRaisesAnError_ThrowsLangChainException()
+    {
+        var chain = Prompt.FromTemplate("Hello {name}.");
+
+        var error = await Should.ThrowAsync<LangChainException>(
+            () => Runtime.InvokeAsync(chain, new Dictionary<string, object?>()).WaitAsync(Limit));
+
+        error.Message.ShouldContain("name");
+    }
+
+    private static async Task<List<T>> Collect<T>(IAsyncEnumerable<T> source)
+    {
+        var items = new List<T>();
+        using var timeout = new CancellationTokenSource(Limit);
+        await foreach (var item in source.WithCancellation(timeout.Token)) items.Add(item);
+        return items;
+    }
+
+    /// <summary>Answers with <see cref="Answer"/>, streams <see cref="Pieces"/> and records what it was asked.</summary>
+    private sealed class FakeChatClient : IChatClient
+    {
+        public Func<IList<ChatMessage>, string> Answer { get; init; } = _ => "";
+
+        public string[] Pieces { get; init; } = [];
+
+        /// <summary>Thrown after the pieces, when set.</summary>
+        public Exception? FailWith { get; init; }
+
+        /// <summary>Waits for cancellation instead of finishing the stream.</summary>
+        public bool HoldAfterPieces { get; init; }
+
+        /// <summary>Waits for cancellation instead of answering.</summary>
+        public bool HoldAnswer { get; init; }
+
         public List<IList<ChatMessage>> Received { get; } = [];
 
         public List<IList<ChatMessage>> StreamedFrom { get; } = [];
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        public List<ChatOptions?> Options { get; } = [];
+
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             var list = messages.ToList();
-            lock (Received) Received.Add(list);
-            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, answer(list))));
+            lock (Received)
+            {
+                Received.Add(list);
+                Options.Add(options);
+            }
+
+            Started.TrySetResult();
+            if (HoldAnswer)
+            {
+                using var _ = cancellationToken.Register(() => Cancelled.TrySetResult());
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, Answer(list)));
         }
 
         public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
-            ChatOptions? options = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+            ChatOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             StreamedFrom.Add(messages.ToList());
-            foreach (var piece in pieces ?? [])
+            foreach (var piece in Pieces)
             {
                 await Task.Yield();
-                if (piece is null) throw new InvalidOperationException("stream broke");
                 yield return new ChatResponseUpdate(ChatRole.Assistant, piece);
+            }
+
+            if (FailWith is not null) throw FailWith;
+            if (HoldAfterPieces)
+            {
+                using var _ = cancellationToken.Register(() => Cancelled.TrySetResult());
+                await Task.Delay(Timeout.Infinite, cancellationToken);
             }
         }
 

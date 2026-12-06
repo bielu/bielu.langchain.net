@@ -37,7 +37,7 @@ public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
     [Fact]
     public async Task AsyncExport_AwaitingATimer_SettlesTheTask()
     {
-        var result = await fixture.Runtime.InvokeAsync("later", "x").WaitAsync(TimeSpan.FromSeconds(30));
+        var result = await fixture.Runtime.CallAsync("later", "x").WaitAsync(TimeSpan.FromSeconds(30));
 
         result.ShouldBe("later: x");
     }
@@ -45,7 +45,7 @@ public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
     [Fact]
     public async Task AsyncExport_ThatThrows_FaultsTheTaskWithTheMessage()
     {
-        var call = fixture.Runtime.InvokeAsync("failLater", "boom").WaitAsync(TimeSpan.FromSeconds(30));
+        var call = fixture.Runtime.CallAsync("failLater", "boom").WaitAsync(TimeSpan.FromSeconds(30));
 
         var error = await Should.ThrowAsync<InvalidOperationException>(() => call);
         error.Message.ShouldContain("boom");
@@ -56,7 +56,7 @@ public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
     {
         string? calledOn = null;
 
-        var result = await fixture.Runtime.InvokeAsync("callHost", async input =>
+        var result = await fixture.Runtime.CallAsync("callHost", async input =>
         {
             calledOn = Thread.CurrentThread.Name;
             await Task.Delay(20);
@@ -70,7 +70,7 @@ public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
     [Fact]
     public async Task JavaScriptAwaitingAHostTask_ThatFails_SeesARejection()
     {
-        var call = fixture.Runtime.InvokeAsync("callHost",
+        var call = fixture.Runtime.CallAsync("callHost",
             _ => Task.FromException<string>(new InvalidOperationException("host failed")), "x")
             .WaitAsync(TimeSpan.FromSeconds(30));
 
@@ -81,7 +81,7 @@ public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
     [Fact]
     public async Task AsyncExport_CalledConcurrently_EachGetsItsOwnResult()
     {
-        var calls = Enumerable.Range(0, 20).Select(i => fixture.Runtime.InvokeAsync("later", i.ToString()));
+        var calls = Enumerable.Range(0, 20).Select(i => fixture.Runtime.CallAsync("later", i.ToString()));
 
         var results = await Task.WhenAll(calls).WaitAsync(TimeSpan.FromSeconds(30));
 

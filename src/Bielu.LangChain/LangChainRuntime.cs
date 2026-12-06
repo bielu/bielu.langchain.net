@@ -2,7 +2,6 @@
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
-using Microsoft.Extensions.AI;
 using TsClr.Runtime;
 using TsClr.Runtime.Async;
 using TsClr.Runtime.CilBinding;
@@ -14,7 +13,7 @@ namespace Bielu.LangChain;
 /// thread, so every call runs on one dedicated thread, one at a time.
 /// Only one instance can exist per process.
 /// </summary>
-public sealed class LangChainRuntime : IDisposable
+public sealed partial class LangChainRuntime : IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -37,112 +36,21 @@ public sealed class LangChainRuntime : IDisposable
     public async Task<Message> CreateHumanMessageAsync(string content)
     {
         ArgumentNullException.ThrowIfNull(content);
-        var json = await InvokeAsync("createHumanMessage", content).ConfigureAwait(false);
+        var json = await CallAsync("createHumanMessage", content).ConfigureAwait(false);
         return JsonSerializer.Deserialize<Message>(json, Json)!;
     }
 
-    /// <summary>
-    /// Runs a LangChain chain, prompt then model then string parser, with the model answered by
-    /// <paramref name="client"/>. A spike: the shape of the public API is still to be decided.
-    /// </summary>
-    internal Task<string> RunChainAsync(IChatClient client, string topic)
-    {
-        ArgumentNullException.ThrowIfNull(client);
-        return InvokeAsync("runChain", () => [.. ClientFunctions(client), JSValue.FromString(topic)]);
-    }
-
-    /// <summary>Runs the chain once for each topic, through the chain's own <c>batch</c>.</summary>
-    internal async Task<string[]> RunChainBatchAsync(IChatClient client, IReadOnlyList<string> topics)
-    {
-        ArgumentNullException.ThrowIfNull(client);
-        var json = JsonSerializer.Serialize(topics, Json);
-        var answers = await InvokeAsync("runChainBatch", () => [.. ClientFunctions(client), JSValue.FromString(json)])
-            .ConfigureAwait(false);
-        return JsonSerializer.Deserialize<string[]>(answers, Json)!;
-    }
-
-    /// <summary>
-    /// Runs the chain through its own <c>stream</c>. <paramref name="onChunk"/> is called on the
-    /// JavaScript thread for each piece, so it should not block.
-    /// </summary>
-    internal Task RunChainStreamAsync(IChatClient client, string topic, Action<string> onChunk)
-    {
-        ArgumentNullException.ThrowIfNull(client);
-        ArgumentNullException.ThrowIfNull(onChunk);
-        return InvokeAsync("runChainStream", () =>
-        [
-            ..ClientFunctions(client),
-            JSValue.FromString(topic),
-            JSValue.FromObject(new JSNativeFunction((_, args) =>
-            {
-                onChunk(args[0].ToStringJS());
-                return JSValue.Undefined;
-            }, "onChunk", 1)),
-        ]);
-    }
-
-    /// <summary>The two functions the facade's chat model calls: one answer, and a stream of pieces.</summary>
-    private JSValue[] ClientFunctions(IChatClient client) =>
-    [
-        WrapHost(async payload =>
-            (await client.GetResponseAsync(ToMessages(payload)).ConfigureAwait(false)).Text),
-        WrapStreamHost(client),
-    ];
-
-    private static List<ChatMessage> ToMessages(string payload) =>
-        JsonSerializer.Deserialize<List<ChatPayload>>(payload, Json)!
-            .Select(m => new ChatMessage(ToRole(m.Role), m.Content))
-            .ToList();
-
-    private JSValue WrapStreamHost(IChatClient client) =>
-        JSValue.FromObject(new JSNativeFunction((thisArg, args) =>
-        {
-            // The JavaScript side passes (input, onChunk, done, fail)
-            var input = args[0].ToStringJS();
-            var onChunk = args[1];
-            var done = args[2];
-            var fail = args[3];
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await foreach (var update in client.GetStreamingResponseAsync(ToMessages(input)).ConfigureAwait(false))
-                    {
-                        var text = update.Text;
-                        if (text.Length > 0)
-                            _work.Add(() => onChunk.Call(JSValue.Undefined, [JSValue.FromString(text)]));
-                    }
-
-                    _work.Add(() => done.Call(JSValue.Undefined, []));
-                }
-                catch (Exception ex)
-                {
-                    _work.Add(() => fail.Call(JSValue.Undefined, [JSValue.FromString(ex.Message)]));
-                }
-            });
-            return JSValue.Undefined;
-        }, "streamHost", 4));
-
-    private static ChatRole ToRole(string type) => type switch
-    {
-        "human" => ChatRole.User,
-        "ai" => ChatRole.Assistant,
-        "system" => ChatRole.System,
-        "tool" => ChatRole.Tool,
-        _ => throw new NotSupportedException($"LangChain message type '{type}' has no chat role yet"),
-    };
-
-    internal Task<string> InvokeAsync(string export, string argument) =>
-        InvokeAsync(export, () => [JSValue.FromString(argument)]);
+    internal Task<string> CallAsync(string export, string argument) =>
+        CallAsync(export, () => [JSValue.FromString(argument)]);
 
     /// <summary>
     /// Calls an export with a function that C# provides, which JavaScript can await.
     /// The task of the function is settled back on the JavaScript thread.
     /// </summary>
-    internal Task<string> InvokeAsync(string export, Func<string, Task<string>> host, string argument) =>
-        InvokeAsync(export, () => [WrapHost(host), JSValue.FromString(argument)]);
+    internal Task<string> CallAsync(string export, Func<string, Task<string>> host, string argument) =>
+        CallAsync(export, () => [WrapHost(host), JSValue.FromString(argument)]);
 
-    private JSValue WrapHost(Func<string, Task<string>> host) =>
+    private JSValue WrapHost(Func<string, Task<string>> host, Func<Exception, string>? describeError = null) =>
         JSValue.FromObject(new JSNativeFunction((_, args) =>
         {
             // The JavaScript side passes (value, resolve, reject) and builds the promise itself
@@ -164,12 +72,31 @@ public sealed class LangChainRuntime : IDisposable
                 if (finished.IsCompletedSuccessfully)
                     resolve.Call(JSValue.Undefined, [JSValue.FromString(finished.Result)]);
                 else
-                    reject.Call(JSValue.Undefined, [JSValue.FromString(finished.Exception!.GetBaseException().Message)]);
+                    reject.Call(JSValue.Undefined, [JSValue.FromString(describeError is null
+                        ? Failure(finished).Message
+                        : describeError(Failure(finished)))]);
             }), TaskScheduler.Default);
             return JSValue.Undefined;
         }, "host", 3));
 
-    private Task<string> InvokeAsync(string export, Func<JSValue[]> arguments)
+    /// <summary>The exception a finished task stands for. A cancelled task has none of its own.</summary>
+    private static Exception Failure(Task task) =>
+        task.Exception?.GetBaseException() ?? new TaskCanceledException(task);
+
+    /// <summary>One failing item must not end the loop: every later call would wait for ever.</summary>
+    private static void RunWorkItem(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"A JavaScript work item failed: {ex}");
+        }
+    }
+
+    private Task<string> CallAsync(string export, Func<JSValue[]> arguments)
     {
         var result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         _work.Add(() =>
@@ -240,7 +167,7 @@ public sealed class LangChainRuntime : IDisposable
                 var loop = EventLoop.Current!;
                 while (!_work.IsCompleted)
                 {
-                    if (_work.TryTake(out var action, 1)) action();
+                    if (_work.TryTake(out var action, 1)) RunWorkItem(action);
                     loop.PumpOnce();
                 }
             }, new TsClrConfig());
@@ -264,5 +191,3 @@ public sealed class LangChainRuntime : IDisposable
 /// <summary>A LangChain message.</summary>
 public sealed record Message(string Type, string Content, string Text);
 
-/// <summary>A message as the facade sends it to the chat client.</summary>
-internal sealed record ChatPayload(string Role, string Content);

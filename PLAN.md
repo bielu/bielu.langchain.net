@@ -22,7 +22,7 @@ Not working or never tried in the product DLL: model calls over the network, too
 
 **Load level** (`sh spike/load/run.sh`): the initialisers of all 674 files run, and the program exits without error. That covers 14 of the 21 LangChain packages; the other 7 are not reachable from `langchain` and `@langchain/core`, so milestone 4 stays open until they load too. Running an initialiser is not proof of correct behaviour.
 
-**Async** (`dotnet test src/Bielu.LangChain.slnx`): the worker thread runs the JavaScript event loop between calls. An export that returns a promise settles a `Task`, a rejection becomes an exception, and JavaScript can await a C# function that returns a `Task`, settled back on the JavaScript thread. Tested on `core` with small exports; no chain or model yet.
+**Async and the public API** (`dotnet test src/Bielu.LangChain.slnx`; `src/Bielu.LangChain.ApiService`): a chain is described in C# with `Prompt`, `ChatModel` and `StringParser`, composed with `Pipe`, and run with `InvokeAsync`, `BatchAsync` or `StreamAsync`. The model is an `IChatClient`; its exceptions, cancellation and `ChatOptions` pass through unchanged, and any prefix of a chain can be run on its own. The worker thread runs the JavaScript event loop between calls, and JavaScript awaits C# tasks. The API service runs the chain behind two endpoints with a stand-in echo client. Tested with fake clients; no network model yet.
 
 **Behaviour** (`sh spike/behave/run.sh`): a prompt → fake model → string parser program gives the same output as Node in all 8 of its steps, `invoke`, `batch` and `stream` of the whole chain included. It is one program with a fake model, run on the linked assembly. On the product DLL, a prompt → chat model → string parser chain runs with the model answered by a fake `IChatClient` (`ChatClientChainTests`); `batch` and `stream` through the chat model work there too (streaming from `IChatClient.GetStreamingResponseAsync`).
 
@@ -62,9 +62,9 @@ Each package passes three levels, and is only "done" at the third:
 | 2 | **npm package resolution** (done), in the report build. The build follows `import "zod"` and package `exports` maps, into one or several assemblies | the dependency graph of `langchain` is collected with nothing skipped |
 | 3 | **Everything builds** (done), with stand-ins in nine files | level 1 for all packages |
 | 4 | **Everything loads** | level 2 for all packages |
-| 5 | **Async from C#.** The wrapper runs the JavaScript event loop and returns `Task` | an async LangChain call is awaited from the API service. **Started:** an async export settles a `Task`, and JavaScript can await a C# `Task` (tests in `Bielu.LangChain.Tests`); not yet through the API service |
+| 5 | **Async from C#** (done). The wrapper runs the JavaScript event loop and returns `Task` | an async LangChain call is awaited from the API service (`/chains/topic`, `/chains/topic/stream`) |
 | 6 | **Chains** (done), with a fake model, on the linked assembly | `prompt → fake model → output parser` matches Node, including streaming |
-| 7 | **Real model** through `IChatClient`. **Started:** a chain runs on the product DLL with a fake `IChatClient` | a real response reaches C# |
+| 7 | **Real model** through `IChatClient`. **Started:** chains run on the product DLL with a fake `IChatClient` and an echo client in the API service | a real response reaches C# |
 | 8 | **Tools** defined as C# delegates | a model calls one |
 | 9 | **Agent** with `createAgent` and LangGraph | an agent completes a tool loop in the example project |
 | 10 | **Conformance** | LangChain's unit tests run, with a tracked pass rate |
