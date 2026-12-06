@@ -141,6 +141,194 @@ Each section has the title and description for its pull request.
 > `require()` of a module compiled into the same assembly was not bound to it. It now runs the module if it has
 > not run yet and returns its exports, so a cycle sees the exports set so far.
 
+### 14. Keep the field of a module variable that is shadowed further in
+
+- **Branch:** `fix/exported-captured-variable`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/modules.test.ts`
+
+> A module variable lost its static field when any function captured a parameter or local of the same name, so
+> exporting it threw `MissingFieldException`. This is the shape of a compiled TypeScript enum or namespace.
+
+### 15. Add the `BigInt` function
+
+- **Branch:** `fix/bigint-global`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/bigint-global.test.ts`
+
+> `BigInt` was not defined. Adds it with `asIntN` and `asUintN`.
+
+### 16. Translate code point escapes in unicode regular expressions
+
+- **Branch:** `fix/regex-code-point-escape`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/regex-code-point-escape.test.ts`
+- **Known gap:** code points above `\u{ffff}` are not translated
+
+> A pattern with `\u{...}` and the `u` flag threw `RegexParseException`.
+
+### 17. Call `super()` as a value when the parent is not a class of the module
+
+- **Branch:** `fix/extends-variable-parent`
+- **Ready:** no. It builds on #14 (upstream)
+- **Test:** `test/e2e/extends-variable-parent.test.ts`
+
+> A class extending a function held in a variable, as with a required `EventEmitter`, threw
+> `MissingMethodException` on `super()`.
+
+### 18. Make `DataView` work over a new `ArrayBuffer`
+
+- **Branch:** `fix/dataview-buffer-bigint`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/dataview-buffer-bigint.test.ts`
+- **Ask first:** `getBigInt64` and `getBigUint64` now return a BigInt, as in JavaScript, not a number
+
+> `new DataView(new ArrayBuffer(n))` threw, and `buffer`, `byteLength` and `byteOffset` were not readable.
+
+### 19. Create `arguments` in class constructors
+
+- **Branch:** `fix/constructor-arguments`
+- **Ready:** no. It builds on #17 (upstream)
+- **Test:** `test/e2e/constructor-arguments.test.ts`
+
+> `arguments` was not defined in a class constructor, and spreading an `arguments` object threw.
+
+### 20. Add `AsyncLocalStorage`
+
+- **Branch:** `feature/async-local-storage`
+- **Ready:** applies to upstream `main`
+- **Ask first:** it changes how the event loop and promises run callbacks
+- **Test:** `test/e2e/async-local-storage.test.ts`; across lowered `await`, on `poc/shared-construction` only
+
+> Adds `AsyncLocalStorage` from `node:async_hooks` with `getStore`, `run`, `exit`, `enterWith` and `disable`.
+> Microtasks, timers and promise reactions run with the stores that were current when they were queued or registered.
+
+### 21. Declare a large enough `.maxstack`
+
+- **Branch:** `fix/maxstack-deep-expressions`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/maxstack-deep-expressions.test.ts`
+
+> Every function declared `.maxstack 16`, so a deeply nested expression threw `InvalidProgramException`.
+
+### 22. Let a parameter default read a captured parameter
+
+- **Branch:** `fix/default-reads-captured-param`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/default-reads-captured-param.test.ts`
+
+> `(a, b = a.name) => () => a` read `a` as undefined in the default.
+
+### 23. Let members of a local class see its name
+
+- **Branch:** `fix/local-class-self-reference`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/local-class-self-reference.test.ts`
+
+> In a class declared in a function, or a class expression, methods, getters and static methods saw the class's
+> own name as undefined, and static members could not read the function's variables.
+
+### 24. Inherit static members
+
+- **Branch:** `fix/inherit-static-members`
+- **Ready:** no. It builds on #14 (upstream) and #17
+- **Test:** `test/e2e/inherit-static-members.test.ts`
+
+> A subclass constructor did not have its parent as prototype, so no static member was inherited.
+
+### 25. Give a class expression that extends a default constructor
+
+- **Branch:** `fix/class-expression-default-ctor`
+- **Ready:** no. It builds on #24
+- **Test:** `test/e2e/class-expression-default-ctor.test.ts`
+
+> `class extends P {}` as an expression never called `P`'s constructor.
+
+### 26. Add Array shift, unshift, findLast and findLastIndex
+
+- **Branch:** `fix/array-shift-unshift`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/array-shift-unshift.test.ts`
+
+> Arrays had no `shift` or `unshift`, which `p-queue` needs, nor `findLast` or `findLastIndex`.
+
+### 27. Let any enclosing function's local shadow a module variable
+
+- **Branch:** `fix/shadow-grandparent-local`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/shadow-grandparent-local.test.ts`
+
+> Only the nearest function's locals counted, and `new` and template literals passed nothing on, so a nested function read the module variable instead.
+
+### 28. Relay captures through every kind of statement and expression
+
+- **Branch:** `fix/relay-captures`
+- **Ready:** no. It builds on #27
+- **Test:** `test/e2e/relay-captures.test.ts`
+
+> A function nested two levels down lost its variable when it sat inside a property access, `new`, a template literal, a `try` block, a condition and so on.
+
+### 29. Call the local that shadows a module function
+
+- **Branch:** `fix/shadowed-direct-call`
+- **Ready:** no. It builds on #4 (upstream)
+- **Test:** `test/e2e/shadowed-direct-call.test.ts`
+
+> Calling a parameter or local named like a module function called the module function, with no error. Minified code does this all the time.
+
+### 30. Run a class expression's constructor on the subclass instance
+
+- **Branch:** commit `af24437` on `poc/shared-construction`; `fix/class-expression-shared-construction` points there, with the whole proof of concept
+- **Ready:** no. It builds on the shared-construction proof of concept (`5cc7205`), which does not pass its own tests without later changes
+- **Test:** `test/e2e/class-expression-shared-construction.test.ts`
+
+> `super()` did that only for class declarations, so a parent written as a class expression saw a different `this`.
+
+### 31. Lower template literals before regenerator
+
+- **Branch:** `fix/lower-async-template-literal`
+- **Ready:** no. It builds on `fix/lower-async-operators`, part of `--lower-async` (#3); adds one Babel dependency
+- **Test:** `test/e2e/lower-async-template-literal.test.ts`
+
+> Regenerator cannot rewrite a template literal that contains `await` or `yield`, so the whole file failed to lower and was compiled as written, reported only as a diagnostic.
+
+### 32. Find super in every kind of statement and expression
+
+- **Branch:** `fix/super-in-every-node`
+- **Ready:** no. It builds on #24
+- **Test:** `test/e2e/super-in-every-node.test.ts`
+
+> `super` after `&&` or `||`, in `typeof`, a template literal, spread, a `try` block or a `for...of` iterable was reported as not defined.
+
+### 33. Keep a catch binding in the closure environment when an inner function reads it
+
+- **Branch:** `fix/catch-binding-closure`
+- **Ready:** yes, applies to upstream `main`
+- **Test:** `test/e2e/catch-binding-closure.test.ts`
+
+> An arrow function or callback created in a `catch` block saw the binding as `undefined`, with no error. It read the closure environment, and the catch handler only stored the exception in a local. A `for...of` variable was already copied across.
+
+### Seen, not fixed
+
+- The runtime's `ReadableStream` is a stub: no `pull`, and `reader.read()` returns an object without `then`.
+  The linked build replaces it with `web-streams-polyfill` ([prelude](../build/report/prelude.mjs)).
+
+- A promise made by `JSPromise.FromExecutor` has `Object.prototype`, so it has no `then`. C# code that needs a pending promise should
+  have JavaScript create it with `new Promise` (see `callHost` in the facade).
+
+- The `text` getter of an AI message throws `Cannot read properties of undefined (reading 'map')` once compiled; `content` works. The facade reads `content`
+  (`textOf` in `dotnet_exports.ts`). The cause is not traced.
+
+- Resolving a pending promise with an object runs its reactions later than Node does.
+
+- Without `--lower-async`, `for await` over a hand-written async iterator throws.
+
+- Missing: `String.prototype.substr`, `toLocaleLowerCase`, `toLocaleUpperCase`, `Number.prototype.toPrecision`,
+  `toExponential`, and `toLocaleString` on arrays and numbers.
+
+- A function with `number` parameters that passes them through nested calls can produce invalid IL in the
+  numeric fast path. Found while writing the test for #21; nothing in the SDK is known to hit it.
+
 ## Sent upstream
 
 All were open without a review on 2026-12-04.

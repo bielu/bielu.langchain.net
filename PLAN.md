@@ -1,6 +1,6 @@
 # Plan: compile the whole LangChain SDK for .NET
 
-Updated 2026-12-03. History and evidence: [docs/findings-log.md](docs/findings-log.md).
+Updated 2026-12-06. History and evidence: [docs/findings-log.md](docs/findings-log.md).
 
 ## Goal
 
@@ -14,13 +14,19 @@ Compile all of the LangChain.js SDK with [TsClr](https://github.com/davidwhitney
 | `PromptTemplate` formatting, as a console program | `examples/prompt-template/` |
 | `@langchain/core` source assembles into a DLL (241 files). Assembling is not running | `spike/run-core.sh` |
 
-Not working or never tried: npm dependencies, chains (`invoke`, `pipe`, streaming), async calls from C#, model calls over the network, tools, `langchain` agents, LangGraph.
+Not working or never tried in the product DLL: model calls over the network, tools, `langchain` agents, LangGraph.
 
 **Build level** ([report](docs/build-report.md)): all 1,088 published files compile and assemble, and all 21 packages assemble as a whole, each on its own. Nine files, in `langsmith`, `langgraph-sdk` and `langchain`, rely on stand-ins: dynamic `import()` rejects and `import.meta.url` is a placeholder. In that report each package stands alone.
 
-**Dependency graph** ([report](docs/dependency-graph.md)): 672 files in 14 packages are reachable from the exports of `langchain` and `@langchain/core`. They compile and assemble as one assembly with all 2,220 `import` and `export from` statements and all 5 `require()` calls bound to their targets, and no missing export. One computed `import()` cannot be followed. Nothing in this assembly has been loaded, and the product DLL is still built from the TypeScript source.
+**Dependency graph** ([report](docs/dependency-graph.md)): 674 files in 16 packages are reachable from the exports of `langchain` and `@langchain/core`, counting a [prelude](build/report/prelude.mjs) that brings in `web-streams-polyfill` for the runtime's stub streams. They compile and assemble as one assembly with all 2,221 `import` and `export from` statements and all 5 `require()` calls bound to their targets, and no missing export. One computed `import()` cannot be followed. The product DLL is built from the same graph plus the facade (675 files), as a library.
 
-The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what the product will compile once it loads.
+**Load level** (`sh spike/load/run.sh`): the initialisers of all 674 files run, and the program exits without error. That covers 14 of the 21 LangChain packages; the other 7 are not reachable from `langchain` and `@langchain/core`, so milestone 4 stays open until they load too. Running an initialiser is not proof of correct behaviour.
+
+**Async and the public API** (`dotnet test src/Bielu.LangChain.slnx`; `src/Bielu.LangChain.ApiService`): a chain is described in C# with `Prompt`, `ChatModel` and `StringParser`, composed with `Pipe`, and run with `InvokeAsync`, `BatchAsync` or `StreamAsync`. The model is an `IChatClient`; its exceptions, cancellation and `ChatOptions` pass through unchanged, and any prefix of a chain can be run on its own. The worker thread runs the JavaScript event loop between calls, and JavaScript awaits C# tasks. The API service runs the chain behind two endpoints with a stand-in echo client. Tested with fake clients; no network model yet.
+
+**Behaviour** (`sh spike/behave/run.sh`): a prompt → fake model → string parser program gives the same output as Node in all 8 of its steps, `invoke`, `batch` and `stream` of the whole chain included. It is one program with a fake model, run on the linked assembly. On the product DLL, a prompt → chat model → string parser chain runs with the model answered by a fake `IChatClient` (`ChatClientChainTests`); `batch` and `stream` through the chat model work there too (streaming from `IChatClient.GetStreamingResponseAsync`).
+
+The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which the product DLL used to be built from; the examples still are. The product DLL now compiles the JavaScript published to npm, as the report does, so it carries the whole of `langchain` and `@langchain/core` with their dependencies.
 
 ## Scope
 
@@ -38,7 +44,7 @@ Assumed: the `langchain` package and everything it installs. Versions are pinned
 | `@langchain/langgraph-checkpoint` 1.2.3 | 15 | 15 | assembles |
 | 13 small packages | 38 | 38 | all assemble |
 
-**Not in scope unless asked:** the 30-odd provider packages (`libs/providers`), `langchain-classic`, text splitters and MCP adapters. Models come from .NET through `Microsoft.Extensions.AI` `IChatClient`.
+**Not in scope unless asked:** the 30-odd provider packages (`libs/providers`), `langchain-classic`, text splitters and MCP adapters. Models come from .NET through `Microsoft.Extensions.AI` `IChatClient`, the current choice; compiled provider packages stay an option if exact parity with LangChain.js is needed.
 
 ## Definition of done
 
@@ -56,9 +62,9 @@ Each package passes three levels, and is only "done" at the third:
 | 2 | **npm package resolution** (done), in the report build. The build follows `import "zod"` and package `exports` maps, into one or several assemblies | the dependency graph of `langchain` is collected with nothing skipped |
 | 3 | **Everything builds** (done), with stand-ins in nine files | level 1 for all packages |
 | 4 | **Everything loads** | level 2 for all packages |
-| 5 | **Async from C#.** The wrapper runs the JavaScript event loop and returns `Task` | an async LangChain call is awaited from the API service |
-| 6 | **Chains** | `prompt → fake model → output parser` matches Node, including streaming |
-| 7 | **Real model** through `IChatClient` | a real response reaches C# |
+| 5 | **Async from C#** (done). The wrapper runs the JavaScript event loop and returns `Task` | an async LangChain call is awaited from the API service (`/chains/topic`, `/chains/topic/stream`) |
+| 6 | **Chains** (done), with a fake model, on the linked assembly | `prompt → fake model → output parser` matches Node, including streaming |
+| 7 | **Real model** through `IChatClient`. **Started:** chains run on the product DLL with a fake `IChatClient` and an echo client in the API service | a real response reaches C# |
 | 8 | **Tools** defined as C# delegates | a model calls one |
 | 9 | **Agent** with `createAgent` and LangGraph | an agent completes a tool loop in the example project |
 | 10 | **Conformance** | LangChain's unit tests run, with a tracked pass rate |
@@ -67,8 +73,8 @@ Milestones 1 to 4 widen what compiles. Milestones 5 to 8 can proceed on `core` a
 
 ## Known risks
 
-- **Compiler maturity.** Every new area has exposed several TsClr bugs, some giving wrong values with no error. Loading is no proof of correct behaviour, hence level 3.
-- **`AsyncLocalStorage`** is missing, and it is needed at load time. LangGraph's main entry creates one as it loads, so this is expected to block milestone 4, not only agents. `@langchain/core/context` and `@langchain/core/callbacks/dispatch` do the same, but nothing else in the graph imports them. LangGraph also has a `web` entry (also its `browser` condition) without `async_hooks`; whether that is enough has not been tried.
+- **Compiler maturity.** Every new area has exposed several TsClr bugs, some giving wrong values with no error ([known and unfixed](docs/tsclr-fixes.md#seen-not-fixed)). Loading is no proof of correct behaviour, hence level 3.
+- **`AsyncLocalStorage`** is now in the runtime fork: queued callbacks carry the stores current when they were queued. It is tested on timers, microtasks, promise reactions and lowered `await`, but not yet under LangChain's own use of it.
 - **Upstream.** 17 pull requests to TsClr are open with no response, so the work may stay on the fork. New fixes are kept there until approved to send ([list](docs/tsclr-fixes.md)).
 - **Licence.** TsClr has no licence file. Settle this with its author before distributing binaries or publishing a package.
 - **Effort.** Months, not days. The build report shows building is a short list of causes; loading and behaving are still unmeasured and are likely the larger part.

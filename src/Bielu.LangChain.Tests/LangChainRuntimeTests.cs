@@ -3,8 +3,8 @@
 namespace Bielu.LangChain.Tests;
 
 /// <summary>Only one runtime can exist per process, so the tests share it.</summary>
+[Collection(RuntimeCollection.Name)]
 public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
-    : IClassFixture<LangChainRuntimeTests.Fixture>
 {
     public sealed class Fixture : IDisposable
     {
@@ -32,5 +32,59 @@ public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
         var messages = await Task.WhenAll(contents.Select(fixture.Runtime.CreateHumanMessageAsync));
 
         messages.Select(m => m.Content).ShouldBe(contents);
+    }
+
+    [Fact]
+    public async Task AsyncExport_AwaitingATimer_SettlesTheTask()
+    {
+        var result = await fixture.Runtime.CallAsync("later", "x").WaitAsync(TimeSpan.FromSeconds(30));
+
+        result.ShouldBe("later: x");
+    }
+
+    [Fact]
+    public async Task AsyncExport_ThatThrows_FaultsTheTaskWithTheMessage()
+    {
+        var call = fixture.Runtime.CallAsync("failLater", "boom").WaitAsync(TimeSpan.FromSeconds(30));
+
+        var error = await Should.ThrowAsync<InvalidOperationException>(() => call);
+        error.Message.ShouldContain("boom");
+    }
+
+    [Fact]
+    public async Task JavaScriptAwaitingAHostTask_GetsItsResult_FromAnotherThread()
+    {
+        string? calledOn = null;
+
+        var result = await fixture.Runtime.CallAsync("callHost", async input =>
+        {
+            calledOn = Thread.CurrentThread.Name;
+            await Task.Delay(20);
+            return input.ToUpperInvariant();
+        }, "abc").WaitAsync(TimeSpan.FromSeconds(30));
+
+        result.ShouldBe("host said: ABC");
+        calledOn.ShouldBe("LangChain JavaScript");
+    }
+
+    [Fact]
+    public async Task JavaScriptAwaitingAHostTask_ThatFails_SeesARejection()
+    {
+        var call = fixture.Runtime.CallAsync("callHost",
+            _ => Task.FromException<string>(new InvalidOperationException("host failed")), "x")
+            .WaitAsync(TimeSpan.FromSeconds(30));
+
+        var error = await Should.ThrowAsync<InvalidOperationException>(() => call);
+        error.Message.ShouldContain("host failed");
+    }
+
+    [Fact]
+    public async Task AsyncExport_CalledConcurrently_EachGetsItsOwnResult()
+    {
+        var calls = Enumerable.Range(0, 20).Select(i => fixture.Runtime.CallAsync("later", i.ToString()));
+
+        var results = await Task.WhenAll(calls).WaitAsync(TimeSpan.FromSeconds(30));
+
+        results.ShouldBe(Enumerable.Range(0, 20).Select(i => $"later: {i}"));
     }
 }

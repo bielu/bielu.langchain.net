@@ -12,6 +12,14 @@
              Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bielu.LangChain.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
+  </ItemGroup>
+
   <Target Name="RequireCompiledLangChain" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('$(CompiledLangChain)/LangChain.Core.Compiled.dll')"
            Text="The compiled LangChain DLL is missing. Run: sh build/build-langchain.sh (needs Docker)." />

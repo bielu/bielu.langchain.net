@@ -10,7 +10,7 @@ An attempt to compile the LangChain.js SDK to .NET with TsClr and offer it as a 
 
 | Path | Purpose |
 |------|---------|
-| `src/Bielu.LangChain` | C# wrapper; `typescript/` is the facade compiled with LangChain |
+| `src/Bielu.LangChain` | C# wrapper; `typescript/` is the facade compiled with the SDK from npm |
 | `src/Bielu.LangChain.Tests` | xUnit and Shouldly tests |
 | `src/Bielu.LangChain.ApiService`, `.AppHost`, `.ServiceDefaults` | Example application on .NET Aspire |
 | `build/` | Docker build of the compiled DLL; `build/Dockerfile` pins the TsClr and LangChain commits |
