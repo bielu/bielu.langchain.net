@@ -1,0 +1,70 @@
+// The chat model of a chain. Its answers come from C#, where an IChatClient produces them.
+import { AIMessage, AIMessageChunk } from "@langchain/core/messages";
+import type { BaseMessage } from "@langchain/core/messages";
+import { BaseChatModel } from "@langchain/core/language_models/chat_models";
+import { ChatGenerationChunk } from "@langchain/core/outputs";
+import type { ChatResult } from "@langchain/core/outputs";
+import { hostError } from "./host.js";
+import type { Host, StreamHost } from "./host.js";
+import { wireMessage } from "./messages.js";
+
+/** A chat model whose answers come from C#, where an IChatClient produces them */
+export class HostChatModel extends BaseChatModel {
+  host: Host;
+  streamHost: StreamHost;
+
+  constructor(host: Host, streamHost: StreamHost) {
+    super({});
+    this.host = host;
+    this.streamHost = streamHost;
+  }
+
+  _llmType(): string {
+    return "host";
+  }
+
+  /** C# answers with JSON: the text, and the tool calls the model asked for */
+  async _generate(messages: BaseMessage[]): Promise<ChatResult> {
+    const payload = toPayload(messages);
+    const answer = JSON.parse(await new Promise<string>((resolve, reject) => this.host(payload, resolve, id => reject(hostError(id)))));
+    const toolCalls = answer.toolCalls.map((call: any) => ({ id: call.id, name: call.name, args: call.args, type: "tool_call" }));
+    return { generations: [{ text: answer.text, message: new AIMessage({ content: answer.text, tool_calls: toolCalls }) }] };
+  }
+
+  async *_streamResponseChunks(messages: BaseMessage[], _options: unknown, runManager?: any): AsyncGenerator<ChatGenerationChunk> {
+    // C# pushes pieces as it gets them; this turns the pushes into a sequence to pull from
+    const pieces: string[] = [];
+    let next = 0;
+    let finished = false;
+    let failure: string | undefined;
+    let wake: (() => void) | undefined;
+    const signal = () => {
+      const resume = wake;
+      wake = undefined;
+      if (resume) resume();
+    };
+    this.streamHost(
+      toPayload(messages),
+      text => { pieces.push(text); signal(); },
+      () => { finished = true; signal(); },
+      id => { failure = id; finished = true; signal(); },
+    );
+    while (true) {
+      while (next < pieces.length) {
+        const text = pieces[next++];
+        yield new ChatGenerationChunk({ text, message: new AIMessageChunk(text) });
+        if (runManager) await runManager.handleLLMNewToken(text);
+      }
+      if (failure !== undefined) throw hostError(failure);
+      if (finished) return;
+      await new Promise<void>(resolve => { wake = resolve; });
+    }
+  }
+}
+
+export function toPayload(messages: BaseMessage[]): string {
+  return JSON.stringify(messages.map(message => {
+    const wire = wireMessage(message);
+    return { role: wire.type, content: wire.content, toolCalls: wire.toolCalls, toolCallId: wire.toolCallId };
+  }));
+}

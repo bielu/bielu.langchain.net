@@ -68,8 +68,9 @@ Each package passes three levels, and is only "done" at the third:
 | 8 | **Tools** defined as C# delegates (done). `ChatModel(client, tools: [...])` sends the client declarations only, and `ToolRunner` runs the model's calls through LangChain tools | a model calls one: a scripted client asks for a tool, the delegate runs with the parsed arguments, and the next request carries the result |
 | 9 | **Agent** with `createAgent` and LangGraph | an agent completes a tool loop in the example project |
 | 10 | **Conformance** | LangChain's unit tests run, with a tracked pass rate |
+| 11 | **Chat example** on Aspire. A Blazor chat page backed by the API service, which runs a LangChain agent over a real open source model (for example through Ollama, hosted by the AppHost, behind `IChatClient`) | a user chats in the browser, the model calls a C# tool, and the answer streams into the page |
 
-Milestones 1 to 4 widen what compiles. Milestones 5 to 8 can proceed on `core` alongside them.
+Milestones 1 to 4 widen what compiles. Milestones 5 to 8 can proceed on `core` alongside them. Milestone 11 needs 7 (a real model), 8 (tools) and 9 (the agent), and needs streaming with tools.
 
 ## Known risks
 

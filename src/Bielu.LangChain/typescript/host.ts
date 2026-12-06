@@ -1,0 +1,29 @@
+// What C# provides to JavaScript, and how errors cross the boundary.
+
+/** What C# provides for one answer: it settles the promise through resolve and reject (an id), on the JavaScript thread */
+export type Host = (input: string, resolve: (answer: string) => void, reject: (id: string) => void) => void;
+
+/** What C# provides for a streamed answer: it calls onChunk for each piece, then done or fail (an id) */
+export type StreamHost = (input: string, onChunk: (text: string) => void, done: () => void, fail: (id: string) => void) => void;
+
+/** C# keeps the exception its client threw; the id travels through JavaScript so that C# can throw the original */
+export function hostError(id: string): Error {
+  const error = new Error("The C# function failed");
+  (error as any).hostId = id;
+  return error;
+}
+
+
+/** Errors travel as data, with the id of a C# exception when the failure began in C# */
+export async function settle(work: () => Promise<unknown>): Promise<string> {
+  try {
+    return JSON.stringify({ ok: true, value: await work() });
+  } catch (error: any) {
+    return JSON.stringify({
+      ok: false,
+      name: (error && error.name) || "Error",
+      message: (error && error.message) || String(error),
+      hostId: error && error.hostId,
+    });
+  }
+}

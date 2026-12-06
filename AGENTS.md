@@ -10,7 +10,7 @@ An attempt to compile the LangChain.js SDK to .NET with TsClr and offer it as a 
 
 | Path | Purpose |
 |------|---------|
-| `src/Bielu.LangChain` | C# wrapper; `typescript/` is the facade compiled with the SDK from npm |
+| `src/Bielu.LangChain` | C# wrapper, one folder per feature (`Runtime`, `Messages`, `Chains`, `Prompts`, `Models`, `Parsers`, `Tools`); `typescript/` is the facade, split the same way, compiled with the SDK from npm |
 | `src/Bielu.LangChain.Tests` | xUnit and Shouldly tests |
 | `src/Bielu.LangChain.ApiService`, `.AppHost`, `.ServiceDefaults` | Example application on .NET Aspire |
 | `build/` | Docker build of the compiled DLL; `build/Dockerfile` pins the TsClr and LangChain commits |
@@ -28,3 +28,4 @@ An attempt to compile the LangChain.js SDK to .NET with TsClr and offer it as a 
 - Do not commit compiled output (`artifacts/`): TsClr has no licence file.
 - Move the pinned compiler commit only after tests and examples pass.
 - The JavaScript runtime is bound to one thread; all calls go through `LangChainRuntime`.
+- Organise by feature, not by kind: a new capability gets its own folder in the library, in the facade and in the tests, and a public type gets its own file.
