@@ -308,6 +308,54 @@ Each section has the title and description for its pull request.
 
 > An arrow function or callback created in a `catch` block saw the binding as `undefined`, with no error. It read the closure environment, and the catch handler only stored the exception in a local. A `for...of` variable was already copied across.
 
+### 34. Say which compiled method called something that is not a function
+
+- **Branch:** `fix/not-a-function-name` (items 34 to 39 are commits on this branch; split them before sending upstream)
+- **Ready:** yes, applies to the `poc/shared-construction` commit the build pins before it
+- **Test:** none; it only adds text to an error that already exists
+
+> `undefined is not a function` and `Cannot read properties of undefined (reading 'x')` named neither the callee nor the caller, and compiled code has no stack with names, so a failure in 700 modules could not be placed. The message now ends with `(called from module.method <- ...)` for the compiled methods that were running. This found items 35 to 39 in a LangGraph run.
+
+### 35. Add `TypedArray.of` and `TypedArray.from`
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** `test/e2e/typedarray-of-from.test.ts`
+
+> `Uint8Array.of(...)` was undefined. LangChain's uuid code builds its bytes with it (`v1ToV6`, `parse`), and so does every LangGraph run.
+
+### 36. Find closures under unary, update, typeof, spread and instanceof when collecting captures
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** `test/e2e/closure-capture-operators.test.ts`
+
+> A parameter that only a closure read, where the closure sat under `!`, `-`, `++`, `typeof`, a spread or `instanceof`, was left out of the closure environment, so the closure saw `undefined`. A function expression under `typeof`, spread or `instanceof` was not analysed for its captures at all (`ReferenceError`). Regenerator's output for `if (!(() => cp.v === 1)())` hit it, which is how LangGraph's `candidateNodes` failed.
+
+### 37. Add the legacy `escape` and `unescape` globals
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** `test/e2e/escape-unescape.test.ts`
+
+> `unescape is not defined`, from a LangGraph dependency.
+
+### 38. Return every match from `String.prototype.match` with the `g` flag
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** `test/e2e/string-match-global.test.ts`
+
+> `"abcd".match(/../g)` returned one match, the first, as `exec` does, instead of an array of every matching text. LangGraph's `uuid5` splits a hex string with `match(/.{2}/g)` and got one byte.
+
+### 39. Capture the outer variables that a default parameter value reads
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** `test/e2e/default-param-outer-variable.test.ts`
+
+> The closure analysis looked at the body of a function only, so `function (model, format = self.options.format)` saw `self` as not defined. Regenerator's output for an async method with a default parameter (`_this`) hit it.
+
 ### Seen, not fixed
 
 - The runtime's `ReadableStream` is a stub: no `pull`, and `reader.read()` returns an object without `then`.
@@ -316,8 +364,6 @@ Each section has the title and description for its pull request.
 - A promise made by `JSPromise.FromExecutor` has `Object.prototype`, so it has no `then`. C# code that needs a pending promise should
   have JavaScript create it with `new Promise` (see `callHost` in the facade).
 
-- **LangGraph does not run in compiled code.** Building and compiling a graph works (`StateGraph`, `addNode`, `addEdge`, `compile`), but `graph.invoke` and `graph.stream` fail with `undefined is not a function` even for a one-node graph, so `createAgent` (milestone 9) cannot run. The error has no stack in compiled code, so the missing function is not named. The runtime lacks `Intl`, `DOMException`, `AggregateError`, `Symbol.species`, `Symbol.asyncDispose`, `Promise.try` and `AbortSignal.any`; `AbortSignal.any` is polyfilled in `src/Bielu.LangChain/typescript/polyfills.ts` (the agents of `langchain` call it unconditionally) but the failure remains. Next step: make the compiled runtime report the name of the function that is not there.
-- `validate` of `@cfworker/json-schema` compiles to invalid IL (`InvalidProgramException` in `sdk.cfworker.json-schema.validate.validate`), so a LangChain tool whose schema is plain JSON Schema fails on its first call. A tool with a zod schema runs. The facade gives its tools `z.any()` and C# binds and checks the arguments. Not traced.
 - The `text` getter of an AI message throws `Cannot read properties of undefined (reading 'map')` once compiled; `content` works. The facade reads `content`
   (`textOf` in `dotnet_exports.ts`). The cause is not traced.
 

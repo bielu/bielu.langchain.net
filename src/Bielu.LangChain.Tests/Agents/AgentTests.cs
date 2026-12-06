@@ -11,7 +11,7 @@ public sealed class AgentTests(LangChainRuntimeTests.Fixture fixture)
 
     private LangChainRuntime Runtime => fixture.Runtime;
 
-    [Fact(Skip = "LangGraph cannot run a graph in compiled code yet: see docs/tsclr-fixes.md")]
+    [Fact]
     public async Task Agent_CompletesAToolLoop_AndAnswersWithWhatTheToolReturned()
     {
         var seen = new List<(int A, int B)>();
@@ -37,7 +37,7 @@ public sealed class AgentTests(LangChainRuntimeTests.Fixture fixture)
         client.Options[0]!.Tools.ShouldNotBeNull().ShouldHaveSingleItem().ShouldNotBeAssignableTo<AIFunction>();
     }
 
-    [Fact(Skip = "LangGraph cannot run a graph in compiled code yet: see docs/tsclr-fixes.md")]
+    [Fact]
     public async Task Agent_WhenTheModelNeedsNoTool_AnswersAtOnce()
     {
         var client = new ScriptedChatClient(_ => new ChatMessage(ChatRole.Assistant, "Hello!"));
