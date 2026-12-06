@@ -10,27 +10,45 @@ const [entry, outDir, assemblyName, outputType] = process.argv.slice(2);
 const ordered: string[] = [];
 const seen = new Set<string>();
 const external = new Set<string>();
+/** Modules that only supply types, found after the ones that run, so they never change the order */
+const typeModules: string[] = [];
+
+/** The file a relative import names; LangChain also vendors a few plain JavaScript modules */
+function resolveRelative(file: string, specifier: string): string {
+  const base = path.resolve(path.dirname(file), specifier.replace(/\.js$/, ""));
+  const target = [base + ".ts", path.join(base, "index.ts"), base + ".js", path.join(base, "index.js")]
+    .find(f => fs.existsSync(f));
+  if (!target) throw new Error(`${file}: cannot resolve ${specifier}`);
+  return target;
+}
 
 function visit(file: string): void {
   if (seen.has(file)) return; // also breaks import cycles
   seen.add(file);
+  const text = fs.readFileSync(file, "utf-8");
   // Transpiling drops type-only imports, leaving the ones needed at run time
-  const js = ts.transpileModule(fs.readFileSync(file, "utf-8"), {
+  const js = ts.transpileModule(text, {
     compilerOptions: { target: ts.ScriptTarget.Latest, module: ts.ModuleKind.ESNext },
   }).outputText;
+  const needed = new Set<string>();
   for (const { fileName: specifier } of ts.preProcessFile(js, true, true).importedFiles) {
+    needed.add(specifier);
     if (!specifier.startsWith(".")) { external.add(specifier); continue; }
-    const base = path.resolve(path.dirname(file), specifier.replace(/\.js$/, ""));
-    // LangChain vendors a few plain JavaScript modules
-    const target = [base + ".ts", path.join(base, "index.ts"), base + ".js", path.join(base, "index.js")]
-      .find(f => fs.existsSync(f));
-    if (!target) throw new Error(`${file}: cannot resolve ${specifier}`);
-    visit(target);
+    visit(resolveRelative(file, specifier));
+  }
+  // An import of a name that is only a type is dropped too, but the compiler still refers
+  // to that module, so it has to be part of the assembly: after everything that runs
+  for (const node of ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false).statements) {
+    if (!(ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) || !node.moduleSpecifier || !ts.isStringLiteral(node.moduleSpecifier)) continue;
+    const typeOnly = ts.isImportDeclaration(node) ? node.importClause?.isTypeOnly : node.isTypeOnly;
+    const specifier = node.moduleSpecifier.text;
+    if (!typeOnly && specifier.startsWith(".") && !needed.has(specifier)) typeModules.push(resolveRelative(file, specifier));
   }
   ordered.push(file);
 }
 
 visit(path.resolve(entry));
+for (let i = 0; i < typeModules.length; i++) visit(typeModules[i]);
 console.log(`modules: ${ordered.length}`);
 console.log(`not compiled (npm dependencies): ${[...external].sort().join(", ") || "none"}`);
 

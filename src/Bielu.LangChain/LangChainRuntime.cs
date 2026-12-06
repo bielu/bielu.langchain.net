@@ -2,6 +2,7 @@
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
+using Microsoft.Extensions.AI;
 using TsClr.Runtime;
 using TsClr.Runtime.Async;
 using TsClr.Runtime.CilBinding;
@@ -36,6 +37,32 @@ public sealed class LangChainRuntime : IDisposable
         var json = await InvokeAsync("createHumanMessage", content).ConfigureAwait(false);
         return JsonSerializer.Deserialize<Message>(json, Json)!;
     }
+
+    /// <summary>
+    /// Runs a LangChain chain, prompt then model then string parser, with the model answered by
+    /// <paramref name="client"/>. A spike: the shape of the public API is still to be decided.
+    /// </summary>
+    internal Task<string> RunChainAsync(IChatClient client, string topic)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        return InvokeAsync("runChain", async payload =>
+        {
+            var sent = JsonSerializer.Deserialize<List<ChatPayload>>(payload, Json)!
+                .Select(m => new ChatMessage(ToRole(m.Role), m.Content))
+                .ToList();
+            var response = await client.GetResponseAsync(sent).ConfigureAwait(false);
+            return response.Text;
+        }, topic);
+    }
+
+    private static ChatRole ToRole(string type) => type switch
+    {
+        "human" => ChatRole.User,
+        "ai" => ChatRole.Assistant,
+        "system" => ChatRole.System,
+        "tool" => ChatRole.Tool,
+        _ => throw new NotSupportedException($"LangChain message type '{type}' has no chat role yet"),
+    };
 
     internal Task<string> InvokeAsync(string export, string argument) =>
         InvokeAsync(export, () => [JSValue.FromString(argument)]);
@@ -166,3 +193,6 @@ public sealed class LangChainRuntime : IDisposable
 
 /// <summary>A LangChain message.</summary>
 public sealed record Message(string Type, string Content, string Text);
+
+/// <summary>A message as the facade sends it to the chat client.</summary>
+internal sealed record ChatPayload(string Role, string Content);
