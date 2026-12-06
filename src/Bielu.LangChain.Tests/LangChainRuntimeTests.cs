@@ -3,8 +3,8 @@
 namespace Bielu.LangChain.Tests;
 
 /// <summary>Only one runtime can exist per process, so the tests share it.</summary>
+[Collection(RuntimeCollection.Name)]
 public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
-    : IClassFixture<LangChainRuntimeTests.Fixture>
 {
     public sealed class Fixture : IDisposable
     {

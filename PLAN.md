@@ -14,19 +14,19 @@ Compile all of the LangChain.js SDK with [TsClr](https://github.com/davidwhitney
 | `PromptTemplate` formatting, as a console program | `examples/prompt-template/` |
 | `@langchain/core` source assembles into a DLL (241 files). Assembling is not running | `spike/run-core.sh` |
 
-Not working or never tried in the product DLL: npm dependencies, chains (`invoke`, `pipe`, streaming; these work in the linked report build, below), model calls over the network, tools, `langchain` agents, LangGraph.
+Not working or never tried in the product DLL: model calls over the network, streaming through a chat model, tools, `langchain` agents, LangGraph.
 
 **Build level** ([report](docs/build-report.md)): all 1,088 published files compile and assemble, and all 21 packages assemble as a whole, each on its own. Nine files, in `langsmith`, `langgraph-sdk` and `langchain`, rely on stand-ins: dynamic `import()` rejects and `import.meta.url` is a placeholder. In that report each package stands alone.
 
-**Dependency graph** ([report](docs/dependency-graph.md)): 674 files in 16 packages are reachable from the exports of `langchain` and `@langchain/core`, counting a [prelude](build/report/prelude.mjs) that brings in `web-streams-polyfill` for the runtime's stub streams. They compile and assemble as one assembly with all 2,221 `import` and `export from` statements and all 5 `require()` calls bound to their targets, and no missing export. One computed `import()` cannot be followed. The product DLL is still built from the TypeScript source.
+**Dependency graph** ([report](docs/dependency-graph.md)): 674 files in 16 packages are reachable from the exports of `langchain` and `@langchain/core`, counting a [prelude](build/report/prelude.mjs) that brings in `web-streams-polyfill` for the runtime's stub streams. They compile and assemble as one assembly with all 2,221 `import` and `export from` statements and all 5 `require()` calls bound to their targets, and no missing export. One computed `import()` cannot be followed. The product DLL is built from the same graph plus the facade (675 files), as a library.
 
 **Load level** (`sh spike/load/run.sh`): the initialisers of all 674 files run, and the program exits without error. That covers 14 of the 21 LangChain packages; the other 7 are not reachable from `langchain` and `@langchain/core`, so milestone 4 stays open until they load too. Running an initialiser is not proof of correct behaviour.
 
 **Async** (`dotnet test src/Bielu.LangChain.slnx`): the worker thread runs the JavaScript event loop between calls. An export that returns a promise settles a `Task`, a rejection becomes an exception, and JavaScript can await a C# function that returns a `Task`, settled back on the JavaScript thread. Tested on `core` with small exports; no chain or model yet.
 
-**Behaviour** (`sh spike/behave/run.sh`): a prompt → fake model → string parser program gives the same output as Node in all 8 of its steps, `invoke`, `batch` and `stream` of the whole chain included. It is one program with a fake model, run on the linked assembly, not on the product DLL.
+**Behaviour** (`sh spike/behave/run.sh`): a prompt → fake model → string parser program gives the same output as Node in all 8 of its steps, `invoke`, `batch` and `stream` of the whole chain included. It is one program with a fake model, run on the linked assembly. On the product DLL, a prompt → chat model → string parser chain runs with the model answered by a fake `IChatClient` (`ChatClientChainTests`); `batch` and `stream` are not tried there.
 
-The two measurements have different inputs. The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which is what the product DLL is built from. The report compiles the JavaScript published to npm, which is what the product will compile once it loads.
+The `core` row in the table above is the TypeScript source at the commit pinned in `build/Dockerfile`, which the product DLL used to be built from; the examples still are. The product DLL now compiles the JavaScript published to npm, as the report does, so it carries the whole of `langchain` and `@langchain/core` with their dependencies.
 
 ## Scope
 
@@ -64,7 +64,7 @@ Each package passes three levels, and is only "done" at the third:
 | 4 | **Everything loads** | level 2 for all packages |
 | 5 | **Async from C#.** The wrapper runs the JavaScript event loop and returns `Task` | an async LangChain call is awaited from the API service. **Started:** an async export settles a `Task`, and JavaScript can await a C# `Task` (tests in `Bielu.LangChain.Tests`); not yet through the API service |
 | 6 | **Chains** (done), with a fake model, on the linked assembly | `prompt → fake model → output parser` matches Node, including streaming |
-| 7 | **Real model** through `IChatClient` | a real response reaches C# |
+| 7 | **Real model** through `IChatClient`. **Started:** a chain runs on the product DLL with a fake `IChatClient` | a real response reaches C# |
 | 8 | **Tools** defined as C# delegates | a model calls one |
 | 9 | **Agent** with `createAgent` and LangGraph | an agent completes a tool loop in the example project |
 | 10 | **Conformance** | LangChain's unit tests run, with a tracked pass rate |

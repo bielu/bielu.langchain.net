@@ -1,11 +1,11 @@
-using Microsoft.Extensions.AI;
+﻿using Microsoft.Extensions.AI;
 using Shouldly;
 
 namespace Bielu.LangChain.Tests;
 
 /// <summary>A chain whose model is answered by an <see cref="IChatClient"/>, on the product DLL.</summary>
+[Collection(RuntimeCollection.Name)]
 public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
-    : IClassFixture<LangChainRuntimeTests.Fixture>
 {
     [Fact]
     public async Task Chain_SendsTheFormattedPromptToTheClient_AndReturnsItsAnswer()

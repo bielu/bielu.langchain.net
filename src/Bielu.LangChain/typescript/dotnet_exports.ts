@@ -1,10 +1,10 @@
-// The surface that C# calls. It is compiled together with @langchain/core, from
-// a copy placed in libs/langchain-core/src. Values cross the boundary as strings.
-import { HumanMessage } from "./messages/human.js";
-import { SimpleChatModel } from "./language_models/chat_models.js";
-import { PromptTemplate } from "./prompts/prompt.js";
-import { StringOutputParser } from "./output_parsers/string.js";
-import type { BaseMessage } from "./messages/base.js";
+// The surface that C# calls. It is compiled together with the SDK as published to npm:
+// its imports are package imports, as an application writes them. Values cross the boundary as strings.
+import { HumanMessage } from "@langchain/core/messages";
+import { SimpleChatModel } from "@langchain/core/language_models/chat_models";
+import { PromptTemplate } from "@langchain/core/prompts";
+import { StringOutputParser } from "@langchain/core/output_parsers";
+import type { BaseMessage } from "@langchain/core/messages";
 
 /** What C# provides: it settles the promise through resolve and reject, on the JavaScript thread */
 type Host = (input: string, resolve: (answer: string) => void, reject: (reason: string) => void) => void;

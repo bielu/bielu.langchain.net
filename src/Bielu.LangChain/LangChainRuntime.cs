@@ -18,6 +18,9 @@ public sealed class LangChainRuntime : IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    /// <summary>The compiled facade, as the compiler names the module of build/product facade.</summary>
+    private const string FacadeModule = "sdk._app.main.mjs";
+
     private readonly BlockingCollection<Action> _work = new();
     private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Thread _thread;
@@ -108,7 +111,7 @@ public sealed class LangChainRuntime : IDisposable
         {
             try
             {
-                var getter = _assembly.GetType("core.dotnet_exports", throwOnError: true)!
+                var getter = _assembly.GetType(FacadeModule, throwOnError: true)!
                     .GetMethod("$GetExport$" + export)!;
                 var function = (JSValue)getter.Invoke(null, null)!;
                 var value = function.Call(JSValue.Undefined, arguments());
@@ -147,12 +150,14 @@ public sealed class LangChainRuntime : IDisposable
         {
             // The bootstrapper sets up the JavaScript globals, then calls back.
             // The work loop runs inside that callback, on the thread that owns them.
+            // The bootstrapper looks for built-in modules (node:zlib and the like) in the assemblies
+            // loaded when it starts, so these come first
+            Load("TsClr.Node");
+            Load("TsClr.Extensions.PackageShims");
             new Bootstrapper().Main([], () =>
             {
                 try
                 {
-                    Load("TsClr.Node");
-                    Load("TsClr.Extensions.PackageShims");
                     _assembly = Load("LangChain.Core.Compiled");
                     _assembly.GetType("TsClr.EntryPoint", throwOnError: true)!
                         .GetMethod("$InitializeAll", BindingFlags.NonPublic | BindingFlags.Static)!
