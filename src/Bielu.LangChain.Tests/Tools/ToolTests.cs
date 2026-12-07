@@ -110,18 +110,35 @@ public sealed class ToolTests(LangChainRuntimeTests.Fixture fixture)
     }
 
     [Fact]
-    public async Task Stream_OfAModelWithTools_FailsInsteadOfDroppingToolCalls()
+    public async Task Stream_OfAModelWithTools_YieldsTheToolCallsItAsksFor()
     {
         var add = AIFunctionFactory.Create((int a, int b) => a + b, "add", "Adds two numbers");
-        var client = new ScriptedChatClient(_ => new ChatMessage(ChatRole.Assistant, "ok"));
+        var client = new ScriptedChatClient(
+            _ => new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call-9", "add", new Dictionary<string, object?> { ["a"] = 4, ["b"] = 5 })]));
 
-        var thrown = await Record.ExceptionAsync(async () =>
-        {
-            await foreach (var _ in Runtime.StreamAsync(new ChatModel(client, tools: [add]), new PromptValue("hi")).WithCancellation(CancellationToken.None))
-            {
-            }
-        });
+        var chunks = new List<Message>();
+        await foreach (var chunk in Runtime.StreamAsync(new ChatModel(client, tools: [add]), new PromptValue("What is 4 + 5?")).WithCancellation(CancellationToken.None))
+            chunks.Add(chunk);
 
-        thrown.ShouldNotBeNull().ShouldBeOfType<NotSupportedException>();
+        var call = chunks.SelectMany(c => c.ToolCalls ?? []).ShouldHaveSingleItem();
+        call.Id.ShouldBe("call-9");
+        call.Name.ShouldBe("add");
+        call.Args.GetProperty("a").GetInt32().ShouldBe(4);
+        call.Args.GetProperty("b").GetInt32().ShouldBe(5);
+    }
+
+    [Fact]
+    public async Task Stream_OfAModelWithTools_StillYieldsTheTextOfAnAnswer()
+    {
+        var add = AIFunctionFactory.Create((int a, int b) => a + b, "add", "Adds two numbers");
+        var client = new ScriptedChatClient(_ => new ChatMessage(ChatRole.Assistant, "The sum is 9."));
+
+        var chunks = new List<Message>();
+        await foreach (var chunk in Runtime.StreamAsync(new ChatModel(client, tools: [add]), new PromptValue("hi")).WithCancellation(CancellationToken.None))
+            chunks.Add(chunk);
+
+        chunks.Count.ShouldBeGreaterThan(1);
+        string.Concat(chunks.Select(c => c.Content)).ShouldBe("The sum is 9.");
+        chunks.SelectMany(c => c.ToolCalls ?? []).ShouldBeEmpty();
     }
 }

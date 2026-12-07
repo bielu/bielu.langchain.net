@@ -38,8 +38,9 @@ export class HostChatModel extends BaseChatModel {
 
   async *_streamResponseChunks(messages: BaseMessage[], _options: unknown, runManager?: any): AsyncGenerator<ChatGenerationChunk> {
     // C# pushes pieces as it gets them; this turns the pushes into a sequence to pull from
-    const pieces: string[] = [];
+    const pieces: { text: string; toolCalls: any[] }[] = [];
     let next = 0;
+    let calls = 0;
     let finished = false;
     let failure: string | undefined;
     let wake: (() => void) | undefined;
@@ -50,15 +51,17 @@ export class HostChatModel extends BaseChatModel {
     };
     this.streamHost(
       toPayload(messages),
-      text => { pieces.push(text); signal(); },
+      piece => { pieces.push(JSON.parse(piece)); signal(); },
       () => { finished = true; signal(); },
       id => { failure = id; finished = true; signal(); },
     );
     while (true) {
       while (next < pieces.length) {
-        const text = pieces[next++];
-        yield new ChatGenerationChunk({ text, message: new AIMessageChunk(text) });
-        if (runManager) await runManager.handleLLMNewToken(text);
+        const { text, toolCalls } = pieces[next++];
+        // A client hands over each call whole, so a call is one chunk with all its arguments
+        const tool_call_chunks = toolCalls.map((call: any) => ({ id: call.id, name: call.name, args: JSON.stringify(call.args ?? {}), index: calls++, type: "tool_call_chunk" as const }));
+        yield new ChatGenerationChunk({ text, message: new AIMessageChunk({ content: text, tool_call_chunks }) });
+        if (runManager && text.length > 0) await runManager.handleLLMNewToken(text);
       }
       if (failure !== undefined) throw hostError(failure);
       if (finished) return;
