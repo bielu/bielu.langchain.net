@@ -27,4 +27,25 @@ public sealed class RealModelTests(LangChainRuntimeTests.Fixture fixture)
 
         answer.ShouldNotBeNullOrWhiteSpace();
     }
+
+    [RealModelFact]
+    public async Task Agent_RunsACSharpToolRequestedByARealModelAsync()
+    {
+        var seen = new List<(int A, int B)>();
+        var add = AIFunctionFactory.Create((int a, int b) =>
+        {
+            seen.Add((a, b));
+            return a + b;
+        }, "add", "Adds two integers a and b and returns the sum");
+        using IChatClient client = new OllamaApiClient(RealModelFactAttribute.Endpoint!, RealModelFactAttribute.Model);
+
+        var result = await fixture.Runtime
+            .InvokeAsync(new Agent(client, [add]), new PromptValue("Use the add tool to add 17 and 25, then tell me the result."))
+            .WaitAsync(Limit);
+
+        // A small model may phrase the answer in any way, so only the tool loop is checked
+        seen.ShouldNotBeEmpty();
+        result.Messages.Select(m => m.Type).ShouldContain("tool");
+        result.Answer.Type.ShouldBe("ai");
+    }
 }
