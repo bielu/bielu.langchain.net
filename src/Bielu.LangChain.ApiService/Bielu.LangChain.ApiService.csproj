@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <PackageReference Include="OllamaSharp" />
     <ProjectReference Include="..\Bielu.LangChain\Bielu.LangChain.csproj" />
     <ProjectReference Include="..\Bielu.LangChain.ServiceDefaults\Bielu.LangChain.ServiceDefaults.csproj" />
   </ItemGroup>

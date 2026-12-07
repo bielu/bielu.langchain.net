@@ -5,7 +5,7 @@ using Microsoft.Extensions.AI;
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.Services.AddSingleton<LangChainRuntime>();
-builder.Services.AddSingleton<IChatClient, EchoChatClient>();
+builder.Services.AddChatClient(builder.Configuration);
 
 var app = builder.Build();
 app.MapDefaultEndpoints();
