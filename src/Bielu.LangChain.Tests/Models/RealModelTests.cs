@@ -48,4 +48,26 @@ public sealed class RealModelTests(LangChainRuntimeTests.Fixture fixture)
         result.Messages.Select(m => m.Type).ShouldContain("tool");
         result.Answer.Type.ShouldBe("ai");
     }
+
+    [RealModelFact]
+    public async Task StreamAgent_StreamsTheAnswerOfARealModelAfterItsToolAsync()
+    {
+        var seen = new List<(int A, int B)>();
+        var add = AIFunctionFactory.Create((int a, int b) =>
+        {
+            seen.Add((a, b));
+            return a + b;
+        }, "add", "Adds two integers a and b and returns the sum");
+        using IChatClient client = new OllamaApiClient(RealModelFactAttribute.Endpoint!, RealModelFactAttribute.Model);
+
+        var messages = new List<Message>();
+        await foreach (var message in fixture.Runtime
+            .StreamAgentAsync(new Agent(client, [add]), new PromptValue("Use the add tool to add 17 and 25, then tell me the result."))
+            .WithCancellation(CancellationToken.None))
+            messages.Add(message);
+
+        seen.ShouldNotBeEmpty();
+        messages.ShouldContain(m => m.Type == "tool");
+        messages.Last().Type.ShouldBe("ai");
+    }
 }

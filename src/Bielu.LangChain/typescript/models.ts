@@ -29,18 +29,42 @@ export class HostChatModel extends BaseChatModel {
   }
 
   /** C# answers with JSON: the text, and the tool calls the model asked for */
-  async _generate(messages: BaseMessage[]): Promise<ChatResult> {
+  async _generate(messages: BaseMessage[], _options?: unknown, runManager?: any): Promise<ChatResult> {
     const payload = toPayload(messages);
+    // An agent that streams asks for the tokens as they come, and still gets a whole message back. A message that
+    // is put together from chunks stops the graph of the agent after its first call once it is compiled.
+    if (runManager?.handlers?.some((handler: any) => handler.bielu_stream)) {
+      let text = "";
+      const calls: any[] = [];
+      for await (const piece of this.pieces(payload)) {
+        if (piece.text.length > 0) {
+          text += piece.text;
+          await runManager.handleLLMNewToken(piece.text);
+        }
+        for (const call of piece.toolCalls) calls.push({ id: call.id, name: call.name, args: call.args, type: "tool_call" });
+      }
+      return { generations: [{ text, message: new AIMessage({ content: text, tool_calls: calls }) }] };
+    }
     const answer = JSON.parse(await new Promise<string>((resolve, reject) => this.host(payload, resolve, id => reject(hostError(id)))));
     const toolCalls = answer.toolCalls.map((call: any) => ({ id: call.id, name: call.name, args: call.args, type: "tool_call" }));
     return { generations: [{ text: answer.text, message: new AIMessage({ content: answer.text, tool_calls: toolCalls }) }] };
   }
 
   async *_streamResponseChunks(messages: BaseMessage[], _options: unknown, runManager?: any): AsyncGenerator<ChatGenerationChunk> {
-    // C# pushes pieces as it gets them; this turns the pushes into a sequence to pull from
-    const pieces: { text: string; toolCalls: any[] }[] = [];
-    let next = 0;
     let calls = 0;
+    for await (const { text, toolCalls } of this.pieces(toPayload(messages))) {
+      // A client hands over each call whole, so a call is one chunk with all its arguments
+      const tool_call_chunks = toolCalls.map((call: any) => ({ id: call.id, name: call.name, args: JSON.stringify(call.args ?? {}), index: calls++, type: "tool_call_chunk" as const }));
+      yield new ChatGenerationChunk({ text, message: new AIMessageChunk({ content: text, tool_call_chunks }) });
+      if (runManager && text.length > 0) await runManager.handleLLMNewToken(text);
+    }
+  }
+
+  /** What C# streams, as the text and the tool calls of each update */
+  private async *pieces(payload: string): AsyncGenerator<{ text: string; toolCalls: any[] }> {
+    // C# pushes pieces as it gets them; this turns the pushes into a sequence to pull from
+    const received: { text: string; toolCalls: any[] }[] = [];
+    let next = 0;
     let finished = false;
     let failure: string | undefined;
     let wake: (() => void) | undefined;
@@ -50,19 +74,13 @@ export class HostChatModel extends BaseChatModel {
       if (resume) resume();
     };
     this.streamHost(
-      toPayload(messages),
-      piece => { pieces.push(JSON.parse(piece)); signal(); },
+      payload,
+      piece => { received.push(JSON.parse(piece)); signal(); },
       () => { finished = true; signal(); },
       id => { failure = id; finished = true; signal(); },
     );
     while (true) {
-      while (next < pieces.length) {
-        const { text, toolCalls } = pieces[next++];
-        // A client hands over each call whole, so a call is one chunk with all its arguments
-        const tool_call_chunks = toolCalls.map((call: any) => ({ id: call.id, name: call.name, args: JSON.stringify(call.args ?? {}), index: calls++, type: "tool_call_chunk" as const }));
-        yield new ChatGenerationChunk({ text, message: new AIMessageChunk({ content: text, tool_call_chunks }) });
-        if (runManager && text.length > 0) await runManager.handleLLMNewToken(text);
-      }
+      while (next < received.length) yield received[next++];
       if (failure !== undefined) throw hostError(failure);
       if (finished) return;
       await new Promise<void>(resolve => { wake = resolve; });

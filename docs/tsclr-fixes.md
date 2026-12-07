@@ -367,6 +367,12 @@ Each section has the title and description for its pull request.
 - The `text` getter of an AI message throws `Cannot read properties of undefined (reading 'map')` once compiled; `content` works. The facade reads `content`
   (`textOf` in `dotnet_exports.ts`). The cause is not traced.
 
+- Once compiled, the graph of an agent ends after its first model call when that model's answer was put together from chunks
+  (`_streamResponseChunks`, so an `AIMessageChunk` in the state), with no error: the tools node never runs, whether the agent is
+  streamed (`stream` in any mode) or invoked with a streaming callback. The same agent runs the whole loop in Node, and in the
+  compiled product when the model answers with an `AIMessage` from `_generate`. The facade works around it: `HostChatModel._generate`
+  streams from C# itself and returns a whole `AIMessage` when the agent asks for tokens (`bielu_stream`). The cause is not traced.
+
 - Resolving a pending promise with an object runs its reactions later than Node does.
 
 - Without `--lower-async`, `for await` over a hand-written async iterator throws.
