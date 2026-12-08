@@ -15,9 +15,16 @@ It prints how long each step takes. With the image cached it takes about 35 s in
 
 `PROFILE=1 sh build/build-langchain.sh` also writes a CPU profile of the compile step to `artifacts/langchain/profile`;
 `node build/product/analyze-profile.mjs <file>.cpuprofile` shows the time by area and by function.
-Of the 37 s of the compile step: the closure analysis is about 45% (it walks each function body once per pass with a
-generic walker), the TypeScript parser and checker about 22%, garbage collection about 9%, the babel passes of
-`--lower-async` about 10%, and the emitter about 7%. No single hotspot is worth more than a few seconds.
+Of the 37 s the compile step took, 16.5 s were the closure analysis, and the cause was not a slow walker but a loop:
+`analyzeClosures` walked the whole module body once per top-level statement, 174 million expression visits instead of
+6 million (fork item 41). With that fixed, the compile of the 788 modules is 18.8 s with identical IL (same hash):
+TypeScript parsing and Babel 6.7 s (Babel alone 5.4 s), the type check for diagnostics 5.3 s, emit 4 s, lowering 1.2 s,
+closure analysis 1 s. The product build opts out of the type check (`skipTypeDiagnostics`), whose diagnostics it never
+read: 2 s saved, because the lowering then pays for the type queries it needs. `TSCLR_TIMING=1` prints this table for
+any compile.
+
+What is left is spread over parsing, Babel and emit. Babel could be cached by file hash or run in worker threads, and
+emit looks worth profiling next; neither is done.
 
 ## The image
 
