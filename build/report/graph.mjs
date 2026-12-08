@@ -13,7 +13,13 @@ const modules = path.join(project, "node_modules");
 const relative = file => path.relative(modules, file).split(path.sep).join("/");
 
 /** The packages whose every export is a root of the graph */
-const ROOTS = ["langchain", "@langchain/core"];
+const ROOTS = ["langchain", "@langchain/core", "@langchain/langgraph", "@langchain/langgraph-checkpoint", "@langchain/langgraph-sdk"];
+
+/** Exports that are not roots, because what they need is not installed */
+const LEFT_OUT = [
+  { pattern: /^@langchain\/langgraph-sdk\/react/, reason: "React bindings for browser UIs; they need `react`, an optional peer that is not installed" },
+];
+const leftOut = [];
 
 /** What a file asks for: `import` and `export from`, `require()`, and `import()` */
 function requests(file) {
@@ -95,6 +101,8 @@ for (const name of ROOTS) {
     if (key.includes("*")) { unexpanded.push(`${name} ${key}`); continue; }
     if (key.endsWith("package.json")) continue;
     const specifier = name + key.slice(1);
+    const left = LEFT_OUT.find(l => l.pattern.test(specifier));
+    if (left) { leftOut.push([specifier, left.reason]); continue; }
     const target = resolve("import", specifier, entry);
     if (!target.file) throw new Error(`cannot resolve the export ${specifier}: ${target.error}`);
     visit(target.file);
@@ -186,6 +194,10 @@ const report = [
   "## Only reached through `import()`",
   "",
   ...list(dynamicOnly.map(f => code(relative(f))), "None."),
+  "",
+  "## Exports left out",
+  "",
+  ...(leftOut.length > 0 ? [table(["Export", "Why"], leftOut.map(([name, why]) => [code(name), why]))] : ["None."]),
   "",
   "## Export patterns not expanded",
   "",
