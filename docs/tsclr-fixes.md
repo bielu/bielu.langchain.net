@@ -364,6 +364,14 @@ Each section has the title and description for its pull request.
 
 > A method of a class declared inside a function crashed the compiler with `Cannot read properties of null (reading 'kind')` when it contained a loop or branch with an empty body, such as `while (x);`. The empty statement is lowered to `null`, and the rewriter that finds `super` read its `kind`. `@langchain/langgraph-sdk` has such a loop.
 
+### 41. Walk the top-level statements once in the closure analysis, not once per statement
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** none of its own: the output is unchanged, so the whole suite and the IL of the 788-module build (same hash before and after) are the check
+
+> `analyzeClosures` called `walkStatementsForFunctions(mod.body, ...)` inside the loop over `mod.body`, so every top-level statement walked the whole module again: quadratic in the size of a module. For the 788 modules of the SDK it made 174 million visits of expressions, instead of 6 million, and was half of the compile time: **36.9 s to 18.8 s** with byte-identical IL. Also adds `TSCLR_TIMING=1`, which prints the time of each phase of a compile, and the option `skipTypeDiagnostics`, which skips the whole-program type check that only produces warnings (the lowering then pays for the queries it needs: 2 s saved of 18.8 s).
+
 ### Seen, not fixed
 
 - The runtime's `ReadableStream` is a stub: no `pull`, and `reader.read()` returns an object without `then`.

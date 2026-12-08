@@ -4,13 +4,13 @@ Measured on one machine, 8 December 2026, with the compiler pinned in `build/Doc
 
 ## The product build (`sh build/build-langchain.sh`)
 
-It prints how long each step takes. With the image cached it takes about 55 s:
+It prints how long each step takes. With the image cached it takes about 35 s in the container (it was 52 s before the closure fix below):
 
 | Step | Time |
 | --- | --- |
 | `npm ci` | 3 s |
 | Transpile the facade, link the dependency graph | 1 s |
-| **Compile to IL** (TsClr), 6.2 million lines of IL | 37 s |
+| **Compile to IL** (TsClr), 6.2 million lines of IL | 20 s (was 37 s) |
 | **Assemble** the IL (`ilasm`) | 12 s |
 
 `PROFILE=1 sh build/build-langchain.sh` also writes a CPU profile of the compile step to `artifacts/langchain/profile`;
