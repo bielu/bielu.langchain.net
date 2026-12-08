@@ -356,6 +356,14 @@ Each section has the title and description for its pull request.
 
 > The closure analysis looked at the body of a function only, so `function (model, format = self.options.format)` saw `self` as not defined. Regenerator's output for an async method with a default parameter (`_this`) hit it.
 
+### 40. Skip an empty statement when rewriting `super` in a local class
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** `test/e2e/super-rewriter-empty-body.test.ts`
+
+> A method of a class declared inside a function crashed the compiler with `Cannot read properties of null (reading 'kind')` when it contained a loop or branch with an empty body, such as `while (x);`. The empty statement is lowered to `null`, and the rewriter that finds `super` read its `kind`. `@langchain/langgraph-sdk` has such a loop.
+
 ### Seen, not fixed
 
 - The runtime's `ReadableStream` is a stub: no `pull`, and `reader.read()` returns an object without `then`.
