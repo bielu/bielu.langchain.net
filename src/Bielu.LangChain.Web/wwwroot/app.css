@@ -1,0 +1,11 @@
+body { font-family: system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; color: #1f2933; }
+.hint { color: #52606d; }
+.log { display: flex; flex-direction: column; gap: .5rem; min-height: 12rem; margin: 1rem 0; }
+.line { padding: .5rem .75rem; border-radius: .5rem; white-space: pre-wrap; max-width: 85%; }
+.user { background: #dbeafe; align-self: flex-end; }
+.answer { background: #f1f5f9; }
+.tool { color: #52606d; font-size: .9rem; padding: .1rem .75rem; }
+.error { background: #fee2e2; }
+.ask { display: flex; gap: .5rem; }
+.ask input { flex: 1; padding: .5rem; font-size: 1rem; }
+.ask button { padding: .5rem 1rem; font-size: 1rem; }
