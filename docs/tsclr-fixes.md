@@ -372,6 +372,14 @@ Each section has the title and description for its pull request.
 
 > `analyzeClosures` called `walkStatementsForFunctions(mod.body, ...)` inside the loop over `mod.body`, so every top-level statement walked the whole module again: quadratic in the size of a module. For the 788 modules of the SDK it made 174 million visits of expressions, instead of 6 million, and was half of the compile time: **36.9 s to 18.8 s** with byte-identical IL. Also adds `TSCLR_TIMING=1`, which prints the time of each phase of a compile, and the option `skipTypeDiagnostics`, which skips the whole-program type check that only produces warnings (the lowering then pays for the queries it needs: 2 s saved of 18.8 s).
 
+### 42. Emit `++` and `--` on an element access
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** `test/e2e/update-element-access.test.ts`
+
+> `counts[kind]++` compiled to nothing: `emitUpdateOp` handled an identifier and a property access and returned without emitting for any other operand, so the evaluation stack was unbalanced and the runtime refused the method with "Common Language Runtime detected an invalid program". The compiler said nothing, and the product build only checks for `// TODO` comments. The element is now read, changed and written back, with its object and key evaluated once; the old value is the result of the postfix form. The event loop also prints the frames of an `InvalidProgramException`, which name the compiled method. Found by the conformance harness (a test runner's `counts[kind]++`).
+
 ### Seen, not fixed
 
 - The runtime's `ReadableStream` is a stub: no `pull`, and `reader.read()` returns an object without `then`.

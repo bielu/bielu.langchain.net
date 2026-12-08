@@ -1,0 +1,15 @@
+# Conformance
+
+LangChain's own unit tests for `@langchain/core` (`libs/langchain-core/src/**/*.test.ts`), run in Node and in the compiled assembly, and compared test by test. The result is in [docs/conformance.md](../../docs/conformance.md).
+
+- `shim.mjs` stands in for `vitest` (`test`, `describe`, `expect` with the common matchers). It prints one line per test: `PASS`, `FAIL`, or `GAP` for something the stand-in does not support. A GAP is a limit of the harness and is never counted for or against the compiler.
+- `convert.mjs` turns each test file into JavaScript, points `vitest` at the stand-in, and points its relative imports at the same file in the published `dist`, which mirrors `src`. A file whose import has no published file is left out and listed.
+- `batch.sh` runs every file alone in Node first; a file that does not run there has no baseline and is left out. The rest are compiled as several assemblies (the IL of the SDK alone is near the largest string Node can hold) and run in both.
+- `compare.mjs` reports how many of the tests that pass in Node also pass compiled.
+
+```sh
+sh build/conformance/batch-run.sh                 # all files, with the pinned compiler
+TSCLR=<TsClr checkout> sh build/conformance/batch-run.sh   # with a working copy of the compiler
+sh build/conformance/run.sh messages/tests/base_message.test.ts   # one file
+sh build/conformance/probe.sh <dir with main.mjs>               # a small program of your own, in both
+```
