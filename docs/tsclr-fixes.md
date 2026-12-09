@@ -419,8 +419,21 @@ Each section has the title and description for its pull request.
 - **Test:** `test/e2e/class-expression-computed-key-captured.test.ts`
 
 > `var C = class { [k](x) {} }` inside a function failed with "k is not defined". A class expression is lowered to a function that declares the class and returns it, and the closure analysis took the variables its methods use from outside, but not those in a computed member name, so the wrapper never captured `k`. web-streams-polyfill's `polyfill.js` is one function full of such classes (`[ie](e) {...}`), so importing it failed at start-up and took a whole conformance shard (21 files) with it.
+### 48. Classes that extend an expression, and classes made by a function that is called more than once
+
+- **Branch:** `fix/not-a-function-name` (cf852e5, after 6de35c1)
+- **Ready:** yes
+- **Test:** `test/e2e/class-extends-expression.test.ts`
+
+> Three faults behind `class Base extends brand(Error) {}`, the pattern in `@langchain/core`'s `utils/namespace.ts`, where `brand` returns a class that extends its argument:
+>
+> - A class declaration at module level could extend only a name: `extends mixin(Base)` or `extends ns.Base` failed with "super is not defined". The lowering now evaluates any other expression into a constant before the class.
+> - A class made inside a function kept what it extends in a static field, one per class in the source, so each call of the function overwrote the last one's. A class made from another class made by the same function (`mk(mk(P))`) then extended itself and overflowed the stack. The value is now kept in the function's closure environment, one per call; computed field names (`[k] = true`) had the same fault and the same fix.
+> - A class expression's wrapper function did not capture the variables its constructor uses from the enclosing function, so `return class extends Base { ctor() { ... tag ... } }` read `tag` as undefined.
 
 ### Seen, not fixed
+
+- `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
 
 - An async generator compiled without `lowerAsync` loses the shadowing case of item 44: LangChain's `atee` compiled natively gives `[[],[]]`.
   The product build always lowers, so it is not on this project's way.
