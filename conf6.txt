@@ -1,0 +1,232 @@
+   [3s] npm ci
+converted 103 of 104; unmapped: 1
+included: 94, excluded: 9
+   [18s] Node baseline, file by file
+== shard-00: 27 files
+== shard-01: 23 files
+graph: 817 files, 18 packages, 0 unresolved
+graph: 813 files, 18 packages, 0 unresolved
+   [1s] shard-00: link the graph
+   [1s] shard-01: link the graph
+   [2s] shard-00: Node, the shard
+   [16s] shard-01: Node, the shard
+   [22s] shard-00: compile to IL
+   [13s] shard-00: assemble the IL
+   [22s] shard-01: compile to IL
+/conformance/batch.sh: line 64:  1399 Aborted                 (core dumped) CONFORMANCE_SKIP="$skip" dotnet bin/Release/net10.0/Sdk.dll > $d/net.txt 2>&1
+   [11s] shard-01: assemble the IL
+/conformance/batch.sh: line 64:  1524 Aborted                 (core dumped) CONFORMANCE_SKIP="$skip" dotnet bin/Release/net10.0/Sdk.dll > $d/net.txt 2>&1
+/conformance/batch.sh: line 64:  1622 Aborted                 (core dumped) CONFORMANCE_SKIP="$skip" dotnet bin/Release/net10.0/Sdk.dll > $d/net.txt 2>&1
+/conformance/batch.sh: line 64:  1707 Aborted                 (core dumped) CONFORMANCE_SKIP="$skip" dotnet bin/Release/net10.0/Sdk.dll > $d/net.txt 2>&1
+   shard-00: 4 tests crashed or hung the runtime
+   [34s] shard-00: run compiled, with 5 run(s)
+== shard-02: 23 files
+graph: 813 files, 18 packages, 0 unresolved
+   [1s] shard-02: link the graph
+   shard-01: 0 tests crashed or hung the runtime
+   [24s] shard-01: run compiled, with 1 run(s)
+== shard-03: 21 files
+graph: 812 files, 18 packages, 0 unresolved
+   [1s] shard-03: link the graph
+   [1s] shard-03: Node, the shard
+   [15s] shard-02: Node, the shard
+   [23s] shard-03: compile to IL
+   [11s] shard-03: assemble the IL
+   [23s] shard-02: compile to IL
+   shard-03: 0 tests crashed or hung the runtime
+   [2s] shard-03: run compiled, with 1 run(s)
+   [12s] shard-02: assemble the IL
+/conformance/batch.sh: line 64:  2093 Aborted                 (core dumped) CONFORMANCE_SKIP="$skip" dotnet bin/Release/net10.0/Sdk.dll > $d/net.txt 2>&1
+   shard-02: 1 tests crashed or hung the runtime
+   [54s] shard-02: run compiled, with 2 run(s)
+   [178s] all shards
+--- Node:  1197 pass, 103 fail, 159 gap
+--- .NET:  706 pass, 179 fail, 76 gap
+CONFORMANCE: 660 of 1177 tests that pass in Node also pass compiled (56.1%)
+files: 103 converted, 1 with an import that has no published file, 9 that do not run in Node under the stand-in
+
+Files where the compiled assembly differs:
+  callbacks/tests/run_collector.test.ts: 0/1
+  decisions/tests/base.test.ts: 0/10
+  decisions/tests/types.test.ts: 1/15
+  errors/tests/refusal.test.ts: 0/3
+  errors/tests/retryable.test.ts: 9/13
+  language_models/tests/finish_reason_invoke.test.ts: 2/4
+  language_models/tests/llms.test.ts: 3/4
+  language_models/tests/openai_completions_stream.test.ts: 6/8
+  language_models/tests/stream.test.ts: 13/32
+  language_models/tests/stream_bridge.test.ts: 9/14
+  load/tests/index.test.ts: 6/15
+  load/tests/map_keys.test.ts: 3/4
+  messages/block_translators/tests/anthropic.test.ts: 0/2
+  messages/block_translators/tests/openai.test.ts: 24/25
+  messages/tests/ai.test.ts: 15/16
+  messages/tests/message_utils.test.ts: 24/25
+  messages/tests/notification.test.ts: 6/8
+  output_parsers/openai_tools/tests/json_output_tools_parser.test.ts: 7/9
+  output_parsers/tests/json.test.ts: 14/19
+  output_parsers/tests/refusal.test.ts: 1/8
+  output_parsers/tests/standard_schema.test.ts: 8/9
+  output_parsers/tests/structured.test.ts: 0/9
+  prompts/tests/chat.mustache.test.ts: 7/8
+  prompts/tests/chat.test.ts: 23/26
+  prompts/tests/structured.test.ts: 0/1
+  runnables/tests/runnable_passthrough.test.ts: 3/5
+  runnables/tests/runnable_stream_events_v2.test.ts: 5/7
+  tests/context.test.ts: 0/1
+  tests/document.test.ts: 0/1
+  tools/tests/tools.test.ts: 0/28
+  tools/tests/types.test.ts: 0/34
+  tracers/tests/langchain_tracer.test.ts: 0/2
+  utils/testing/tests/chatfake.test.ts: 0/7
+  utils/tests/async_caller.test.ts: 0/28
+  utils/tests/context.test.ts: 0/18
+  utils/tests/enviroment.test.ts: 0/1
+  utils/tests/function_calling.test.ts: 0/2
+  utils/tests/hash.test.ts: 0/3
+  utils/tests/json.test.ts: 0/9
+  utils/tests/json_schema.test.ts: 0/15
+  utils/tests/namespace.test.ts: 0/33
+  utils/tests/polyfill_stream.test.ts: 0/1
+  utils/tests/ssrf.test.ts: 0/50
+  utils/tests/standard_schema.test.ts: 0/30
+  utils/tests/uuid.test.ts: 0/7
+  utils/types/tests/zod.test.ts: 0/136
+
+First differences:
+  callbacks/tests/run_collector.test.ts > RunCollectorCallbackHandler > should persist the given run object and set the reference_example_id to the exampleId -> FAIL :: expected 0 to be 1
+  decisions/tests/base.test.ts > BaseDecisionModel > invoke delegates to _classify -> FAIL :: Invalid question "urgent": content is too deeply nested or circular.
+  decisions/tests/base.test.ts > BaseDecisionModel > invoke validates questions before classifying -> FAIL :: expected a throw, got "Invalid question \"urgent\": content is too deeply nested or circular."
+  decisions/tests/types.test.ts > parseQuestions > $type requires instructions -> FAIL :: expected a throw, got "Invalid question \"q\": content is too deeply nested or circular."
+  decisions/tests/types.test.ts > parseQuestions > noul criteria reject unknown keys without naming them -> FAIL :: expected a throw, got "Invalid question \"q\": content is too deeply nested or circular."
+  errors/tests/refusal.test.ts > ModelRefusalError > is a non-retryable LangChainError with a default message -> FAIL :: Cannot assign to read only property 'name' of object
+  errors/tests/refusal.test.ts > ModelRefusalError > builds its message from a refusal block -> FAIL :: Cannot assign to read only property 'name' of object
+  errors/tests/retryable.test.ts > stampRetryable > mark is invisible to enumeration and serialization -> FAIL :: expected "{\"name\":\"Error\",\"message\":\"boom\",\"stack\":\"Error: boom\\n    at lambda__25817 (sdk._app.t.8.mjs)\\n    at la
+  errors/tests/retryable.test.ts > core error classification > ModelAbortError is non-retryable -> FAIL :: Cannot assign to read only property 'name' of object
+  language_models/tests/finish_reason_invoke.test.ts > invoke finish fields > keeps provider fields unchanged -> FAIL :: Cannot read properties of undefined (reading 'map') (called from sdk.langchain.core.messages.block_translators.data.conve
+  language_models/tests/finish_reason_invoke.test.ts > invoke finish fields > corrects stop with tool calls -> FAIL :: Cannot read properties of undefined (reading 'map') (called from sdk.langchain.core.messages.block_translators.data.convert
+  language_models/tests/llms.test.ts > Test LLM with cache does not start multiple LLM runs -> FAIL :: expected 3 to equal 2
+  language_models/tests/openai_completions_stream.test.ts > convertOpenAICompletionsStream > streams tool call args as slices -> FAIL :: expected undefined to equal [{"type":"tool_call","id":"call_abc","name":"web_search","args":{"query":"wea
+  language_models/tests/openai_completions_stream.test.ts > convertOpenAICompletionsStream > sends a late tool call id and name on the finish, not a delta -> FAIL :: expected undefined to equal [{"type":"tool_call","id":"call_abc","name":"web
+  language_models/tests/stream.test.ts > ChatModelStream > .text sub-stream > await resolves to full text -> FAIL :: expected {"_buffer":{"events":[],"finished":false,"waiters":[],"error":null}} to be "Hello world"
+  language_models/tests/stream.test.ts > ChatModelStream > .text sub-stream > accepts legacy content-shaped text deltas -> FAIL :: expected {"_buffer":{"events":[],"finished":false,"waiters":[],"error":null}} to be "Hello world"
+  language_models/tests/stream_bridge.test.ts > _streamChatModelEvents bridge > tool call streaming > streams tool call args as slices -> FAIL :: expected undefined to equal [{"type":"tool_call","id":"call_1","name":"search","args":{"q":"hell
+  language_models/tests/stream_bridge.test.ts > _streamChatModelEvents bridge > tool call streaming > sends a late tool call id and name on the finish, not a delta -> FAIL :: expected undefined to equal [{"type":"tool_call","id":"call_1","nam
+  load/tests/index.test.ts > `load()` > DoS protection via recursion depth limit > handles circular references in serialization without stack overflow -> FAIL :: crashed or hung the runtime
+  load/tests/index.test.ts > `load()` > DoS protection via recursion depth limit > handles complex circular references in nested structures -> FAIL :: crashed or hung the runtime
+  load/tests/map_keys.test.ts > map_keys > converts snake_case keys back to camelCase -> FAIL :: undefined is not a function (called from sdk.langchain.core.load.map_keys.$lambda__368 <- System.Text.RegularExpressions.Regex+<>c.<Replace>b__99
+  messages/block_translators/tests/anthropic.test.ts > anthropicTranslator > should translate anthropic message to standard content blocks -> FAIL :: not expected [{"type":"thinking","thinking":"foo","signature":"foo_signature"},{"type":"text
+  messages/block_translators/tests/anthropic.test.ts > anthropicTranslator > should translate anthropic input to standard content blocks -> FAIL :: not expected [{"type":"text","text":"foo"},{"type":"document","source":{"type":"base64","data"
+  messages/block_translators/tests/openai.test.ts > openaiTranslator > Responses > should translate responses message to v1 content blocks -> FAIL :: not expected [{"type":"text","text":"Here is a result.","annotations":[{"type":"url_citation
+  messages/tests/ai.test.ts > AIMessage > .contentBlocks > should have tool call content blocks from .tool_calls -> FAIL :: Cannot read properties of undefined (reading 'map') (called from sdk.langchain.core.messages.block_translators.data.co
+  messages/tests/message_utils.test.ts > chat message conversions > can convert a chat message to a stored message and back -> FAIL :: Role must be defined for chat messages
+  messages/tests/notification.test.ts > addNotificationMetadata > keeps a tool message a tool message -> FAIL :: Tool call ID must be defined for tool messages
+  messages/tests/notification.test.ts > addNotificationMetadata > keeps the metadata through serialization -> FAIL :: expected undefined to be "msg_1"
+  output_parsers/openai_tools/tests/json_output_tools_parser.test.ts > JSONOutputKeyToolsParser with a passed schema throws > zod v3 -> FAIL :: expected {"name":"ReferenceError","message":"$newTarget is not defined","stack":"ReferenceError: $
+  output_parsers/openai_tools/tests/json_output_tools_parser.test.ts > JSONOutputKeyToolsParser with a top-level tool call and passed schema throws -> FAIL :: expected {"name":"ReferenceError","message":"$newTarget is not defined","stack":"Re
+  output_parsers/tests/json.test.ts > JSONOutputParser parses streamed JSON diff -> FAIL :: timed out after 3000 ms
+  output_parsers/tests/json.test.ts > JsonOutputParser with ContentBlock messages > should parse AIMessage with ContentBlock[] content -> FAIL :: Cannot read properties of undefined (reading 'map') (called from sdk.langchain.core.messages.blo
+  output_parsers/tests/refusal.test.ts > parsers raise ModelRefusalError on a refusal > JsonOutputParser -> FAIL :: expected false to be true
+  output_parsers/tests/refusal.test.ts > parsers raise ModelRefusalError on a refusal > JsonOutputToolsParser -> FAIL :: expected false to be true
+  output_parsers/tests/standard_schema.test.ts > StandardSchemaOutputParser > parse > invoke parses BaseMessage with reasoning blocks -> FAIL :: Cannot read properties of undefined (reading 'map') (called from sdk.langchain.core.messages.bloc
+  output_parsers/tests/structured.test.ts > StructuredOutputParser.invoke parses BaseMessage with reasoning blocks -> FAIL :: Cannot read properties of undefined (reading 'map') (called from sdk.langchain.core.messages.block_translators.data.
+  output_parsers/tests/structured.test.ts > StructuredOutputParser.fromZodSchema parsing newlines > zod v3 -> FAIL :: Failed to parse. Text: "```
+  prompts/tests/chat.mustache.test.ts > nested object -> FAIL :: expected "System: Here are the locations:\n\n\n- Tokyo\n\n- Los Angeles\n\n- Palo Alto\n\nlocations end" to be "System: Here are the locations:\n\n- Tokyo\n- Lo
+  prompts/tests/chat.test.ts > Multi part chat prompt template with image -> FAIL :: Invalid template format. Got `undefined`;
+  prompts/tests/chat.test.ts > Multi part chat prompt template with dicts -> FAIL :: expected {"promptMessages":[{"lc_namespace":["langchain_core","prompts","chat"],"lc_serializable":false,"inputVariables":["name"],"additionalOptions":{},"pro
+  prompts/tests/structured.test.ts > Test format -> FAIL :: expected "{\"schema\":{\"name\":\"yo\",\"description\":\"a structured output\",\"parameters\":{\"name\":{\"type\":\"string\"},\"value\":{\"type\":\"integer\"}}}
+  runnables/tests/runnable_passthrough.test.ts > RunnablePassthrough can call .assign and pass prev result through -> FAIL :: Cannot read properties of undefined (reading 'map') (called from sdk.langchain.core.messages.block_translators.data.
+  runnables/tests/runnable_passthrough.test.ts > RunnablePassthrough can call .assign as the first step with proper typing -> FAIL :: Cannot read properties of undefined (reading 'map') (called from sdk.langchain.core.messages.block_translato
+  runnables/tests/runnable_stream_events_v2.test.ts > Runnable streamEvents v2 does not throw or leak when aborted after the consumer breaks -> FAIL :: timed out after 3000 ms
+  runnables/tests/runnable_stream_events_v2.test.ts > streamEvents method handles errors -> FAIL :: timed out after 3000 ms
+  tests/context.test.ts > Getting and setting context variables within nested runnables -> did not run
+  tests/document.test.ts > Document should handle empty pageContent -> did not run
+  tools/tests/tools.test.ts > Tool works if responseFormat is content_and_artifact and returns a tuple -> did not run
+  tools/tests/tools.test.ts > ToolCall ID is recorded in trace extras through the callback manager -> did not run
+  tools/tests/types.test.ts > tool type tests > DynamicTool > should be assignable to Tool -> did not run
+  tools/tests/types.test.ts > tool type tests > DynamicTool > should be assignable to ToolInterface -> did not run
+  tracers/tests/langchain_tracer.test.ts > LangChainTracer inherits an addressed parent without assigning a project -> did not run
+  tracers/tests/langchain_tracer.test.ts > LangChainTracer trace policy > policy is not serialized and is not kept by pipe() -> did not run
+  utils/testing/tests/chatfake.test.ts > Test FakeListChatLLM > Should exist -> did not run
+  utils/testing/tests/chatfake.test.ts > Test FakeListChatLLM > Should return responses in order -> did not run
+  utils/tests/async_caller.test.ts > AsyncCaller > defaultFailedAttemptHandler handles undefined error -> did not run
+  utils/tests/async_caller.test.ts > parseRetryAfterMs > parses integer seconds -> did not run
+  utils/tests/context.test.ts > context > should handle simple strings without interpolation -> did not run
+  utils/tests/context.test.ts > context > should interpolate string values -> did not run
+  utils/tests/enviroment.test.ts > test getRuntimeEnvironment -> did not run
+  utils/tests/function_calling.test.ts > Can convert tool to OpenAI Functions format -> did not run
+  utils/tests/function_calling.test.ts > Can convert tool to OpenAI Tool format -> did not run
+  utils/tests/hash.test.ts > sha256 > should return different hashes for different inputs -> did not run
+  utils/tests/hash.test.ts > sha256 > should return the same hash for the same input -> did not run
+  utils/tests/json.test.ts > objects -> did not run
+  utils/tests/json.test.ts > array -> did not run
+  utils/tests/json_schema.test.ts > toJsonSchema > with zod v4 schemas > should allow transformed v4 zod schemas -> did not run
+  utils/tests/json_schema.test.ts > toJsonSchema > with zod v4 schemas > should allow v4 zod schemas with inner transforms -> did not run
+  utils/tests/namespace.test.ts > branded classes preserve instanceof > should be instanceof Error -> did not run
+  utils/tests/namespace.test.ts > branded classes preserve instanceof > should be instanceof the direct class -> did not run
+  utils/tests/polyfill_stream.test.ts > Stream the entire way through -> did not run
+  utils/tests/ssrf.test.ts > isPrivateIp > should identify 10.x.x.x as private -> did not run
+  utils/tests/ssrf.test.ts > isPrivateIp > should identify 172.16.x.x-172.31.x.x as private -> did not run
+  utils/tests/standard_schema.test.ts > isStandardSchema > returns true for an object with ~standard.validate -> did not run
+  utils/tests/standard_schema.test.ts > isStandardSchema > returns true for a serializable schema (has both validate and jsonSchema) -> did not run
+  utils/tests/uuid.test.ts > uuid v6 > generates a valid v6 uuid -> did not run
+  utils/tests/uuid.test.ts > uuid v6 > supports all options deterministically -> did not run
+  utils/types/tests/zod.test.ts > Zod utility functions > isZodSchemaV3 > should return true for v3 schemas -> did not run
+  utils/types/tests/zod.test.ts > Zod utility functions > isZodSchemaV3 > should return false for v4 schemas -> did not run
+
+Why the tests differ, most frequent first:
+   406  did not run
+    13  Cannot read properties of undefined (reading 'map') 
+     6  Invalid question "urgent": content is too deeply nested or circular.
+     6  [object Object] is not a function 
+     6  Cannot assign to read only property 'name' of object
+     4  crashed or hung the runtime
+     4  expected false to be true
+     3  expected a throw, got "Invalid question \"urgent\": content is too deeply nested or circular."
+     3  expected {"_buffer":{"events":[],"finished":false,"waiters":[],"error":null}} to be "Hello world"
+     3  undefined is not a function 
+     3  Cannot read properties of undefined (reading 'additional_kwargs') 
+     3  timed out after N ms
+     2  expected a throw, got "Invalid question \"q\": content is too deeply nested or circular."
+     2  Invalid question "q": content is too deeply nested or circular.
+     2  expected a throw, got "[object Object] is not a function 
+     2  expected undefined to equal [{"type":"tool_call","id":"call_abc","name":"web_search","args":{"query":"weather"
+     2  expected undefined to be N
+     2  expected {"_buffer":{"events":[],"finished":false,"waiters":[],"error":null}} to be "Let me think..."
+     2  expected undefined to equal [{"type":"tool_call","id":"call_N","name":"search","args":{"query":"weather"}}]
+     2  expected undefined to equal [{"type":"tool_call","id":"call_N","name":"search","args":{"q":"hello"}}]
+     2  expected {"name":"ReferenceError","message":"$newTarget is not defined","stack":"ReferenceError: $newTarget is
+     2  Failed to parse. Text: "```
+     2  Failed to parse. Text: "{"name": "John Doe", "biograph": "john doe is a cool dude"}". Error: undefined
+     2  Failed to parse. Text: "```json
+     2  Failed to parse. Text: "{"name": "John Doe", "biograph": "john doe is a ```cool dude```"}". Error: undefined
+     2  Invalid template format. Got `undefined`;
+     1  expected N to be N
+     1  expected a throw, got "Invalid question \"dept\": content is too deeply nested or circular."
+     1  expected a throw, got "undefined is not a function 
+     1  Invalid question "route": content is too deeply nested or circular.
+
+Time in tests, compiled: 34 s over 956 tests; 6 hit the timeout (18 s). Slowest that finished:
+    2269 ms  runnables/tests/runnable_history.test.ts > Runnable with message history should stream through
+    1485 ms  runnables/tests/runnable_retry.test.ts > RunnableRetry batch with an onFailedAttempt handler
+    1265 ms  runnables/tests/runnable_retry.test.ts > RunnableRetry batch should not retry successful requests
+    1215 ms  language_models/tests/llms.test.ts > Test FakeStreamingLLM works when streaming through a prompt
+    1023 ms  language_models/tests/llms.test.ts > Test FakeLLM uses callbacks with a cache
+    1017 ms  runnables/tests/runnable_branch.test.ts > RunnableBranch handles error
+     502 ms  runnables/tests/runnable_binding.test.ts > Stream with RunnableBinding
+     482 ms  output_parsers/tests/output_parser.test.ts > BytesOutputParser
+     473 ms  runnables/tests/runnable_binding.test.ts > Stream through a RunnableBinding if the bound runnable implements transform
+     252 ms  runnables/tests/runnable_branch.test.ts > RunnableBranch invoke
+--- shards that did not finish:
+NO TOTAL: shard-03 after 1 runs:  ReferenceError: ie is not defined     at $lambda__26882 (polyfill) 
+--- excluded:
+9 SyntaxError: The requested module '../shim.mjs' does not provide an export named 'expectTypeOf'
+21 SyntaxError: The requested module '../../@langchain/core/dist/messages/block_translators/bedrock_converse.js' does not provide an export named 'conver
+36 ReferenceError: describe is not defined
+49 SyntaxError: The requested module '../../@langchain/core/dist/prompts/utils.js' does not provide an export named 'MAX_PROMPT_TEMPLATE_DEPTH'
+52 SyntaxError: The requested module '../../@langchain/core/dist/prompts/utils.js' does not provide an export named 'MAX_PROMPT_TEMPLATE_DEPTH'
+58 Gap [Error]: vi.fn
+85 SyntaxError: The requested module '../../@langchain/core/dist/singletons/tracer.js' does not provide an export named 'setDefaultLangChainClientSinglet
+86 SyntaxError: The requested module '../../@langchain/core/dist/singletons/tracer.js' does not provide an export named 'setDefaultLangChainClientSinglet
+97 Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'ml-matrix' imported from /tmp/sdk/node_modules/_app/t/97.mjs
+CONF_DONE 0 after 201 s

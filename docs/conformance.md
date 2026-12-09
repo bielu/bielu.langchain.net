@@ -52,6 +52,15 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **New in the list:** `$newTarget is not defined` (2 tests, in the parsers that throw), and the stream-bridge tests that return the internal buffer object instead of the text.
 - **Unchanged:** 4 tests abort the runtime (`load()` on circular references), and the `Error` subclass that sets `this.name` (6).
 
+## Fifth measurement: the polyfill loads
+
+991 of 1,177 tests that pass in Node also pass compiled (84.2%), up from 660. The run takes about 200 s with `JOBS=2`.
+
+- **Shard 3 starts.** It failed at start-up (`ReferenceError: ie is not defined`) and took 21 files and about 330 tests with it. `web-streams-polyfill/dist/polyfill.js` is one function full of class expressions with computed member names (`[ie](e) {...}`, `ie` being a local `Symbol`). A class expression is lowered to a function that declares the class, and the closure analysis did not count the variables in a computed name, so the wrapper never captured `ie` (item 47 in `docs/tsclr-fixes.md`).
+- **`streamEvents` v2: 5 of 7.** The earlier "reading 'then'" came from my probe (a top-level `for await` inside a `try`), not from the library: `streamEvents` v1 and v2 give the same events as Node when run inside a function.
+- **Most frequent causes now:** `super is not defined` (21), `reading 'length'` of undefined (18), `undefined is not a function` (15), `[object Object] is not a function` (13), `reading 'map'` of undefined (13).
+- **Unchanged:** 6 tests abort the runtime or hang (4 `load()` circular references, 2 more in the new shard), the `Error` subclass that sets `this.name` (6), `decisions` depth (11).
+
 ## What stops the compiled tests (first measurement; the items still open are in the second)
 
 Seen in the first differences, each a defect of the compiler or the runtime, not of the library. They are the next causes to take, in this order:

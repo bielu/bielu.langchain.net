@@ -64,7 +64,7 @@ run_shard() {
      while kill -0 $pid 2>/dev/null; do sleep 2; now=$(wc -c < $d/net.txt); if [ "$now" = "$size" ]; then idle=$((idle + 2)); else idle=0; size=$now; fi; [ $idle -ge ${IDLE_SEC:-20} ] && kill -9 $pid 2>/dev/null; done; wait $pid 2>/dev/null) || true
     grep -q "^TOTAL" $d/net.txt && break
     last=$(grep '^START ' $d/net.txt | tail -1 | sed 's/^START //')
-    if [ -z "$last" ] || grep -qxF "$last" $d/crashed.txt; then echo "NO TOTAL: $id after $attempt runs: $(grep -v '^\(PASS\|FAIL\|GAP\|START\) ' $d/net.txt | head -3 | cut -c1-200 | tr '\n' ' ')" >> /tmp/failures.txt; break; fi
+    if [ -z "$last" ] || grep -qxF "$last" $d/crashed.txt; then echo "NO TOTAL: $id after $attempt runs: $(grep -v '^\(PASS\|FAIL\|GAP\|START\) ' $d/net.txt | head -${NOTOTAL_LINES:-3} | cut -c1-${NOTOTAL_WIDTH:-200} | tr '\n' ' ')" >> /tmp/failures.txt; break; fi
     echo "$last" >> $d/crashed.txt
     skip=$(node -e 'const s=JSON.parse(process.argv[1]);s.push(process.argv[2]);console.log(JSON.stringify(s))' "$skip" "$last")
   done

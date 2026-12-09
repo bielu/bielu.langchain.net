@@ -412,6 +412,14 @@ Each section has the title and description for its pull request.
 
 > `let d, f = new Promise(e => { d = e })` left `d` undefined when the module also had a function `d`. The emitter read the local instead of the slot the closure wrote to, because it excluded every name that is a module variable or function, not only while the module initialiser runs. In a class constructor or method the closure analysis also did not count the body's own locals as shadowing a module name, so the closure never captured them. web-streams-polyfill's `TransformStream` constructor is written this way, so `new TransformStream()` failed with "undefined is not a function".
 
+### 47. A class expression with a computed member name could not see the local the name is made from
+
+- **Branch:** `fix/not-a-function-name` (3a063a3)
+- **Ready:** yes
+- **Test:** `test/e2e/class-expression-computed-key-captured.test.ts`
+
+> `var C = class { [k](x) {} }` inside a function failed with "k is not defined". A class expression is lowered to a function that declares the class and returns it, and the closure analysis took the variables its methods use from outside, but not those in a computed member name, so the wrapper never captured `k`. web-streams-polyfill's `polyfill.js` is one function full of such classes (`[ie](e) {...}`), so importing it failed at start-up and took a whole conformance shard (21 files) with it.
+
 ### Seen, not fixed
 
 - An async generator compiled without `lowerAsync` loses the shadowing case of item 44: LangChain's `atee` compiled natively gives `[[],[]]`.
