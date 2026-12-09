@@ -61,6 +61,14 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **Most frequent causes now:** `super is not defined` (21), `reading 'length'` of undefined (18), `undefined is not a function` (15), `[object Object] is not a function` (13), `reading 'map'` of undefined (13).
 - **Unchanged:** 6 tests abort the runtime or hang (4 `load()` circular references, 2 more in the new shard), the `Error` subclass that sets `this.name` (6), `decisions` depth (11).
 
+## Sixth measurement: classes that extend an expression
+
+1,024 of 1,177 tests that pass in Node also pass compiled (87.0%), up from 991. The run takes about 200 s with `JOBS=2`.
+
+- **`super is not defined` is gone (21 tests).** `@langchain/core`'s `utils/namespace.ts` builds its error classes with `class BaseError extends errorNs.brand(Error) {}`, where `brand` returns a class that extends its argument. Three faults in the compiler (item 48 in `docs/tsclr-fixes.md`): a module-level class could extend only a name, not an expression; a class made inside a function kept what it extends in one static field per class in the source, so a second call of the function overwrote the first (`brand(brand(Error))` then extended itself and overflowed the stack); and a class expression did not capture the variables its constructor uses from the function around it.
+- **Most frequent causes now:** `reading 'length'` of undefined (18), `[object Object] is not a function` (13), `reading 'map'` of undefined (13), `expected false to be true` (7), `decisions` depth (6 + 5), `Error` subclass that sets `this.name` (6), 6 tests that abort the runtime or hang.
+- **Not fixed, seen on the way:** `super` in a `static` field initialiser fails ("super is not defined") in any class.
+
 ## What stops the compiled tests (first measurement; the items still open are in the second)
 
 Seen in the first differences, each a defect of the compiler or the runtime, not of the library. They are the next causes to take, in this order:
