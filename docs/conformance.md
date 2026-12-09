@@ -77,6 +77,13 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **Arrays list their elements among their own keys, and `Object.freeze` freezes them** (item 49), found while testing the above.
 - **Most frequent causes now:** `[object Object] is not a function` (13), `reading 'map'` of undefined (13), `expected false to be true` (7), `decisions` depth (6 + 5), `Error` subclass that sets `this.name` (6), 6 tests that crash or hang the runtime, the stream bridge returning its `_buffer` (3 + 2), `$newTarget is not defined` (2 + 2), `Dynamic import is not supported` (3), `Failed to parse` in the output parsers (8).
 
+## Eighth measurement: super in accessors
+
+1,046 of 1,177 tests that pass in Node also pass compiled (88.9%), up from 1,034. The run takes 176 s with `JOBS=2`.
+
+- **`super.x` in a getter or setter** (item 50): `AIMessage.contentBlocks` read `super.contentBlocks`, whose getter ran with the parent's prototype as `this`. All the `reading 'map'` failures in the block translators are gone (12 tests).
+- **Most frequent causes now:** `[object Object] is not a function` (13), `expected false to be true` (7), `decisions` depth (6 + 5), `Error` subclass that sets `this.name` (6), 6 tests that crash or hang the runtime, the stream bridge returning its `_buffer` (3 + 2), `reading 'additional_kwargs'` (3), `Dynamic import is not supported` (3), `undefined is not a function` (3), `$newTarget is not defined` (2 + 2).
+
 ## What stops the compiled tests (first measurement; the items still open are in the second)
 
 Seen in the first differences, each a defect of the compiler or the runtime, not of the library. They are the next causes to take, in this order:

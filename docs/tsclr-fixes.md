@@ -441,6 +441,14 @@ Each section has the title and description for its pull request.
 > - `Object.keys`, `Object.values`, `Object.entries` and `Object.getOwnPropertyNames` returned nothing for the elements of an array, and spread or `Object.assign` of an array lost them, because an array keeps its elements apart from its other properties and never added them to the list of own keys. `OwnPropertyKeys` and `OwnPropertyEntries` are now overridable and the array lists its indices, then `length`, then the rest.
 > - `Object.freeze` did not freeze the elements of an array, for the same reason: it changes the descriptors it is given, and the elements had none. An array now has a frozen flag that `freeze` sets; its elements and length then report as non-writable and a write to an existing element is refused.
 
+### 50. `super.x` in a getter or setter ran with the parent's prototype as `this`
+
+- **Branch:** `fix/not-a-function-name` (756a5db)
+- **Ready:** yes
+- **Test:** `test/e2e/super-accessor.test.ts`
+
+> - `super.prop` was rewritten to `$super.prototype.prop`, so a getter there ran with the prototype as `this` (`this.content` undefined: `AIMessage.contentBlocks` failed with `reading 'map'`, 13 conformance tests). A module class's own getters and setters were also not rewritten at all (`super is not defined`). Reads now compile to `Reflect.get(parent, key, this)` and `super.x = v` to `Reflect.set(parent, key, v, this)`, for instance and static members; `Reflect.get` and `Reflect.set` honour their receiver (new `JSObject.GetWithReceiver` / `SetWithReceiver`). Compound assignment to `super.x` is not covered.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
