@@ -186,17 +186,19 @@ export async function run() {
     if (skipped.has(t.name)) continue;
     // The last START in the output names the test that was running if the process dies
     console.log("START " + t.name);
+    const began = Date.now();
     try {
       await withTimeout((async () => {
         for (const hook of t.beforeEach) await hook();
         await t.body();
         for (const hook of t.afterEach) await hook();
-      })(), 10000);
+      })(), 3000);
       line("PASS", t.name);
     } catch (e) {
       if (e instanceof Gap) line("GAP", t.name, e.message);
       else line("FAIL", t.name, e && e.message);
     }
+    console.log("TIME " + (Date.now() - began) + " " + t.name);
   }
   for (const hook of hooks.afterAll) await hook();
   console.log(`TOTAL ${tests.length} PASS ${counts.PASS} FAIL ${counts.FAIL} GAP ${counts.GAP}`);

@@ -41,3 +41,12 @@ for (const [name, t] of node) {
 }
 console.log("\nWhy the tests differ, most frequent first:");
 for (const [why, n] of [...reasons].sort((a, b) => b[1] - a[1]).slice(0, 30)) console.log(`  ${String(n).padStart(4)}  ${why}`);
+
+// Where the time of the compiled run goes: tests that hit the timeout, and the slowest that did not
+const hung = new Set([...net.values()].filter(t => t.status === "FAIL" && /^timed out/.test(t.why ?? "")).map(t => t.name));
+const times = fs.readFileSync(netFile, "utf-8").split("\n").map(l => l.match(/^TIME (\d+) (.*)$/)).filter(Boolean).map(m => ({ ms: Number(m[1]), name: m[2] }));
+const sum = list => list.reduce((a, t) => a + t.ms, 0);
+const finished = times.filter(t => !hung.has(t.name));
+console.log("");
+console.log(`Time in tests, compiled: ${(sum(times) / 1000).toFixed(0)} s over ${times.length} tests; ${hung.size} hit the timeout (${(sum(times.filter(t => hung.has(t.name))) / 1000).toFixed(0)} s). Slowest that finished:`);
+for (const t of finished.sort((a, b) => b.ms - a.ms).slice(0, 10)) console.log(`  ${String(t.ms).padStart(6)} ms  ${t.name.slice(0, 150)}`);

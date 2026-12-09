@@ -35,6 +35,8 @@ cp /load/load.ts .
 rm -f /tmp/shard-*
 split -n l/${SHARDS:-4} -d /tmp/included.txt /tmp/shard-
 for shard in /tmp/shard-*; do
+  # ONLY=02 runs just that shard
+  [ -n "$ONLY" ] && [ "$(basename $shard)" != "shard-$ONLY" ] && continue
   echo "== $(basename $shard): $(wc -l < $shard) files"
   { for n in $(cat $shard); do echo "import \"./t/$n.mjs\";"; done; echo 'import { run } from "./shim.mjs"; run();'; } > $A/main.mjs
   rm -rf /tmp/app && mkdir -p /tmp/app

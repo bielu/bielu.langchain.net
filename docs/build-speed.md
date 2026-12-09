@@ -55,4 +55,24 @@ The suite ran on 2 workers. The machine has 32 cores but 8 GB for Docker, so mem
 
 ## The conformance run
 
-`sh build/conformance/batch-run.sh` took **1,304 s** (22 minutes) for 94 test files in four assemblies, once crash isolation was in. Not yet attributed: the driver now prints the time of each of its steps. Two costs are known: 11 tests hung until their 20 s timeout (about 220 s; the timeout is now 10 s), and the 94 per-file Node baseline runs went one after another (now 8 at a time). Both are changes to be measured on the next run.
+`sh build/conformance/batch-run.sh` (94 test files, four assemblies, crash isolation) went from **1,304 s to 394 s** with the same result (646 of 1,177 tests that pass in Node also pass compiled, 54.9%; the Node side varies by a few tests from run to run). The driver prints the time of each step, and the stand-in the time of each test, so the cost could be attributed:
+
+| Step | Before | After |
+| --- | --- | --- |
+| Node baseline, file by file | about 150 s, one after another | 18 s, 8 at a time |
+| Compiled tests, shard 2 | 447 s | 142 s |
+| Everything else (4 x compile 21 s, 4 x assemble 11 s, Node and compiled runs of the other shards) | about 340 s | about 230 s |
+
+Shard 2 was slow because 47 tests never finish (streaming through `TransformStream`, `streamEvents`, `RunnableMap` streams) and each waited for the timeout: 10 s, then 3 s. The slowest test that does finish takes 1.8 s, so 3 s is safe. Those 47 are 141 s of the 394 s left; they are compiler or runtime defects (see [conformance](conformance.md)), not something the harness can skip, and fixing them removes the time.
+
+## What is left
+
+Measured on one machine, with the image cached:
+
+| Phase | Time | Avoidable? |
+| --- | --- | --- |
+| Product build | 35 s (compile 20 s, `ilasm` 12 s) | Babel in worker threads would save about 4 s; `ilasm` is one process over one file |
+| Compiler suite | 87 s on 8 workers | memory-bound; 12 workers gain 2 s |
+| .NET tests | 3 s | no |
+| Image rebuild on a pin change | 13 s | no |
+| Conformance run | 394 s | 141 s of it are tests that hang, until they are fixed; 84 s compile the SDK once per shard |

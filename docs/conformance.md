@@ -25,7 +25,7 @@ A test that crashes or hangs the runtime no longer ends the run. The stand-in pr
 | Compiled and compared | 94 files, 1,180 tests that pass in Node |
 | **Pass in Node and compiled** | **649 of 1,180 (55.0%)** |
 | Tests that crashed the runtime | 4 (`load()` on circular references: the process aborts, probably a stack overflow that Node turns into an error) |
-| Tests that timed out | 11 (streaming through `TransformStream` and `streamEvents`; 20 s each) |
+| Tests that timed out | 47 of 957 in the compiled run (streaming through `TransformStream`, `streamEvents`, `RunnableMap` streams); they hang, so they cost the whole timeout (now 3 s) |
 | A shard that did not start | 21 files (`ReferenceError: ie is not defined` in the polyfill while loading), so their tests count as "did not run" |
 
 The first figure was a floor of 28.6%; this one is also pessimistic by those 21 files.
