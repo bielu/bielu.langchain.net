@@ -431,6 +431,16 @@ Each section has the title and description for its pull request.
 > - A class made inside a function kept what it extends in a static field, one per class in the source, so each call of the function overwrote the last one's. A class made from another class made by the same function (`mk(mk(P))`) then extended itself and overflowed the stack. The value is now kept in the function's closure environment, one per call; computed field names (`[k] = true`) had the same fault and the same fix.
 > - A class expression's wrapper function did not capture the variables its constructor uses from the enclosing function, so `return class extends Base { ctor() { ... tag ... } }` read `tag` as undefined.
 
+### 49. The strings of a tagged template had no `raw`, and an array's elements were not among its own keys
+
+- **Branch:** `fix/not-a-function-name` (5cb9596)
+- **Ready:** yes
+- **Test:** `test/e2e/tagged-template-raw.test.ts`, `test/e2e/array-own-keys.test.ts`
+
+> - A tag function was given a plain array of the cooked strings, so `strings.raw` was undefined and `String.raw` returned an empty string. It now gets the template object the language describes: the cooked strings with a non-enumerable `raw` array of the strings as written (read from the source, line ends as LF), both frozen. It is not yet one object per tagged template shared between evaluations. `@langchain/core`'s `context` tag read `strings.raw`: 18 conformance tests.
+> - `Object.keys`, `Object.values`, `Object.entries` and `Object.getOwnPropertyNames` returned nothing for the elements of an array, and spread or `Object.assign` of an array lost them, because an array keeps its elements apart from its other properties and never added them to the list of own keys. `OwnPropertyKeys` and `OwnPropertyEntries` are now overridable and the array lists its indices, then `length`, then the rest.
+> - `Object.freeze` did not freeze the elements of an array, for the same reason: it changes the descriptors it is given, and the elements had none. An array now has a frozen flag that `freeze` sets; its elements and length then report as non-writable and a write to an existing element is refused.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.

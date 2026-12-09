@@ -69,6 +69,14 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **Most frequent causes now:** `reading 'length'` of undefined (18), `[object Object] is not a function` (13), `reading 'map'` of undefined (13), `expected false to be true` (7), `decisions` depth (6 + 5), `Error` subclass that sets `this.name` (6), 6 tests that abort the runtime or hang.
 - **Not fixed, seen on the way:** `super` in a `static` field initialiser fails ("super is not defined") in any class.
 
+## Seventh measurement: the strings of a tagged template
+
+1,034 of 1,177 tests that pass in Node also pass compiled (87.9%), up from 1,024. The run takes 171 s with `JOBS=2`.
+
+- **`raw` on the strings of a tag function** (item 49): `@langchain/core`'s `context` tag reads `strings.raw`, which was undefined. The gain is 10 tests, not the 18 that failed with `reading 'length'`, because the rest then fail further on (the `context` tests that use `decisions`).
+- **Arrays list their elements among their own keys, and `Object.freeze` freezes them** (item 49), found while testing the above.
+- **Most frequent causes now:** `[object Object] is not a function` (13), `reading 'map'` of undefined (13), `expected false to be true` (7), `decisions` depth (6 + 5), `Error` subclass that sets `this.name` (6), 6 tests that crash or hang the runtime, the stream bridge returning its `_buffer` (3 + 2), `$newTarget is not defined` (2 + 2), `Dynamic import is not supported` (3), `Failed to parse` in the output parsers (8).
+
 ## What stops the compiled tests (first measurement; the items still open are in the second)
 
 Seen in the first differences, each a defect of the compiler or the runtime, not of the library. They are the next causes to take, in this order:
