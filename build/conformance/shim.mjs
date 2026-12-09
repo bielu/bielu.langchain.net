@@ -175,12 +175,23 @@ export async function run() {
     counts[kind]++;
     console.log(kind + " " + name + (why ? " :: " + String(why).split("\n")[0].slice(0, 160) : ""));
   };
+  // Tests named here crashed or hung the runtime before; the driver skips them and records them as failures
+  const skipped = new Set(JSON.parse((typeof process !== "undefined" && process.env.CONFORMANCE_SKIP) || "[]"));
+  const withTimeout = (work, ms) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timed out after " + ms + " ms")), ms);
+    Promise.resolve(work).then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); });
+  });
   for (const hook of hooks.beforeAll) await hook();
   for (const t of tests) {
+    if (skipped.has(t.name)) continue;
+    // The last START in the output names the test that was running if the process dies
+    console.log("START " + t.name);
     try {
-      for (const hook of t.beforeEach) await hook();
-      await t.body();
-      for (const hook of t.afterEach) await hook();
+      await withTimeout((async () => {
+        for (const hook of t.beforeEach) await hook();
+        await t.body();
+        for (const hook of t.afterEach) await hook();
+      })(), 10000);
       line("PASS", t.name);
     } catch (e) {
       if (e instanceof Gap) line("GAP", t.name, e.message);

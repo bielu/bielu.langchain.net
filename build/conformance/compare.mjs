@@ -28,3 +28,16 @@ console.log("\nFiles where the compiled assembly differs:");
 for (const [file, r] of [...rows].sort()) if (r.same !== r.node) console.log(`  ${file}: ${r.same}/${r.node}`);
 console.log("\nFirst differences:");
 for (const [, r] of [...rows]) for (const d of r.differ.slice(0, 2)) console.log("  " + d.slice(0, 240));
+
+// The reasons, most frequent first: what to fix next
+const reasons = new Map();
+for (const [name, t] of node) {
+  if (t.status !== "PASS") continue;
+  const other = net.get(name);
+  if (other && other.status === "PASS") continue;
+  const why = other ? (other.status === "FAIL" ? other.why : other.status) : "did not run";
+  const key = String(why ?? "").replace(/\(called from.*$/, "").replace(/\d+/g, "N").slice(0, 110);
+  reasons.set(key, (reasons.get(key) ?? 0) + 1);
+}
+console.log("\nWhy the tests differ, most frequent first:");
+for (const [why, n] of [...reasons].sort((a, b) => b[1] - a[1]).slice(0, 30)) console.log(`  ${String(n).padStart(4)}  ${why}`);

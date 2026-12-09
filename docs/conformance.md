@@ -16,7 +16,21 @@ The unit tests of `@langchain/core` (104 files, 8 December 2026), run in Node an
 
 **This number is a floor, not the pass rate.** None of the four compiled runs reached its end (no total line): each stopped at some test, and every test after that counts as "did not run". The next step is to isolate each file (a crash or a hang in one must not hide the rest), and then the figure will mean something. One file run alone is complete: `messages/tests/base_message.test.ts` passes 105 of 105 in both.
 
-## What stops the compiled tests
+## Second measurement: crashes isolated
+
+A test that crashes or hangs the runtime no longer ends the run. The stand-in prints `START <test>` before each test and gives each a timeout; when a compiled run dies without a total, the driver records the last test that started as a failure, skips it and runs the shard again.
+
+| | |
+| --- | --- |
+| Compiled and compared | 94 files, 1,180 tests that pass in Node |
+| **Pass in Node and compiled** | **649 of 1,180 (55.0%)** |
+| Tests that crashed the runtime | 4 (`load()` on circular references: the process aborts, probably a stack overflow that Node turns into an error) |
+| Tests that timed out | 11 (streaming through `TransformStream` and `streamEvents`; 20 s each) |
+| A shard that did not start | 21 files (`ReferenceError: ie is not defined` in the polyfill while loading), so their tests count as "did not run" |
+
+The first figure was a floor of 28.6%; this one is also pessimistic by those 21 files.
+
+## What stops the compiled tests (first measurement; the items still open are in the second)
 
 Seen in the first differences, each a defect of the compiler or the runtime, not of the library. They are the next causes to take, in this order:
 

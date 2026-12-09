@@ -39,3 +39,20 @@ against 0.2 s compiling and 0.17 s running. The helper now calls the `ilasm` of 
 earlier build has restored it: 0.46 s per test, and the suite of 842 tests takes 248 s instead of 732 s with the same
 results. `TSCLR_TIMING=1` prints the time of each phase of each test; `TSCLR_MSBUILD=1` keeps the old path.
 `spike/run-suite.sh` prints a line per test file as it finishes.
+
+## The compiler's test suite: more workers
+
+The suite ran on 2 workers. The machine has 32 cores but 8 GB for Docker, so memory is the limit, not cores. Measured on 842 tests (2 workers) and on 846 (the others), all passing:
+
+| Workers | Time |
+| --- | --- |
+| 2 | 248 s |
+| 6 | 105 s |
+| 8 (the default here) | 87 s |
+| 12 | 85 s |
+
+`spike/run-suite.sh` now uses a quarter of the cores (at least 2), or `WORKERS=<n>`.
+
+## The conformance run
+
+`sh build/conformance/batch-run.sh` took **1,304 s** (22 minutes) for 94 test files in four assemblies, once crash isolation was in. Not yet attributed: the driver now prints the time of each of its steps. Two costs are known: 11 tests hung until their 20 s timeout (about 220 s; the timeout is now 10 s), and the 94 per-file Node baseline runs went one after another (now 8 at a time). Both are changes to be measured on the next run.
