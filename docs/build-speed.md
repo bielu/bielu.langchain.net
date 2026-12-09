@@ -57,11 +57,15 @@ The suite ran on 2 workers. The machine has 32 cores but 8 GB for Docker, so mem
 
 `sh build/conformance/batch-run.sh` (94 test files, four assemblies, crash isolation) went from **1,304 s to 394 s** with the same result (646 of 1,177 tests that pass in Node also pass compiled, 54.9%; the Node side varies by a few tests from run to run). The driver prints the time of each step, and the stand-in the time of each test, so the cost could be attributed:
 
-| Step | Before | After |
-| --- | --- | --- |
-| Node baseline, file by file | about 150 s, one after another | 18 s, 8 at a time |
-| Compiled tests, shard 2 | 447 s | 142 s |
-| Everything else (4 x compile 21 s, 4 x assemble 11 s, Node and compiled runs of the other shards) | about 340 s | about 230 s |
+Three runs, the same code under test, only the harness changed:
+
+| Run | Per-test timeout | Node baseline | Compiled tests, shard 2 | Whole run |
+| --- | --- | --- | --- | --- |
+| 1 | 20 s | one file after another (not timed) | not timed | 1,304 s |
+| 2 | 10 s | 8 at a time, 18 s | 445 s | 753 s |
+| 3 | 3 s | 8 at a time, 18 s | 142 s | 394 s |
+
+The rest of run 3 is about 234 s: four compiles of the SDK with a shard (21 s each), four assemblies (11 s each), the Node and compiled runs of the other shards.
 
 Shard 2 was slow because 47 tests never finish (streaming through `TransformStream`, `streamEvents`, `RunnableMap` streams) and each waited for the timeout: 10 s, then 3 s. The slowest test that does finish takes 1.8 s, so 3 s is safe. Those 47 are 141 s of the 394 s left; they are compiler or runtime defects (see [conformance](conformance.md)), not something the harness can skip, and fixing them removes the time.
 
