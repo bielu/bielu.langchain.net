@@ -13,3 +13,5 @@ TSCLR=<TsClr checkout> sh build/conformance/batch-run.sh   # with a working copy
 sh build/conformance/run.sh messages/tests/base_message.test.ts   # one file
 sh build/conformance/probe.sh <dir with main.mjs>               # a small program of your own, in both
 ```
+
+Settings (environment variables): `JOBS=2` builds and runs two shards at a time (default 1; 295 s instead of 394 s), `SHARDS` is the number of assemblies (default 4), `DOCKER_MEMORY` the container memory (default 8g) and `MEM_MB` the compile heap budget shared between the jobs (default 7000). Raise `DOCKER_MEMORY` and `MEM_MB` together with `JOBS`.

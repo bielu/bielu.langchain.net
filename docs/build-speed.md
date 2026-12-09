@@ -67,6 +67,8 @@ Three runs, the same code under test, only the harness changed:
 
 The rest of run 3 is about 234 s: four compiles of the SDK with a shard (21 s each), four assemblies (11 s each), the Node and compiled runs of the other shards.
 
+Run 4 builds and runs two shards at a time (`JOBS=2`, same 8 GB, so each compile gets a 3,500 MB heap): **295 s**, the same 646 of 1,177. The shards are uneven, so more jobs would help little: shard 2 alone is 25 s of compile and assemble plus the 142 s run with the hanging tests, and it is the critical path. Settings: `JOBS` (shards built and run together, default 1), `SHARDS` (assemblies, default 4), `DOCKER_MEMORY` (default 8g) and `MEM_MB` (compile heap budget, divided by `JOBS`, default 7000).
+
 Shard 2 was slow because 47 tests never finish (streaming through `TransformStream`, `streamEvents`, `RunnableMap` streams) and each waited for the timeout: 10 s, then 3 s. The slowest test that does finish takes 1.8 s, so 3 s is safe. Those 47 are 141 s of the 394 s left; they are compiler or runtime defects (see [conformance](conformance.md)), not something the harness can skip, and fixing them removes the time.
 
 ## What is left
@@ -79,4 +81,4 @@ Measured on one machine, with the image cached:
 | Compiler suite | 87 s on 8 workers | memory-bound; 12 workers gain 2 s |
 | .NET tests | 3 s | no |
 | Image rebuild on a pin change | 13 s | no |
-| Conformance run | 394 s | 141 s of it are tests that hang, until they are fixed; 84 s compile the SDK once per shard |
+| Conformance run | 295 s with `JOBS=2` (394 s with 1) | 141 s of it are tests that hang, until they are fixed; 84 s compile the SDK once per shard |

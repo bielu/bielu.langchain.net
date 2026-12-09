@@ -30,40 +30,61 @@ if [ -d /local/src ]; then
   dotnet build src/TsClr.Extensions.PackageShims/TsClr.Extensions.PackageShims.csproj -c Release -v q >/tmp/rt.txt 2>&1 || { grep error /tmp/rt.txt | head; exit 1; }
 fi
 cp /load/load.ts .
-# The IL of the SDK alone is near the largest string Node can hold, so the files run as several assemblies
+# The IL of the SDK alone is near the largest string Node can hold, so the files run as several assemblies.
+# SHARDS: how many assemblies. JOBS: how many of them are built and run at the same time (default 1).
+# Each job's compile may use up to MEM_MB/JOBS of heap, so raise the container's memory (DOCKER_MEMORY) with JOBS.
+JOBS=${JOBS:-1}
+HEAP=$(( ${MEM_MB:-7000} / JOBS ))
 : > /tmp/node.txt; : > /tmp/net.txt; : > /tmp/failures.txt
-rm -f /tmp/shard-*
+rm -rf /tmp/shard-* /tmp/s
+mkdir -p /tmp/s
 split -n l/${SHARDS:-4} -d /tmp/included.txt /tmp/shard-
+
+run_shard() {
+  shard=$1; id=$(basename $shard); d=/tmp/s/$id; mkdir -p $d/app
+  T=$(date +%s)
+  lap_s() { NOW=$(date +%s); echo "   [$((NOW - T))s] $id: $1"; T=$NOW; }
+  echo "== $id: $(wc -l < $shard) files"
+  { for n in $(cat $shard); do echo "import \"./t/$n.mjs\";"; done; echo 'import { run } from "./shim.mjs"; run();'; } > $A/main-$id.mjs
+  node --experimental-import-meta-resolve /build/report/graph.mjs /tmp/sdk /work/tsclr/node_modules/typescript $d/graph.md $d/graph.json $A/main-$id.mjs
+  lap_s "link the graph"
+  (cd /tmp/sdk && timeout 600 node $A/main-$id.mjs) > $d/node.txt 2>&1 || true
+  lap_s "Node, the shard"
+  (cd /work/tsclr && node --max-old-space-size=$HEAP --stack-size=4000 -r ts-node/register/transpile-only load.ts /tmp/sdk $d/graph.json $d/app) > $d/compile.txt 2>&1 || { echo "COMPILE FAILED: $id: $(grep -m1 -E 'Error' $d/compile.txt)" >> /tmp/failures.txt; return; }
+  lap_s "compile to IL"
+  (cd $d/app && dotnet build Sdk.ilproj -c Release -v q > build.txt 2>&1) || { echo "ASSEMBLY FAILED: $id: $(grep -m1 error $d/app/build.txt | cut -c1-200)" >> /tmp/failures.txt; return; }
+  lap_s "assemble the IL"
+  cp $d/app/tsclr.imports.json /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net10.0/*.dll $d/app/bin/Release/net10.0/
+  # A test that crashes or hangs the runtime ends the process. The last START names it: it is recorded as a failure,
+  # skipped, and the shard runs again, so that one crash does not hide the tests after it.
+  skip='[]'; : > $d/crashed.txt
+  for attempt in $(seq 1 40); do
+    (cd $d/app && CONFORMANCE_SKIP="$skip" timeout 900 dotnet bin/Release/net10.0/Sdk.dll) > $d/net.txt 2>&1 || true
+    grep -q "^TOTAL" $d/net.txt && break
+    last=$(grep '^START ' $d/net.txt | tail -1 | sed 's/^START //')
+    if [ -z "$last" ] || grep -qxF "$last" $d/crashed.txt; then echo "NO TOTAL: $id after $attempt runs: $(grep -v '^\(PASS\|FAIL\|GAP\|START\) ' $d/net.txt | head -3 | cut -c1-200 | tr '\n' ' ')" >> /tmp/failures.txt; break; fi
+    echo "$last" >> $d/crashed.txt
+    skip=$(node -e 'const s=JSON.parse(process.argv[1]);s.push(process.argv[2]);console.log(JSON.stringify(s))' "$skip" "$last")
+  done
+  while IFS= read -r name; do echo "FAIL $name :: crashed or hung the runtime"; done < $d/crashed.txt >> $d/net.txt
+  echo "   $id: $(wc -l < $d/crashed.txt) tests crashed or hung the runtime"
+  lap_s "run compiled, with $attempt run(s)"
+}
+
 for shard in /tmp/shard-*; do
   # ONLY=02 runs just that shard
   [ -n "$ONLY" ] && [ "$(basename $shard)" != "shard-$ONLY" ] && continue
-  echo "== $(basename $shard): $(wc -l < $shard) files"
-  { for n in $(cat $shard); do echo "import \"./t/$n.mjs\";"; done; echo 'import { run } from "./shim.mjs"; run();'; } > $A/main.mjs
-  rm -rf /tmp/app && mkdir -p /tmp/app
-  node --experimental-import-meta-resolve /build/report/graph.mjs /tmp/sdk /work/tsclr/node_modules/typescript /tmp/graph.md /tmp/graph.json $A/main.mjs
-  lap "link the graph"
-  (cd /tmp/sdk && timeout 600 node $A/main.mjs) >> /tmp/node.txt 2>&1 || true
-  lap "Node, the shard"
-  (cd /work/tsclr && node --max-old-space-size=7000 --stack-size=4000 -r ts-node/register/transpile-only load.ts /tmp/sdk /tmp/graph.json /tmp/app) > /tmp/compile.txt 2>&1 || { echo "COMPILE FAILED: $(basename $shard): $(grep -m1 -E 'Error' /tmp/compile.txt)" | tee -a /tmp/failures.txt; continue; }
-  lap "compile to IL"
-  (cd /tmp/app && dotnet build Sdk.ilproj -c Release -v q > build.txt 2>&1) || { echo "ASSEMBLY FAILED: $(basename $shard): $(grep -m1 error /tmp/app/build.txt | cut -c1-200)" | tee -a /tmp/failures.txt; continue; }
-  lap "assemble the IL"
-  cp /tmp/app/tsclr.imports.json /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net10.0/*.dll /tmp/app/bin/Release/net10.0/
-  # A test that crashes or hangs the runtime ends the process. The last START names it: it is recorded as a failure,
-  # skipped, and the shard runs again, so that one crash does not hide the tests after it.
-  skip='[]'; : > /tmp/crashed.txt
-  for attempt in $(seq 1 40); do
-    (cd /tmp/app && CONFORMANCE_SKIP="$skip" timeout 900 dotnet bin/Release/net10.0/Sdk.dll) > /tmp/net-shard.txt 2>&1 || true
-    grep -q "^TOTAL" /tmp/net-shard.txt && break
-    last=$(grep '^START ' /tmp/net-shard.txt | tail -1 | sed 's/^START //')
-    if [ -z "$last" ] || grep -qxF "$last" /tmp/crashed.txt; then echo "NO TOTAL: $(basename $shard) after $attempt runs: $(grep -v '^\(PASS\|FAIL\|GAP\|START\) ' /tmp/net-shard.txt | head -3 | cut -c1-200 | tr '\n' ' ')" | tee -a /tmp/failures.txt; break; fi
-    echo "$last" >> /tmp/crashed.txt
-    skip=$(node -e 'const s=JSON.parse(process.argv[1]);s.push(process.argv[2]);console.log(JSON.stringify(s))' "$skip" "$last")
-  done
-  while IFS= read -r name; do echo "FAIL $name :: crashed or hung the runtime"; done < /tmp/crashed.txt >> /tmp/net-shard.txt
-  echo "   $(basename $shard): $(wc -l < /tmp/crashed.txt) tests crashed or hung the runtime"
-  lap "run compiled, with $attempt run(s)"
-  cat /tmp/net-shard.txt >> /tmp/net.txt
+  # wait for a free slot
+  while [ "$(jobs -r | wc -l)" -ge "$JOBS" ]; do sleep 1; done
+  run_shard $shard &
+done
+wait
+lap "all shards"
+# in shard order, so the output does not depend on which finished first
+for shard in /tmp/shard-*; do
+  d=/tmp/s/$(basename $shard)
+  [ -f $d/node.txt ] && cat $d/node.txt >> /tmp/node.txt
+  [ -f $d/net.txt ] && cat $d/net.txt >> /tmp/net.txt
 done
 echo "--- Node:  $(grep -c '^PASS' /tmp/node.txt) pass, $(grep -c '^FAIL' /tmp/node.txt) fail, $(grep -c '^GAP' /tmp/node.txt) gap"
 echo "--- .NET:  $(grep -c '^PASS' /tmp/net.txt) pass, $(grep -c '^FAIL' /tmp/net.txt) fail, $(grep -c '^GAP' /tmp/net.txt) gap"
