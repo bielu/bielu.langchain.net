@@ -71,6 +71,8 @@ Run 4 builds and runs two shards at a time (`JOBS=2`, same 8 GB, so each compile
 
 Run 5 (the stream and loop fixes, `JOBS=2`): **280 s**. Run 4 with the first half of those fixes took 1,289 s: two tests now blocked the thread instead of timing out, and the outer limit of 900 s is the only thing that ended them. A compiled run that prints nothing for `IDLE_SEC` seconds (default 20) is now stopped, its last started test recorded as crashed or hung, and the shard run again.
 
+Run 6 (the shadowed-name fix, `JOBS=2`): **200 s**, 660 of 1,177. Tests that time out went from 7 to 3, so less of the run is spent waiting. The product build is 36 s and the compiler suite passes 857 of 857.
+
 Shard 2 was slow because 47 tests never finish (streaming through `TransformStream`, `streamEvents`, `RunnableMap` streams) and each waited for the timeout: 10 s, then 3 s. The slowest test that does finish takes 1.8 s, so 3 s is safe. Those 47 are 141 s of the 394 s left; they are compiler or runtime defects (see [conformance](conformance.md)), not something the harness can skip, and fixing them removes the time.
 
 ## What is left

@@ -43,6 +43,15 @@ Three compiler defects fixed on the fork (items 43 to 45 in [tsclr-fixes](tsclr-
 
 The pass rate moved little because the 40 tests that no longer time out fail on the next cause: `streamEvents` (`undefined is not a function` in the `TransformStream` of `web-streams-polyfill`, 0 of 7 pass), the `decisions` depth check, an `Error` subclass that sets `this.name`, and the block translators.
 
+## Fourth measurement: shadowed names
+
+660 of 1,177 tests that pass in Node also pass compiled (56.1%), up from 650. Compiled tests that time out are down to 3 (7 before), and the run takes about 200 s with `JOBS=2`.
+
+- **`TransformStream` constructs.** The polyfill's constructor has a local `d` that a closure assigns, next to a module function `d`. The compiler lost the closure's write (item 46 in `docs/tsclr-fixes.md`), so `d(void 0)` failed with "undefined is not a function". The shard that did not start before now runs.
+- **`streamEvents` still fails**, now later: `RunnableLambda.from(f).streamEvents(...)` ends with "Cannot read properties of undefined (reading 'then')", where Node yields `on_chain_start,on_chain_stream,on_chain_end`. That is the next cause to chase.
+- **New in the list:** `$newTarget is not defined` (2 tests, in the parsers that throw), and the stream-bridge tests that return the internal buffer object instead of the text.
+- **Unchanged:** 4 tests abort the runtime (`load()` on circular references), and the `Error` subclass that sets `this.name` (6).
+
 ## What stops the compiled tests (first measurement; the items still open are in the second)
 
 Seen in the first differences, each a defect of the compiler or the runtime, not of the library. They are the next causes to take, in this order:

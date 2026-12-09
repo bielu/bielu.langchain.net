@@ -404,6 +404,14 @@ Each section has the title and description for its pull request.
 
 > The key was never stored: the lowering named the loop variable `<forin>` when the initializer was an expression, so `for (node in grouped) grouped[node]` read `grouped[undefined]`. Block-scoping produces this form from `for (const node in grouped)`, and it broke three agent tests until fixed. A `for-of` with an expression target has the same gap (`<forof>`); the product build never meets it because Babel lowers `for-of` first.
 
+### 46. A local that shares its name with a module function lost the writes closures made to it
+
+- **Branch:** `fix/not-a-function-name` (cf9d133)
+- **Ready:** yes
+- **Test:** `test/e2e/captured-local-shadows-module-function.test.ts`
+
+> `let d, f = new Promise(e => { d = e })` left `d` undefined when the module also had a function `d`. The emitter read the local instead of the slot the closure wrote to, because it excluded every name that is a module variable or function, not only while the module initialiser runs. In a class constructor or method the closure analysis also did not count the body's own locals as shadowing a module name, so the closure never captured them. web-streams-polyfill's `TransformStream` constructor is written this way, so `new TransformStream()` failed with "undefined is not a function".
+
 ### Seen, not fixed
 
 - An async generator compiled without `lowerAsync` loses the shadowing case of item 44: LangChain's `atee` compiled natively gives `[[],[]]`.
