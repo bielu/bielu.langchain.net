@@ -13,5 +13,5 @@ for (const name of fs.readdirSync(sourceDir).filter(n => n.endsWith(".ts"))) {
     compilerOptions: { target: ts.ScriptTarget.Latest, module: ts.ModuleKind.ESNext },
   });
   const target = path.join(path.dirname(output), path.join(sourceDir, name) === entry ? path.basename(output) : name.replace(/\.ts$/, ".mjs"));
-  fs.writeFileSync(target, outputText.replace(/(from\s+")(\.\/[\w-]+)\.js(")/g, "$1$2.mjs$3"));
+  fs.writeFileSync(target, outputText.replace(/((?:from|import)\s+")(\.\/[\w-]+)\.js(")/g, "$1$2.mjs$3"));
 }

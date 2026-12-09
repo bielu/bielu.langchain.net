@@ -11,12 +11,14 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Shouldly" />
+    <PackageReference Include="OllamaSharp" />
     <PackageReference Include="coverlet.collector" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\Bielu.LangChain\Bielu.LangChain.csproj" />
+    <ProjectReference Include="..\Bielu.LangChain.Web\Bielu.LangChain.Web.csproj" />
   </ItemGroup>
 
 </Project>

@@ -39,13 +39,17 @@ public sealed partial class LangChainRuntime
     /// last step streams, not the final value: for a chain that ends in a model, partial messages, and for
     /// one that ends in <see cref="StringParser"/>, pieces of text. Stopping early cancels the chat client.
     /// </summary>
-    public async IAsyncEnumerable<TOut> StreamAsync<TIn, TOut>(Runnable<TIn, TOut> chain, TIn input,
+    public IAsyncEnumerable<TOut> StreamAsync<TIn, TOut>(Runnable<TIn, TOut> chain, TIn input, CancellationToken cancellationToken = default) =>
+        StreamChunksAsync<TIn, TOut, TOut>(chain, input, cancellationToken);
+
+    /// <summary>Streams a chain whose chunks are of another type than its result: an agent streams messages, and ends in a conversation.</summary>
+    internal async IAsyncEnumerable<TChunk> StreamChunksAsync<TIn, TOut, TChunk>(Runnable<TIn, TOut> chain, TIn input,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(chain);
         using var call = new ChainCall(this, chain.Steps(), cancellationToken);
         var json = JsonSerializer.Serialize(input, Json);
-        var chunks = Channel.CreateUnbounded<TOut>();
+        var chunks = Channel.CreateUnbounded<TChunk>();
         var run = CallAsync("stream", () =>
         [
             JSValue.FromString(call.Spec),
@@ -54,7 +58,7 @@ public sealed partial class LangChainRuntime
             {
                 try
                 {
-                    chunks.Writer.TryWrite(JsonSerializer.Deserialize<TOut>(args[0].ToStringJS(), Json)!);
+                    chunks.Writer.TryWrite(JsonSerializer.Deserialize<TChunk>(args[0].ToStringJS(), Json)!);
                 }
                 catch (Exception ex)
                 {

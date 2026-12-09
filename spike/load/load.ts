@@ -13,7 +13,7 @@ const edges = new Map<string, string>(graph.edges.filter((e: any) => e.kind !== 
   .map((e: any) => [key(e.kind, e.from, e.specifier), path.join(modules, e.to)]));
 
 const result = compile({
-  inputFiles: files, assemblyName: "Sdk", outputDir: out, packageName: "sdk", lowerAsync: true, keepModuleOrder: true,
+  inputFiles: files, assemblyName: "Sdk", outputDir: out, packageName: "sdk", lowerAsync: true, keepModuleOrder: true, skipTypeDiagnostics: true,
   resolveImport: (specifier, importer, kind) => edges.get(key(kind, relative(importer), specifier)),
 });
 // A file that failed to lower is compiled as written, and behaves differently

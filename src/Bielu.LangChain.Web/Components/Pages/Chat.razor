@@ -1,0 +1,74 @@
+@page "/"
+@inject ChatApi Api
+
+<PageTitle>Chat</PageTitle>
+
+<h1>Chat</h1>
+<p class="hint">An agent that runs LangChain.js, compiled to .NET, over an open source model. It can tell the time and add numbers.</p>
+
+<div class="log">
+    @foreach (var entry in _conversation.Entries)
+    {
+        switch (entry)
+        {
+            case UserEntry user:
+                <div class="line user">@user.Text</div>
+                break;
+            case AnswerEntry answer:
+                <div class="line answer">@answer.Text</div>
+                break;
+            case ToolCallEntry call:
+                <div class="line tool">calling <code>@($"{call.Name}({call.Arguments})")</code></div>
+                break;
+            case ToolResultEntry result:
+                <div class="line tool">returned <code>@result.Text</code></div>
+                break;
+        }
+    }
+    @if (_busy && _conversation.Entries is [.., not AnswerEntry])
+    {
+        <div class="line tool">thinking…</div>
+    }
+    @if (_error is not null)
+    {
+        <div class="line error">@_error</div>
+    }
+</div>
+
+<form class="ask" @onsubmit="SendAsync">
+    <input @bind="_text" @bind:event="oninput" placeholder="Ask something, for example: what time is it in Warsaw?" disabled="@_busy" />
+    <button type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Send</button>
+</form>
+
+@code {
+    private readonly Conversation _conversation = new();
+    private string _text = "";
+    private bool _busy;
+    private string? _error;
+
+    private async Task SendAsync()
+    {
+        var question = _text.Trim();
+        if (question.Length == 0 || _busy) return;
+        _text = "";
+        _error = null;
+        _busy = true;
+        _conversation.AddUser(question);
+        try
+        {
+            await foreach (var message in Api.StreamAsync(_conversation.Turns))
+            {
+                _conversation.Apply(message);
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _error = $"The chat service did not answer: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

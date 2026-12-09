@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Bielu.LangChain.ServiceDefaults\Bielu.LangChain.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>

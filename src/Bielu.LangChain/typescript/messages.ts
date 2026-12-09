@@ -31,6 +31,8 @@ export function toData(value: any): any {
       messages: value.toChatMessages().map((m: BaseMessage) => wireMessage(m)),
     };
   }
+  // The state an agent ends in: the whole conversation
+  if (value && Array.isArray(value.messages)) return { messages: value.messages.map((m: any) => wireMessage(m)) };
   return value;
 }
 

@@ -36,23 +36,15 @@ internal static class ChatClientAdapter
             var done = args[2];
             var fail = args[3];
             var work = call.Runtime._work;
-            if (model.Tools.Count > 0)
-            {
-                // A call made while streaming would be dropped without a word, so refuse instead
-                var id = call.Remember(new NotSupportedException("A chat model with tools cannot be streamed yet: its tool calls would be lost."));
-                work.Add(() => fail.Call(JSValue.Undefined, [JSValue.FromString(id)]));
-                return JSValue.Undefined;
-            }
-
             _ = Task.Run(async () =>
             {
                 try
                 {
                     await foreach (var update in model.Client.GetStreamingResponseAsync(ToMessages(input), OptionsOf(model), call.Token).ConfigureAwait(false))
                     {
-                        var text = update.Text;
-                        if (text.Length > 0)
-                            work.Add(() => onChunk.Call(JSValue.Undefined, [JSValue.FromString(text)]));
+                        var piece = Piece(update);
+                        if (piece is not null)
+                            work.Add(() => onChunk.Call(JSValue.Undefined, [JSValue.FromString(piece)]));
                     }
 
                     work.Add(() => done.Call(JSValue.Undefined, []));
@@ -65,6 +57,16 @@ internal static class ChatClientAdapter
             });
             return JSValue.Undefined;
         }, "streamHost", 4));
+
+    /// <summary>One update as the facade receives it: its text and the tool calls it carries. Nothing is sent for an update with neither.</summary>
+    private static string? Piece(ChatResponseUpdate update)
+    {
+        var text = update.Text;
+        var calls = update.Contents.OfType<FunctionCallContent>()
+            .Select(c => new ToolCall(c.CallId, c.Name, JsonSerializer.SerializeToElement(c.Arguments, LangChainRuntime.Json)))
+            .ToList();
+        return text.Length == 0 && calls.Count == 0 ? null : JsonSerializer.Serialize(new ModelAnswer(text, calls), LangChainRuntime.Json);
+    }
 
     /// <summary>What the client is sent: the options of the model, and the declarations of its tools. The tools never reach the client as functions it could run.</summary>
     private static ChatOptions? OptionsOf(ChatModel model)

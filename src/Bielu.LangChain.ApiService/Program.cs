@@ -5,7 +5,7 @@ using Microsoft.Extensions.AI;
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.Services.AddSingleton<LangChainRuntime>();
-builder.Services.AddSingleton<IChatClient, EchoChatClient>();
+builder.Services.AddChatClient(builder.Configuration);
 
 var app = builder.Build();
 app.MapDefaultEndpoints();
@@ -27,5 +27,12 @@ app.MapGet("/chains/topic", async (string? topic, LangChainRuntime langChain, IC
 
 app.MapGet("/chains/topic/stream", (string? topic, LangChainRuntime langChain, IChatClient client, CancellationToken cancellationToken) =>
     langChain.StreamAsync(TopicChain(client), Topic(topic), cancellationToken));
+
+// The agent answers a conversation, and the messages it makes are streamed as they come: pieces of the
+// answer, the tool calls, and each tool's result
+app.MapPost("/chat", (ChatRequest request, LangChainRuntime langChain, IChatClient client, CancellationToken cancellationToken) =>
+    request.IsAnswerable
+        ? Results.Ok(langChain.StreamAgentAsync(new Agent(client, ChatTools.All), request.ToPrompt(), cancellationToken))
+        : Results.BadRequest("The last message must be a question from the user."));
 
 app.Run();

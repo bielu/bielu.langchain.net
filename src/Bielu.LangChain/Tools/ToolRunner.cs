@@ -28,11 +28,6 @@ internal sealed class ToolsStep(ToolRunner runner) : Step
     internal override JsonObject ToJson(StepRegistry registry) => new()
     {
         ["kind"] = "tools",
-        ["tools"] = new JsonArray(runner.Tools.Select(tool => (JsonNode)new JsonObject
-        {
-            ["name"] = tool.Name,
-            ["description"] = tool.Description,
-            ["host"] = (registry.Models.Count * 2) + registry.IndexOf(tool),
-        }).ToArray()),
+        ["tools"] = ToolDescriptions.ToJson(runner.Tools, registry),
     };
 }

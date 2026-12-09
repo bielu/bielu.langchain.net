@@ -7,15 +7,22 @@ import type { Host } from "./host.js";
 
 
 /** The tools of C#, as LangChain tools. C# binds and checks the arguments, so the schema here accepts any. definition.host is the position of the tool function in hosts, after the pair of each model. */
-export function buildTools(definitions: { name: string; description: string; host: number }[], hosts: any[]): any {
-  const byName: { [name: string]: any } = {};
-  for (const definition of definitions) {
+export type ToolDefinition = { name: string; description: string; host: number };
+
+export function makeTools(definitions: ToolDefinition[], hosts: any[]): any[] {
+  return definitions.map(definition => {
     const host: Host = hosts[definition.host];
-    byName[definition.name] = tool(
+    return tool(
       (input: any) => new Promise<string>((resolve, reject) => host(JSON.stringify(input), resolve, id => reject(hostError(id)))),
       { name: definition.name, description: definition.description, schema: z.any() } as any,
     );
-  }
+  });
+}
+
+/** Runs the tool calls of a message, as the step that follows a model */
+export function buildTools(definitions: ToolDefinition[], hosts: any[]): any {
+  const byName: { [name: string]: any } = {};
+  for (const made of makeTools(definitions, hosts)) byName[made.name] = made;
   return RunnableLambda.from(async (message: any) => {
     const calls = message.tool_calls || message.toolCalls || [];
     const results = [];

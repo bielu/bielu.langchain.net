@@ -1,0 +1,88 @@
+# Build speed
+
+Measured on one machine, 8 December 2026, with the compiler pinned in `build/Dockerfile`.
+
+## The product build (`sh build/build-langchain.sh`)
+
+It prints how long each step takes. With the image cached it takes about 35 s in the container (it was 52 s before the closure fix below):
+
+| Step | Time |
+| --- | --- |
+| `npm ci` | 3 s |
+| Transpile the facade, link the dependency graph | 1 s |
+| **Compile to IL** (TsClr), 6.2 million lines of IL | 20 s (was 37 s) |
+| **Assemble** the IL (`ilasm`) | 12 s |
+
+`PROFILE=1 sh build/build-langchain.sh` also writes a CPU profile of the compile step to `artifacts/langchain/profile`;
+`node build/product/analyze-profile.mjs <file>.cpuprofile` shows the time by area and by function.
+Of the 37 s the compile step took, 16.5 s were the closure analysis, and the cause was not a slow walker but a loop:
+`analyzeClosures` walked the whole module body once per top-level statement, 174 million expression visits instead of
+6 million (fork item 41). With that fixed, the compile of the 788 modules is 18.8 s with identical IL (same hash):
+TypeScript parsing and Babel 6.7 s (Babel alone 5.4 s), the type check for diagnostics 5.3 s, emit 4 s, lowering 1.2 s,
+closure analysis 1 s. The product build opts out of the type check (`skipTypeDiagnostics`), whose diagnostics it never
+read: 2 s saved, because the lowering then pays for the type queries it needs. `TSCLR_TIMING=1` prints this table for
+any compile.
+
+What is left is spread over parsing, Babel and emit. Babel could be cached by file hash or run in worker threads, and
+emit looks worth profiling next; neither is done.
+
+## The image
+
+Moving the compiler pin rebuilt the whole image: 82 s, of which 56 s was cloning LangChain.js with its history, which
+never changes. LangChain.js now has a layer of its own, and both repositories are fetched at one commit. A pin change
+takes 13 s, and a first build 16 s.
+
+## The compiler's test suite (the fork)
+
+Each end-to-end test spent 1.15 s of 1.5 s in `dotnet build` of a tiny IL project (MSBuild start, restore, evaluation),
+against 0.2 s compiling and 0.17 s running. The helper now calls the `ilasm` of the IL SDK package directly once an
+earlier build has restored it: 0.46 s per test, and the suite of 842 tests takes 248 s instead of 732 s with the same
+results. `TSCLR_TIMING=1` prints the time of each phase of each test; `TSCLR_MSBUILD=1` keeps the old path.
+`spike/run-suite.sh` prints a line per test file as it finishes.
+
+## The compiler's test suite: more workers
+
+The suite ran on 2 workers. The machine has 32 cores but 8 GB for Docker, so memory is the limit, not cores. Measured on 842 tests (2 workers) and on 846 (the others), all passing:
+
+| Workers | Time |
+| --- | --- |
+| 2 | 248 s |
+| 6 | 105 s |
+| 8 (the default here) | 87 s |
+| 12 | 85 s |
+
+`spike/run-suite.sh` now uses a quarter of the cores (at least 2), or `WORKERS=<n>`.
+
+## The conformance run
+
+`sh build/conformance/batch-run.sh` (94 test files, four assemblies, crash isolation) went from **1,304 s to 394 s** with the same result (646 of 1,177 tests that pass in Node also pass compiled, 54.9%; the Node side varies by a few tests from run to run). The driver prints the time of each step, and the stand-in the time of each test, so the cost could be attributed:
+
+Three runs, the same code under test, only the harness changed:
+
+| Run | Per-test timeout | Node baseline | Compiled tests, shard 2 | Whole run |
+| --- | --- | --- | --- | --- |
+| 1 | 20 s | one file after another (not timed) | not timed | 1,304 s |
+| 2 | 10 s | 8 at a time, 18 s | 445 s | 753 s |
+| 3 | 3 s | 8 at a time, 18 s | 142 s | 394 s |
+
+The rest of run 3 is about 234 s: four compiles of the SDK with a shard (21 s each), four assemblies (11 s each), the Node and compiled runs of the other shards.
+
+Run 4 builds and runs two shards at a time (`JOBS=2`, same 8 GB, so each compile gets a 3,500 MB heap): **295 s**, the same 646 of 1,177. The shards are uneven, so more jobs would help little: shard 2 alone is 25 s of compile and assemble plus the 142 s run with the hanging tests, and it is the critical path. Settings: `JOBS` (shards built and run together, default 1), `SHARDS` (assemblies, default 4), `DOCKER_MEMORY` (default 8g) and `MEM_MB` (compile heap budget, divided by `JOBS`, default 7000).
+
+Run 5 (the stream and loop fixes, `JOBS=2`): **280 s**. Run 4 with the first half of those fixes took 1,289 s: two tests now blocked the thread instead of timing out, and the outer limit of 900 s is the only thing that ended them. A compiled run that prints nothing for `IDLE_SEC` seconds (default 20) is now stopped, its last started test recorded as crashed or hung, and the shard run again.
+
+Run 6 (the shadowed-name fix, `JOBS=2`): **200 s**, 660 of 1,177. Tests that time out went from 7 to 3, so less of the run is spent waiting. The product build is 36 s and the compiler suite passes 857 of 857.
+
+Shard 2 was slow because 47 tests never finish (streaming through `TransformStream`, `streamEvents`, `RunnableMap` streams) and each waited for the timeout: 10 s, then 3 s. The slowest test that does finish takes 1.8 s, so 3 s is safe. Those 47 are 141 s of the 394 s left; they are compiler or runtime defects (see [conformance](conformance.md)), not something the harness can skip, and fixing them removes the time.
+
+## What is left
+
+Measured on one machine, with the image cached:
+
+| Phase | Time | Avoidable? |
+| --- | --- | --- |
+| Product build | 35 s (compile 20 s, `ilasm` 12 s) | Babel in worker threads would save about 4 s; `ilasm` is one process over one file |
+| Compiler suite | 87 s on 8 workers | memory-bound; 12 workers gain 2 s |
+| .NET tests | 3 s | no |
+| Image rebuild on a pin change | 13 s | no |
+| Conformance run | 280 s with `JOBS=2` (394 s with 1) | shard 2 is the critical path (134 s, mostly the 7 tests that still time out and the work of the rest); each shard compiles the SDK once (22 s) |

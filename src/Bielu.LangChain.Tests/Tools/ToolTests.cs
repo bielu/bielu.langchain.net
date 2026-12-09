@@ -110,45 +110,35 @@ public sealed class ToolTests(LangChainRuntimeTests.Fixture fixture)
     }
 
     [Fact]
-    public async Task Stream_OfAModelWithTools_FailsInsteadOfDroppingToolCalls()
+    public async Task Stream_OfAModelWithTools_YieldsTheToolCallsItAsksFor()
     {
         var add = AIFunctionFactory.Create((int a, int b) => a + b, "add", "Adds two numbers");
-        var client = new ScriptedChatClient(_ => new ChatMessage(ChatRole.Assistant, "ok"));
+        var client = new ScriptedChatClient(
+            _ => new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call-9", "add", new Dictionary<string, object?> { ["a"] = 4, ["b"] = 5 })]));
 
-        var thrown = await Record.ExceptionAsync(async () =>
-        {
-            await foreach (var _ in Runtime.StreamAsync(new ChatModel(client, tools: [add]), new PromptValue("hi")).WithCancellation(CancellationToken.None))
-            {
-            }
-        });
+        var chunks = new List<Message>();
+        await foreach (var chunk in Runtime.StreamAsync(new ChatModel(client, tools: [add]), new PromptValue("What is 4 + 5?")).WithCancellation(CancellationToken.None))
+            chunks.Add(chunk);
 
-        thrown.ShouldNotBeNull().ShouldBeOfType<NotSupportedException>();
+        var call = chunks.SelectMany(c => c.ToolCalls ?? []).ShouldHaveSingleItem();
+        call.Id.ShouldBe("call-9");
+        call.Name.ShouldBe("add");
+        call.Args.GetProperty("a").GetInt32().ShouldBe(4);
+        call.Args.GetProperty("b").GetInt32().ShouldBe(5);
     }
 
-    /// <summary>Answers each call with the next function of the script, and records what it was sent.</summary>
-    private sealed class ScriptedChatClient(params Func<IList<ChatMessage>, ChatMessage>[] script) : IChatClient
+    [Fact]
+    public async Task Stream_OfAModelWithTools_StillYieldsTheTextOfAnAnswer()
     {
-        public List<IList<ChatMessage>> Received { get; } = [];
+        var add = AIFunctionFactory.Create((int a, int b) => a + b, "add", "Adds two numbers");
+        var client = new ScriptedChatClient(_ => new ChatMessage(ChatRole.Assistant, "The sum is 9."));
 
-        public List<ChatOptions?> Options { get; } = [];
+        var chunks = new List<Message>();
+        await foreach (var chunk in Runtime.StreamAsync(new ChatModel(client, tools: [add]), new PromptValue("hi")).WithCancellation(CancellationToken.None))
+            chunks.Add(chunk);
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
-            CancellationToken cancellationToken = default)
-        {
-            var list = messages.ToList();
-            Received.Add(list);
-            Options.Add(options);
-            return Task.FromResult(new ChatResponse(script[Received.Count - 1](list)));
-        }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
-            ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("The scripted client does not stream");
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose()
-        {
-        }
+        chunks.Count.ShouldBeGreaterThan(1);
+        string.Concat(chunks.Select(c => c.Content)).ShouldBe("The sum is 9.");
+        chunks.SelectMany(c => c.ToolCalls ?? []).ShouldBeEmpty();
     }
 }

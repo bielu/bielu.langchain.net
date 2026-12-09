@@ -308,7 +308,114 @@ Each section has the title and description for its pull request.
 
 > An arrow function or callback created in a `catch` block saw the binding as `undefined`, with no error. It read the closure environment, and the catch handler only stored the exception in a local. A `for...of` variable was already copied across.
 
+### 34. Say which compiled method called something that is not a function
+
+- **Branch:** `fix/not-a-function-name` (items 34 to 39 are commits on this branch; split them before sending upstream)
+- **Ready:** yes, applies to the `poc/shared-construction` commit the build pins before it
+- **Test:** none; it only adds text to an error that already exists
+
+> `undefined is not a function` and `Cannot read properties of undefined (reading 'x')` named neither the callee nor the caller, and compiled code has no stack with names, so a failure in 700 modules could not be placed. The message now ends with `(called from module.method <- ...)` for the compiled methods that were running. This found items 35 to 39 in a LangGraph run.
+
+### 35. Add `TypedArray.of` and `TypedArray.from`
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** `test/e2e/typedarray-of-from.test.ts`
+
+> `Uint8Array.of(...)` was undefined. LangChain's uuid code builds its bytes with it (`v1ToV6`, `parse`), and so does every LangGraph run.
+
+### 36. Find closures under unary, update, typeof, spread and instanceof when collecting captures
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** `test/e2e/closure-capture-operators.test.ts`
+
+> A parameter that only a closure read, where the closure sat under `!`, `-`, `++`, `typeof`, a spread or `instanceof`, was left out of the closure environment, so the closure saw `undefined`. A function expression under `typeof`, spread or `instanceof` was not analysed for its captures at all (`ReferenceError`). Regenerator's output for `if (!(() => cp.v === 1)())` hit it, which is how LangGraph's `candidateNodes` failed.
+
+### 37. Add the legacy `escape` and `unescape` globals
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** `test/e2e/escape-unescape.test.ts`
+
+> `unescape is not defined`, from a LangGraph dependency.
+
+### 38. Return every match from `String.prototype.match` with the `g` flag
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** `test/e2e/string-match-global.test.ts`
+
+> `"abcd".match(/../g)` returned one match, the first, as `exec` does, instead of an array of every matching text. LangGraph's `uuid5` splits a hex string with `match(/.{2}/g)` and got one byte.
+
+### 39. Capture the outer variables that a default parameter value reads
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** `test/e2e/default-param-outer-variable.test.ts`
+
+> The closure analysis looked at the body of a function only, so `function (model, format = self.options.format)` saw `self` as not defined. Regenerator's output for an async method with a default parameter (`_this`) hit it.
+
+### 40. Skip an empty statement when rewriting `super` in a local class
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** `test/e2e/super-rewriter-empty-body.test.ts`
+
+> A method of a class declared inside a function crashed the compiler with `Cannot read properties of null (reading 'kind')` when it contained a loop or branch with an empty body, such as `while (x);`. The empty statement is lowered to `null`, and the rewriter that finds `super` read its `kind`. `@langchain/langgraph-sdk` has such a loop.
+
+### 41. Walk the top-level statements once in the closure analysis, not once per statement
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** none of its own: the output is unchanged, so the whole suite and the IL of the 788-module build (same hash before and after) are the check
+
+> `analyzeClosures` called `walkStatementsForFunctions(mod.body, ...)` inside the loop over `mod.body`, so every top-level statement walked the whole module again: quadratic in the size of a module. For the 788 modules of the SDK it made 174 million visits of expressions, instead of 6 million, and was half of the compile time: **36.9 s to 18.8 s** with byte-identical IL. Also adds `TSCLR_TIMING=1`, which prints the time of each phase of a compile, and the option `skipTypeDiagnostics`, which skips the whole-program type check that only produces warnings (the lowering then pays for the queries it needs: 2 s saved of 18.8 s).
+
+### 42. Emit `++` and `--` on an element access
+
+- **Branch:** `fix/not-a-function-name`
+- **Ready:** yes
+- **Test:** `test/e2e/update-element-access.test.ts`
+
+> `counts[kind]++` compiled to nothing: `emitUpdateOp` handled an identifier and a property access and returned without emitting for any other operand, so the evaluation stack was unbalanced and the runtime refused the method with "Common Language Runtime detected an invalid program". The compiler said nothing, and the product build only checks for `// TODO` comments. The element is now read, changed and written back, with its object and key evaluated once; the old value is the result of the postfix form. The event loop also prints the frames of an `InvalidProgramException`, which name the compiled method. Found by the conformance harness (a test runner's `counts[kind]++`).
+
+### 43. `Promise.all`, `race`, `allSettled` and `any` take any iterable
+
+- **Branch:** `fix/not-a-function-name` (`00cbb7a`)
+- **Ready:** yes
+- **Test:** `test/e2e/promise-combinators-iterables.test.ts`
+
+> They treated everything but an array as empty: `Promise.race(map.values())` never settled and `Promise.all(map.values())` gave `[]`. LangChain's `RunnableMap` races the values of a `Map`. They now read a Map's `values()`, a Set or a generator through its iterator.
+
+### 44. `lowerAsync`: give each iteration of a loop its own variables
+
+- **Branch:** `fix/not-a-function-name` (`39ad16f`; `package.json` gains `@babel/plugin-transform-block-scoping`)
+- **Ready:** yes
+- **Tests:** `test/e2e/lower-async-loop-closures.test.ts`, `test/e2e/lower-async-shadowed-loop-variable.test.ts`
+
+> Regenerator hoists every variable of an async or generator function to one scope. A closure made in a loop then saw the last iteration's variables (`fns.push(() => i + j)` gave `23,23,23`), and `for (const buffer of buffers)` in a generator with a parameter `buffer` wrote to the parameter (`atee` gave `[[1,2],[]]`). In `RunnableMap` the first made `Promise.race` return a settled promise for ever, so the thread never reached a timer. The Babel plugin that every normal pipeline runs before regenerator now runs here too. It rewrites `let` and `const` to `var` in every lowered file, so the IL of the whole SDK changes.
+
+### 45. `for (target in object)` with a target that is not a declaration
+
+- **Branch:** `fix/not-a-function-name` (`fa5e07f`)
+- **Ready:** yes
+- **Test:** `test/e2e/for-in-existing-variable.test.ts`
+
+> The key was never stored: the lowering named the loop variable `<forin>` when the initializer was an expression, so `for (node in grouped) grouped[node]` read `grouped[undefined]`. Block-scoping produces this form from `for (const node in grouped)`, and it broke three agent tests until fixed. A `for-of` with an expression target has the same gap (`<forof>`); the product build never meets it because Babel lowers `for-of` first.
+
+### 46. A local that shares its name with a module function lost the writes closures made to it
+
+- **Branch:** `fix/not-a-function-name` (cf9d133)
+- **Ready:** yes
+- **Test:** `test/e2e/captured-local-shadows-module-function.test.ts`
+
+> `let d, f = new Promise(e => { d = e })` left `d` undefined when the module also had a function `d`. The emitter read the local instead of the slot the closure wrote to, because it excluded every name that is a module variable or function, not only while the module initialiser runs. In a class constructor or method the closure analysis also did not count the body's own locals as shadowing a module name, so the closure never captured them. web-streams-polyfill's `TransformStream` constructor is written this way, so `new TransformStream()` failed with "undefined is not a function".
+
 ### Seen, not fixed
+
+- An async generator compiled without `lowerAsync` loses the shadowing case of item 44: LangChain's `atee` compiled natively gives `[[],[]]`.
+  The product build always lowers, so it is not on this project's way.
 
 - The runtime's `ReadableStream` is a stub: no `pull`, and `reader.read()` returns an object without `then`.
   The linked build replaces it with `web-streams-polyfill` ([prelude](../build/report/prelude.mjs)).
@@ -316,9 +423,14 @@ Each section has the title and description for its pull request.
 - A promise made by `JSPromise.FromExecutor` has `Object.prototype`, so it has no `then`. C# code that needs a pending promise should
   have JavaScript create it with `new Promise` (see `callHost` in the facade).
 
-- `validate` of `@cfworker/json-schema` compiles to invalid IL (`InvalidProgramException` in `sdk.cfworker.json-schema.validate.validate`), so a LangChain tool whose schema is plain JSON Schema fails on its first call. A tool with a zod schema runs. The facade gives its tools `z.any()` and C# binds and checks the arguments. Not traced.
 - The `text` getter of an AI message throws `Cannot read properties of undefined (reading 'map')` once compiled; `content` works. The facade reads `content`
   (`textOf` in `dotnet_exports.ts`). The cause is not traced.
+
+- Once compiled, the graph of an agent ends after its first model call when that model's answer was put together from chunks
+  (`_streamResponseChunks`, so an `AIMessageChunk` in the state), with no error: the tools node never runs, whether the agent is
+  streamed (`stream` in any mode) or invoked with a streaming callback. The same agent runs the whole loop in Node, and in the
+  compiled product when the model answers with an `AIMessage` from `_generate`. The facade works around it: `HostChatModel._generate`
+  streams from C# itself and returns a whole `AIMessage` when the agent asks for tokens (`bielu_stream`). The cause is not traced.
 
 - Resolving a pending promise with an object runs its reactions later than Node does.
 
