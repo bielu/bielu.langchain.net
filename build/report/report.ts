@@ -286,13 +286,17 @@ async function main(project: string, ilasm: string, reportFile: string) {
   ].join("\n");
   fs.writeFileSync(reportFile, report);
 
-  // Loading and behaviour have no check across the SDK yet, so they are not given a number
+  // Loading and behaviour are measured by spike/load and build/conformance; their latest results are kept in docs/measured.json
+  const measured = fs.existsSync("/plan/measured.json") ? JSON.parse(fs.readFileSync("/plan/measured.json", "utf-8")) : {};
+  const fromFile = (key: string, label: string): Measure => measured[key]
+    ? { label: measured[key].label ?? label, done: measured[key].done, total: measured[key].total, measured: true }
+    : { label, done: 0, total: 1, measured: false };
   fs.writeFileSync(path.join(path.dirname(reportFile), "progress.svg"), progressSvg([
     milestones(process.env.PLAN_FILE!),
     { label: "Files that build", done: total("clean"), total: files.length, measured: true, standIns: total("standIn") },
     { label: "Packages that build whole", done: rows.filter(r => r.whole.stage === "ok" && r.whole.todos.length === 0).length, total: rows.length, measured: true, standIns: rows.filter(r => r.whole.stage === "ok" && r.whole.standIn).length },
-    { label: "Packages that load", done: 0, total: rows.length, measured: false },
-    { label: "Packages that behave", done: 0, total: rows.length, measured: false },
+    fromFile("load", "Modules that load"),
+    fromFile("behave", "Tests that pass compiled"),
   ]));
 }
 
