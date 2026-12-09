@@ -380,7 +380,34 @@ Each section has the title and description for its pull request.
 
 > `counts[kind]++` compiled to nothing: `emitUpdateOp` handled an identifier and a property access and returned without emitting for any other operand, so the evaluation stack was unbalanced and the runtime refused the method with "Common Language Runtime detected an invalid program". The compiler said nothing, and the product build only checks for `// TODO` comments. The element is now read, changed and written back, with its object and key evaluated once; the old value is the result of the postfix form. The event loop also prints the frames of an `InvalidProgramException`, which name the compiled method. Found by the conformance harness (a test runner's `counts[kind]++`).
 
+### 43. `Promise.all`, `race`, `allSettled` and `any` take any iterable
+
+- **Branch:** `fix/not-a-function-name` (`00cbb7a`)
+- **Ready:** yes
+- **Test:** `test/e2e/promise-combinators-iterables.test.ts`
+
+> They treated everything but an array as empty: `Promise.race(map.values())` never settled and `Promise.all(map.values())` gave `[]`. LangChain's `RunnableMap` races the values of a `Map`. They now read a Map's `values()`, a Set or a generator through its iterator.
+
+### 44. `lowerAsync`: give each iteration of a loop its own variables
+
+- **Branch:** `fix/not-a-function-name` (`39ad16f`; `package.json` gains `@babel/plugin-transform-block-scoping`)
+- **Ready:** yes
+- **Tests:** `test/e2e/lower-async-loop-closures.test.ts`, `test/e2e/lower-async-shadowed-loop-variable.test.ts`
+
+> Regenerator hoists every variable of an async or generator function to one scope. A closure made in a loop then saw the last iteration's variables (`fns.push(() => i + j)` gave `23,23,23`), and `for (const buffer of buffers)` in a generator with a parameter `buffer` wrote to the parameter (`atee` gave `[[1,2],[]]`). In `RunnableMap` the first made `Promise.race` return a settled promise for ever, so the thread never reached a timer. The Babel plugin that every normal pipeline runs before regenerator now runs here too. It rewrites `let` and `const` to `var` in every lowered file, so the IL of the whole SDK changes.
+
+### 45. `for (target in object)` with a target that is not a declaration
+
+- **Branch:** `fix/not-a-function-name` (`fa5e07f`)
+- **Ready:** yes
+- **Test:** `test/e2e/for-in-existing-variable.test.ts`
+
+> The key was never stored: the lowering named the loop variable `<forin>` when the initializer was an expression, so `for (node in grouped) grouped[node]` read `grouped[undefined]`. Block-scoping produces this form from `for (const node in grouped)`, and it broke three agent tests until fixed. A `for-of` with an expression target has the same gap (`<forof>`); the product build never meets it because Babel lowers `for-of` first.
+
 ### Seen, not fixed
+
+- An async generator compiled without `lowerAsync` loses the shadowing case of item 44: LangChain's `atee` compiled natively gives `[[],[]]`.
+  The product build always lowers, so it is not on this project's way.
 
 - The runtime's `ReadableStream` is a stub: no `pull`, and `reader.read()` returns an object without `then`.
   The linked build replaces it with `web-streams-polyfill` ([prelude](../build/report/prelude.mjs)).

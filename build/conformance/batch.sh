@@ -59,7 +59,9 @@ run_shard() {
   # skipped, and the shard runs again, so that one crash does not hide the tests after it.
   skip='[]'; : > $d/crashed.txt
   for attempt in $(seq 1 40); do
-    (cd $d/app && CONFORMANCE_SKIP="$skip" timeout 900 dotnet bin/Release/net10.0/Sdk.dll) > $d/net.txt 2>&1 || true
+    (cd $d/app && CONFORMANCE_SKIP="$skip" dotnet bin/Release/net10.0/Sdk.dll > $d/net.txt 2>&1 & pid=$!; idle=0; size=-1
+     # a test that blocks the thread ends no run by its own timeout: stop a run that prints nothing for IDLE_SEC seconds
+     while kill -0 $pid 2>/dev/null; do sleep 2; now=$(wc -c < $d/net.txt); if [ "$now" = "$size" ]; then idle=$((idle + 2)); else idle=0; size=$now; fi; [ $idle -ge ${IDLE_SEC:-20} ] && kill -9 $pid 2>/dev/null; done; wait $pid 2>/dev/null) || true
     grep -q "^TOTAL" $d/net.txt && break
     last=$(grep '^START ' $d/net.txt | tail -1 | sed 's/^START //')
     if [ -z "$last" ] || grep -qxF "$last" $d/crashed.txt; then echo "NO TOTAL: $id after $attempt runs: $(grep -v '^\(PASS\|FAIL\|GAP\|START\) ' $d/net.txt | head -3 | cut -c1-200 | tr '\n' ' ')" >> /tmp/failures.txt; break; fi

@@ -30,6 +30,19 @@ A test that crashes or hangs the runtime no longer ends the run. The stand-in pr
 
 The first figure was a floor of 28.6%; this one is also pessimistic by those 21 files.
 
+## Third measurement: streams and loops
+
+Three compiler defects fixed on the fork (items 43 to 45 in [tsclr-fixes](tsclr-fixes.md)): `Promise.race` and `all` over a Map's values, a loop's variables shared by all iterations of an async or generator function, and `for (node in object)` with an existing variable. Two tests that had timed out after 3 s now blocked the whole thread for as long as the outer limit while the second was only half fixed, which is why the driver now stops a compiled run that prints nothing for 20 s (`IDLE_SEC`).
+
+| | Second | Third |
+| --- | --- | --- |
+| Pass in Node and compiled | 646 of 1,177 (54.9%) | **650 of 1,177 (55.2%)** |
+| Tests that timed out | 47 | 7 |
+| Tests that crashed the runtime | 4 | 4 (`load()` on circular references) |
+| Whole run (`JOBS=2`) | 295 s | 280 s |
+
+The pass rate moved little because the 40 tests that no longer time out fail on the next cause: `streamEvents` (`undefined is not a function` in the `TransformStream` of `web-streams-polyfill`, 0 of 7 pass), the `decisions` depth check, an `Error` subclass that sets `this.name`, and the block translators.
+
 ## What stops the compiled tests (first measurement; the items still open are in the second)
 
 Seen in the first differences, each a defect of the compiler or the runtime, not of the library. They are the next causes to take, in this order:
