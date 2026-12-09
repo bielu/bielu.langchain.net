@@ -27,7 +27,7 @@ console.log(`files: ${index.filter(i => i.status === "converted").length} conver
 console.log("\nFiles where the compiled assembly differs:");
 for (const [file, r] of [...rows].sort()) if (r.same !== r.node) console.log(`  ${file}: ${r.same}/${r.node}`);
 console.log("\nFirst differences:");
-for (const [, r] of [...rows]) for (const d of r.differ.slice(0, 2)) console.log("  " + d.slice(0, 240));
+for (const [, r] of [...rows]) for (const d of r.differ.slice(0, Number(process.env.DETAIL) || 2)) console.log("  " + d.slice(0, 240));
 
 // The reasons, most frequent first: what to fix next
 const reasons = new Map();
