@@ -107,6 +107,13 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Twenty-fifth measurement: a function named hasOwnProperty
+
+1,172 of 1,177 tests that pass in Node also pass compiled (99.6%). The run takes 145 s with `JOBS=2`.
+
+- **Fixed (item 73):** the compiler looked a callee's name up in a plain object of runtime helpers, so a call to the module's own `hasOwnProperty`, `toString` or `valueOf` found the method of `Object.prototype`, emitted nothing and left an invalid program. The JSON diff helper `fast-json-patch` has a `hasOwnProperty` function, so "parses streamed JSON diff" crashed. It passes now.
+- **Left (5 tests):** the run collector and `decisions` base read a callback handler's effect right after an `await` (0 where Node has 1); the LLM cache emits an `on_llm_stream` event Node does not (3 events, Node 2); `streamEvents` abort-after-break and error handling time out.
+
 ## Twenty-fourth measurement: finally and const names
 
 1,171 of 1,177 tests that pass in Node also pass compiled (99.5%), unchanged. The run takes 143 s with `JOBS=2`.

@@ -630,6 +630,14 @@ Each section has the title and description for its pull request.
 
 > - The emitter kept the names of `const` declarations in a set that a function resets on entry, but a class's `$new_X` method did not reset it. A field initializer or constructor body that assigned to a module-level `let n` threw `TypeError: Assignment to constant variable 'n'` whenever a `const n` had been emitted earlier (the module's own init, or another module). A test double with a field like `name = fake-${n++}` is a common shape. The set is now fresh for the constructor and restored after it, and reset at the start of each module.
 
+### 73. A call to a function named like an Object.prototype method emitted no code
+
+- **Branch:** `fix/not-a-function-name` (9633129)
+- **Ready:** yes
+- **Test:** `test/e2e/call-named-like-object-prototype-method.test.ts`
+
+> - `emitCall` looked the callee's name up in a plain object of runtime helpers, so a call to the module's own function named `hasOwnProperty`, `toString`, `valueOf` or `constructor` found the method of `Object.prototype` there, ran it instead of emitting a call, and left the stack empty: the method failed as "invalid program". `fast-json-patch` (the JSON diff parser of `@langchain/core`) has a `hasOwnProperty` helper, so a streamed JSON diff crashed. The lookup is now for own keys only.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
