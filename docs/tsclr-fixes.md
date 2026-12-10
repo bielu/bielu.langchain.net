@@ -590,6 +590,14 @@ Each section has the title and description for its pull request.
 
 > - A reaction on a pending promise went through a .NET `Task.ContinueWith` hop, so every `await` took one tick more than in Node (`await leaf()` 3 ticks, Node 2; a `.then` chain 7, Node 4), and following a promise took one tick less than the spec (`return promise` in an async function 2, Node 3). Reactions now wait in a list and are queued as microtasks when the promise settles, and resolving with a promise calls its `then` from a microtask (§27.2.2.2). Twelve cases match Node's counts. Code that races a queue of callbacks depends on this: LangChain runs callback handlers on a concurrency-1 `p-queue`, and a test that checks a handler's effect right after an await saw 0 where Node saw 1 (`decisions` base, the run collector, the LLM cache). Not matched: `for await` over an async generator takes 7 ticks (Node 6, from Babel's generator helper), and the native async path printed nothing for the test program.
 
+### 68. An Error given no message has no own message property
+
+- **Branch:** `fix/not-a-function-name` (03fee8d)
+- **Ready:** yes
+- **Test:** `test/e2e/error-message-getter-on-subclass.test.ts`
+
+> - `new Error()` defined an own `message` of the empty string, which hid a `message` getter on the prototype of a class that extends Error and calls `super()` with no argument. Spec §20.5.1.1 creates the own property only when the message is not undefined. zod 3's `ZodError` does exactly this, so `error.message` was empty and a tool's "Details:" lost its issues. `new Error("")` still has an own empty message.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.

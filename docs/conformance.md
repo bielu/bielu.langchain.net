@@ -107,6 +107,18 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Twenty-first measurement: Error without a message
+
+1,168 of 1,177 tests that pass in Node also pass compiled (99.2%), up from 1,167. The run takes 145 s with `JOBS=2`.
+
+- **An `Error` given no message has no own `message`** (item 68): zod 3's `ZodError` supplies `message` as a prototype getter, and the empty own property hid it. 1 test (tool error details).
+- **What is left (9 tests):**
+  - **Run collector and LLM cache:** the cached run emits an `on_llm_stream` event Node does not (3 events, not 2). It passes the `runInfoMap.size === 1` check in `onLLMNewToken` (the size reads 1) and still emits, and the same check works in a copy of the code. The run collector test reads 0 where it expects 1.
+  - **Three timeouts:** `streamEvents` abort and errors, and a streamed JSON diff.
+  - **`usage_metadata`:** `reading 'usage_metadata'` of undefined (`decisions` base).
+  - **Zod `$ref`:** `reading 'def'`.
+  - **Singles:** the rate limit classifier, the `views` filter.
+
 ## Twentieth measurement: microtask ticks
 
 1,167 of 1,177 tests that pass in Node also pass compiled (99.2%), up from 1,166. The run takes 146 s with `JOBS=2`.
