@@ -483,6 +483,22 @@ Each section has the title and description for its pull request.
 > - Resolving a promise with an object that has a `then` method did not call it (§27.2.1.3.2), so `await thenable`, `Promise.resolve(thenable)`, `new Promise(r => r(thenable))` and `Promise.all/race/allSettled/any([thenable])` gave the thenable itself. `@langchain/core`'s `ChatModelStream` sub-streams are thenables (`await stream.text`): about 25 conformance tests got the internal `_buffer` instead of the text. A promise now adopts a thenable (its `then` runs in a microtask with once-only resolving functions; a throw rejects; a promise resolved with itself is a TypeError), the `Promise` combinators wrap one, and the native `await` path no longer calls `then` once with one function and takes whatever it returned synchronously.
 > - An error's own `name`, `message` and `stack` were enumerable, so `JSON.stringify(error)` and `Object.keys(error)` listed them. They are not now, as in the language; `CopyProperties` (which lets a class that extends Error get them from `super()`) copies an error's non-enumerable ones.
 
+### 55. `new.target` was not defined in a class constructor
+
+- **Branch:** `fix/not-a-function-name` (146e9f0)
+- **Ready:** yes
+- **Test:** `test/e2e/new-target-class.test.ts`
+
+> - A constructor written as `class` never set up `$newTarget` (only plain functions did), so `new.target` in it, or in an arrow inside it, threw "$newTarget is not defined". The constructor now reads it from `JSFunction.CurrentNewTarget` like a function does, and an arrow that uses it captures it (the analysis had treated `$newTarget` as a module name inside a constructor). Seen in zod 3's `ZodError` (`new.target`-based prototype fix), so a failed validation threw instead of returning the error: 7 conformance tests. Not done: `new.target` of a base constructor reached through `super()` is the base class, not the derived one.
+
+### 56. The assembly text could not be larger than one string; the compiler now hands out its lines
+
+- **Branch:** `fix/not-a-function-name` (50ec4a9)
+- **Ready:** yes
+- **Test:** none of its own (a size limit; the suite and the conformance run exercise the path)
+
+> - `compile()` returned the assembly as one string, and the SDK's is close to the longest string Node can hold (about 512 MB of characters): after item 55 added a few lines to every class constructor, the largest conformance shard failed with "RangeError: Invalid string length". The result now has `ilLines` (the lines, never joined) and `il` is joined only when read; `writeIl(file, result)` writes the lines in pieces. `build/product/compile.ts` and `spike/load/load.ts` use it, so the product build and the conformance shards no longer have a ceiling on the text. `ilasm` itself has not been tried near a larger file.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.

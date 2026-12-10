@@ -2,7 +2,7 @@
 //   ts-node compile.ts <npm project dir> <graph.json> <out dir>
 import * as fs from "fs";
 import * as path from "path";
-import { compile } from "./src/TsClr/compiler";
+import { compile, writeIl } from "./src/TsClr/compiler";
 
 const [project, graphFile, out] = process.argv.slice(2);
 const modules = path.join(project, "node_modules");
@@ -22,10 +22,10 @@ const unlowered = result.diagnostics.filter(d => d.includes("lowering failed"));
 if (unlowered.length > 0) throw new Error(unlowered.join("\n"));
 // The compiler writes a comment where it cannot emit something and carries on,
 // which would give a library that runs and does the wrong thing
-const skipped = [...new Set([...result.il.matchAll(/\/\/ TODO(?: expression)?: (\w+)/g)].map(m => m[1]))];
+const skipped = [...new Set(result.ilLines.flatMap(line => [...line.matchAll(/\/\/ TODO(?: expression)?: (\w+)/g)].map(m => m[1])))];
 if (skipped.length > 0) throw new Error(`the compiler left out code: ${skipped.join(", ")}`);
 
-fs.writeFileSync(path.join(out, "LangChain.Core.Compiled.il"), result.il);
+writeIl(path.join(out, "LangChain.Core.Compiled.il"), result);
 fs.writeFileSync(path.join(out, "tsclr.imports.json"), result.importsJson);
 const bin = path.resolve("src/TsClr.Extensions.PackageShims/bin/Release/net10.0");
 const references = ["TsClr.Runtime", "TsClr.Node", "TsClr.Extensions.PackageShims"]

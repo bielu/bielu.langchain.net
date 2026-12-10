@@ -1,7 +1,7 @@
 // Writes the linked dependency graph as an executable IL project. Run inside /work/tsclr.
 import * as fs from "fs";
 import * as path from "path";
-import { compile } from "./src/TsClr/compiler";
+import { compile, writeIl } from "./src/TsClr/compiler";
 
 const [project, graphFile, out] = process.argv.slice(2);
 const modules = path.join(project, "node_modules");
@@ -19,7 +19,7 @@ const result = compile({
 // A file that failed to lower is compiled as written, and behaves differently
 const unlowered = result.diagnostics.filter(d => d.includes("lowering failed"));
 if (unlowered.length > 0) throw new Error(unlowered.join(String.fromCharCode(10)));
-fs.writeFileSync(path.join(out, "Sdk.il"), result.il);
+writeIl(path.join(out, "Sdk.il"), result);
 fs.writeFileSync(path.join(out, "tsclr.imports.json"), result.importsJson);
 const bin = path.resolve("src/TsClr.Extensions.PackageShims/bin/Release/net10.0");
 const references = ["TsClr.Runtime", "TsClr.Node", "TsClr.Extensions.PackageShims"]

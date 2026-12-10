@@ -107,6 +107,14 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Twelfth measurement: new.target
+
+1,111 of 1,177 tests that pass in Node also pass compiled (94.4%), up from 1,106. The run takes 164 s with `JOBS=2`.
+
+- **`new.target` in a class constructor** (item 55): zod 3's `ZodError` and the abstract-class idiom threw "$newTarget is not defined". 5 tests.
+- **The compiler no longer needs the assembly text in one string** (item 56): item 55 added a few lines to every constructor and pushed the largest shard past the longest string Node can hold ("Invalid string length"), which hid 153 tests for one run. The result now has the lines and a function that writes them in pieces.
+- **What is left (66 tests):** 6 that crash or hang the runtime (`load()` on circular references), the output parsers (6 `Failed to parse`, 8 list parsers), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), `Dynamic import is not supported` (5), a message converted to its stored form and back (several), `chat.mustache` and `chat.test` template formats, 3 timeouts.
+
 ## What stops the compiled tests (first measurement; the items still open are in the second)
 
 Seen in the first differences, each a defect of the compiler or the runtime, not of the library. They are the next causes to take, in this order:
