@@ -1,19 +1,13 @@
-function t(n, f) { try { console.log(n, f()); } catch (e) { console.log(n, "ERR", e.message); } }
-function Fn() { return new.target === undefined ? "called" : "constructed"; }
-class K { constructor() { this.nt = new.target === K; } }
-class Sub extends K { }
-const arrowHolder = function () { const f = () => new.target; return f() === undefined ? "arrow-undef" : "arrow-set"; };
-class M { constructor() { const f = () => new.target; this.ok = f() === M; } }
-const o = { m() { return typeof new.target; } };
+class Root { constructor(f) { this.kw = f; } }
+var L = class extends Root { re; m() {} };
+class N extends L { ns = ["x"]; re = /\d/g; }
+var L2 = class extends Root { re = undefined; };
+class N2 extends L2 { re = /\d/g; }
+var L3 = class extends Root { };
+class N3 extends L3 { re = /\d/g; }
+var Named = class Named extends Root { re; };
+class N4 extends Named { re = /\d/g; }
 function run() {
-  t("fn-call", () => Fn());
-  t("fn-new", () => new Fn() instanceof Fn);
-  t("class", () => new K().nt);
-  t("sub", () => new Sub().nt);
-  t("arrow", () => new arrowHolder() && arrowHolder());
-  t("ctor-arrow", () => new M().ok);
-  t("method", () => o.m());
-  t("iife", () => (function () { return typeof new.target; })());
-  t("proto-trick", () => { function A() { if (!new.target) return new A(); this.x = 1; } return A().x; });
+  for (const [n, K] of [["N", N], ["N2", N2], ["N3", N3], ["N4", N4]]) { const o = new K({}); console.log(n, String(o.re), Object.keys(o).join(",")); }
 }
 run();

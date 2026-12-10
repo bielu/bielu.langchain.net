@@ -107,6 +107,13 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Thirteenth measurement: field order in class expressions
+
+1,125 of 1,177 tests that pass in Node also pass compiled (95.6%), up from 1,111. The run takes 166 s with `JOBS=2`.
+
+- **A class expression with a parent set its fields before `super()`** (item 57): the published SDK is built from class expressions, so `ListOutputParser`'s `re;` overwrote the regular expression `NumberedListOutputParser` gave it, and every list parser returned `[]`. 14 tests.
+- **What is left (52 tests):** 6 crash or hang the runtime (`load()` on circular references), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), `Dynamic import is not supported` (3), the structured output parsers' `Failed to parse` (about 8), "too deeply nested or circular" in `decisions` (2), 3 timeouts.
+
 ## Twelfth measurement: new.target
 
 1,111 of 1,177 tests that pass in Node also pass compiled (94.4%), up from 1,106. The run takes 164 s with `JOBS=2`.

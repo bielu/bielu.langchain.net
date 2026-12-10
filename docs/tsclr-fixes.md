@@ -499,6 +499,14 @@ Each section has the title and description for its pull request.
 
 > - `compile()` returned the assembly as one string, and the SDK's is close to the longest string Node can hold (about 512 MB of characters): after item 55 added a few lines to every class constructor, the largest conformance shard failed with "RangeError: Invalid string length". The result now has `ilLines` (the lines, never joined) and `il` is joined only when read; `writeIl(file, result)` writes the lines in pieces. `build/product/compile.ts` and `spike/load/load.ts` use it, so the product build and the conformance shards no longer have a ceiling on the text. `ilasm` itself has not been tried near a larger file.
 
+### 57. A class expression with a parent initialised its fields before `super()`
+
+- **Branch:** `fix/not-a-function-name` (0c83c54)
+- **Ready:** yes
+- **Test:** `test/e2e/class-expression-field-order.test.ts`
+
+> - A class written as an expression (`var L = class extends Base { re; }`, which is how the published `@langchain/core` is built) set its own fields first and then ran the constructor body, so `super()` ran after them. A subclass's field of the same name was then overwritten by the parent's: `ListOutputParser` declares `re;`, `NumberedListOutputParser` gives it a regular expression, and the parser ended up with `re` undefined and parsed every list as empty (14 conformance tests). The fields are now set when `super()` returns (module-level classes already did this). The key order of the instance now matches Node's too.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
