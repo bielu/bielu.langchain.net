@@ -540,6 +540,15 @@ Each section has the title and description for its pull request.
 
 > - `WeakSet` stored the hash code of the *boxed* value, which is new on every call, so `has` was false for an object that had been added. `load()`'s cycle check (`pathSet.has(value)`) never fired and the recursion ran until the stack gave out (item 60 turns that into a RangeError; with this fix there is no recursion). `WeakMap` used the identity hash code of the object, which two objects can share (about 26 bits), and held its keys strongly. Both now use `ConditionalWeakTable`, keyed by the object.
 
+### 62. `a?.b?.(x)` called b when it was missing; a replacer function got no capture groups
+
+- **Branch:** `fix/not-a-function-name` (aee432a)
+- **Ready:** yes
+- **Test:** `test/e2e/optional-call-and-replacer-groups.test.ts`
+
+> - A call whose callee is an optional member and which is itself optional (`iss.inst?._zod.def?.error?.(iss)`, zod's `finalizeIssue`) was lowered as if only the member were optional, so a missing `error` was called: "undefined is not a function". Every zod v4 validation failure went through it. The call now also checks the callee.
+> - The function given to `String.prototype.replace` with a regular expression got `(match, offset, string)`; it now gets `(match, ...groups, offset, string)` as in the specification (a group that did not take part is undefined). Seen in `map_keys` (`key.replace(/_+([a-z0-9])/g, (_, c) => c.toUpperCase())`). Named-group objects are not passed yet.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.

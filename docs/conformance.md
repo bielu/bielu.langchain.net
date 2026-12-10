@@ -107,6 +107,14 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Seventeenth measurement: optional calls and replacer groups
+
+1,158 of 1,177 tests that pass in Node also pass compiled (98.4%), up from 1,140. The run takes 142 s with `JOBS=2`.
+
+- **`a?.b?.(x)` called `b` when it was missing** (item 62): every zod v4 validation failure went through `finalizeIssue`, which has this shape, so a failed parse threw "undefined is not a function" instead of the validation error. This also hid the structured output parsers' `Failed to parse` and the `decisions` tests. 14 tests.
+- **A replacer function got no capture groups** (item 62): `map_keys` and the prompt tests. 4 tests.
+- **What is left (19 tests):** 3 timeouts, `Dynamic import is not supported` (3: `hash.js`), `Invalid number '-1e'`, the chat prompt whitespace, a message converted to its stored form and back (2), `reading 'usage_metadata'`, and singles.
+
 ## Sixteenth measurement: WeakSet and call depth
 
 1,140 of 1,177 tests that pass in Node also pass compiled (96.9%), up from 1,136. The run takes 141 s with `JOBS=2`. Nothing crashes the runtime any more.
