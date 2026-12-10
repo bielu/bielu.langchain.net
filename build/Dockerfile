@@ -11,5 +11,5 @@ WORKDIR /work
 # Both are fetched at one commit, not cloned with their history.
 ARG LANGCHAIN_COMMIT=d3ab8fcc4e430c463e8d681e85280de7855ea1fe
 RUN git init -q langchainjs  && git -C langchainjs fetch -q --depth 1 https://github.com/langchain-ai/langchainjs $LANGCHAIN_COMMIT  && git -C langchainjs checkout -q FETCH_HEAD
-ARG TSCLR_COMMIT=4a47d799c14833ac5cdc0c20637c1c8eb9245bab
+ARG TSCLR_COMMIT=5ab7ba4a4214577114a2bf6240910c7dd4159c87
 RUN git init -q tsclr  && git -C tsclr fetch -q --depth 1 https://github.com/bielu/TsClr $TSCLR_COMMIT  && git -C tsclr checkout -q FETCH_HEAD  && cd tsclr && npm install --ignore-scripts --no-audit --no-fund  && dotnet build src/TsClr.Extensions.PackageShims/TsClr.Extensions.PackageShims.csproj -c Release -v q

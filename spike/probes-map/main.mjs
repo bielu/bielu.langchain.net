@@ -1,13 +1,12 @@
-class E1 extends Error { name = "E1"; }
-class E5 extends Error { readonly_ = 1; constructor(m) { super(m); } }
-class Base extends Error {}
-class E6 extends Base { name = "E6"; constructor(m) { super(m); this.q = 2; } }
-function t(n, f) { try { console.log(n, f()); } catch (e) { console.log(n, "ERR", e.message); } }
-function run() {
-  t("field", () => { const e = new E1("x"); return [e.name, e.message]; });
-  t("fieldMid", () => { const e = new E6("x"); return [e.name, e.message, e.q]; });
-  t("protoSet", () => { function F() {} F.prototype = Object.create(Error.prototype); F.prototype.name = "F"; return new F().name; });
-  t("errProtoDesc", () => { const d = Object.getOwnPropertyDescriptor(Error.prototype, "name"); return [d && d.writable, d && d.value]; });
-  t("toString", () => String(new Error("m")) + "|" + new E1("x").toString());
+class T { constructor(v) { this.v = v; } then(res, rej) { return Promise.resolve(this.v).then(res, rej); } }
+class U { constructor(v) { this.v = v; } then(res) { res(this.v); } }
+const plain = { then(res) { res("plain"); } };
+async function main() {
+  console.log("class-then", await new T("a"));
+  console.log("class-then-sync", await new U("b"));
+  console.log("plain", await plain);
+  console.log("resolve", await Promise.resolve(new T("c")));
+  console.log("all", JSON.stringify(await Promise.all([new T("d"), new U("e")])));
+  const r = await new Promise((res) => res(new U("f"))); console.log("inRes", r);
 }
-run();
+main().then(() => console.log("done"), (e) => console.log("ERR", e.message));

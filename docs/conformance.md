@@ -99,6 +99,14 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **`Error.prototype` has writable `name` and `message`, and a generic `toString`** (item 53): the `LangChainError` subclasses set `name` on a prototype or as a field; the 6 `Cannot assign to read only property 'name'` failures and a few `String(error)` ones are gone (10 tests).
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` (3 + 4), the stream bridge returning its `_buffer` (3 + 2), `reading 'additional_kwargs'` (3), `Dynamic import is not supported` (3), 3 timeouts, the tool-call stream (2 + 2).
 
+## Eleventh measurement: thenables
+
+1,106 of 1,177 tests that pass in Node also pass compiled (94.0%), up from 1,079. The run takes 168 s with `JOBS=2`.
+
+- **A promise follows a thenable** (item 54): `ChatModelStream`'s sub-streams (`await stream.text`) are thenables that are not promises; awaiting one gave the internal `_buffer` object. 27 tests.
+- **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
+- **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
+
 ## What stops the compiled tests (first measurement; the items still open are in the second)
 
 Seen in the first differences, each a defect of the compiler or the runtime, not of the library. They are the next causes to take, in this order:

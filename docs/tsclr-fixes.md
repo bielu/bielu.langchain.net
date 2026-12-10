@@ -474,6 +474,15 @@ Each section has the title and description for its pull request.
 > - The error classes exported their C# `Name`, `Message`, `Stack` and `Cause` as getter-only accessors on the prototype, so `SomeError.prototype.name = "X"` failed with "Cannot assign to read only property 'name'" (6 conformance tests: `LangChainError` subclasses). `Error.prototype.name` and `message` are now writable, non-enumerable data properties (`name` is the class's own name on `TypeError.prototype` and the others), as in the language. The instance still gets its own `name`, `message` and `stack`.
 > - `Error.prototype.toString` was a C# method on the native instance, so `String(e)` of an error made by a class that extends Error gave undefined. It is now the generic one (§20.5.3.4) that reads `name` and `message` from `this`.
 
+### 54. A thenable that is not a promise was not followed; an error's own name, message and stack were enumerable
+
+- **Branch:** `fix/not-a-function-name` (5ab7ba4)
+- **Ready:** yes
+- **Test:** `test/e2e/promise-thenable.test.ts`, `test/e2e/error-subclass-name.test.ts`
+
+> - Resolving a promise with an object that has a `then` method did not call it (§27.2.1.3.2), so `await thenable`, `Promise.resolve(thenable)`, `new Promise(r => r(thenable))` and `Promise.all/race/allSettled/any([thenable])` gave the thenable itself. `@langchain/core`'s `ChatModelStream` sub-streams are thenables (`await stream.text`): about 25 conformance tests got the internal `_buffer` instead of the text. A promise now adopts a thenable (its `then` runs in a microtask with once-only resolving functions; a throw rejects; a promise resolved with itself is a TypeError), the `Promise` combinators wrap one, and the native `await` path no longer calls `then` once with one function and takes whatever it returned synchronously.
+> - An error's own `name`, `message` and `stack` were enumerable, so `JSON.stringify(error)` and `Object.keys(error)` listed them. They are not now, as in the language; `CopyProperties` (which lets a class that extends Error get them from `super()`) copies an error's non-enumerable ones.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
