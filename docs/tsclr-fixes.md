@@ -515,6 +515,14 @@ Each section has the title and description for its pull request.
 
 > - `new URL("not a url")` threw a `TypeError` inside the constructor, but the constructor is called by reflection, which wraps what it throws in a `TargetInvocationException`. The script could not catch it (it is not a JS error) and the runtime stopped. The wrapper is now removed when the inner exception is a JS error. Seen in the SSRF tests (`validateSafeUrl("http://")`, `isSameOrigin` with a bad URL).
 
+### 59. JSON.stringify and JSON.parse follow the specification
+
+- **Branch:** `fix/not-a-function-name` (e684607)
+- **Ready:** yes
+- **Test:** `test/e2e/json-stringify-spec.test.ts`
+
+> - `JSON.stringify` ignored `toJSON`, the replacer (function or list of keys) and the indent argument, wrote a `Date` as `{}` and a `String` object as `{"length":1}`, listed symbol keys, and had no cycle check: a circular object overflowed the stack and stopped the runtime (the four `load()` crash tests). It now follows ES §25.5.2: `toJSON`, replacer, gap, wrapper objects, symbols and functions left out, `TypeError: Converting circular structure to JSON` for a cycle, and a BigInt throws. `JSON.parse` takes a reviver, accepts nesting past 64 levels, and throws a real `SyntaxError`.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.

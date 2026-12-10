@@ -107,6 +107,13 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Fifteenth measurement: JSON
+
+1,136 of 1,177 tests that pass in Node also pass compiled (96.5%), up from 1,127. The run takes 168 s with `JOBS=2`.
+
+- **`JSON.stringify` and `JSON.parse` follow the specification** (item 59): `toJSON`, replacer, indent, wrapper objects, a cycle check and a reviver were all missing. 9 tests (messages and `load()` serialisation).
+- **What is left (41 tests):** 4 crash or hang, `undefined is not a function` in zod's `finalizeIssue` (4+2), `Dynamic import is not supported` (3), the structured output parsers' `Failed to parse` (about 8), "too deeply nested or circular" in `decisions` (2), 3 timeouts.
+
 ## Fourteenth measurement: errors from .NET constructors
 
 1,127 of 1,177 tests that pass in Node also pass compiled (95.8%), up from 1,125. The run takes 167 s with `JOBS=2`.

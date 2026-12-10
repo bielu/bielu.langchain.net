@@ -1,11 +1,24 @@
-import { validateSafeUrl, isSameOrigin } from "@langchain/core/utils/ssrf";
-function t(n, f) { try { console.log(n, JSON.stringify(f())); } catch (e) { console.log(n, "ERR", String(e && e.message).slice(0, 120)); } }
-async function run() {
-  t("url-empty-host", () => { const u = new URL("http:///path"); return u.hostname; });
-  t("url-bad", () => new URL("not a url").href);
-  t("url-bad2", () => new URL("http://").href);
-  t("sameOrigin", () => isSameOrigin("not a url", "http://a.com"));
-  try { console.log("validate", await validateSafeUrl("http://")); } catch (e) { console.log("validate ERR", String(e && e.message).slice(0, 120)); }
-  try { console.log("validate2", await validateSafeUrl("file:///x")); } catch (e) { console.log("validate2 ERR", String(e && e.message).slice(0, 120)); }
+
+function t(f) { try { return String(f()); } catch (e) { return e.name + ":" + e.message.split("
+")[0]; } }
+function run() {
+  const out: string[] = [];
+  out.push(t(() => JSON.stringify({ toJSON() { return { a: 1 }; } })));
+  out.push(t(() => JSON.stringify({ x: { toJSON(k) { return "k=" + k; } } })));
+  out.push(t(() => JSON.stringify({ a: 1, b: 2 }, (k, v) => (k === "a" ? undefined : v))));
+  out.push(t(() => JSON.stringify({ a: 1, b: 2, c: 3 }, ["c", "a"])));
+  out.push(t(() => JSON.stringify({ a: [1, 2], b: {} , c: []}, null, 2)));
+  out.push(t(() => JSON.stringify({ a: 1 }, null, "--")));
+  out.push(t(() => JSON.stringify({ d: new Date(0) })));
+  out.push(t(() => JSON.stringify(new String("x"))));
+  out.push(t(() => JSON.stringify([new Number(3), new Boolean(false)])));
+  out.push(t(() => JSON.stringify([undefined, () => 1, Symbol("s")])));
+  out.push(t(() => JSON.stringify({ [Symbol("s")]: 1, a: 1 })));
+  out.push(t(() => { const o = {}; o.o = o; return JSON.stringify(o); }));
+  out.push(t(() => { const a = { name: "a" }; return JSON.stringify({ x: a, y: a }); }));
+  out.push(t(() => JSON.stringify([1e21, 1e-7, -0, 0.1, NaN])));
+  out.push(t(() => JSON.stringify(JSON.parse('{"a":1,"b":[2]}', (k, v) => (typeof v === "number" ? v + 1 : v)))));
+  out.push(t(() => JSON.parse("{bad")).split(":")[0]);
+  console.log(out.join("|"));
 }
 run();
