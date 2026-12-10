@@ -107,6 +107,13 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Twenty-third measurement: strictNullChecks
+
+1,171 of 1,177 tests that pass in Node also pass compiled (99.5%), up from 1,169. The run takes 142 s with `JOBS=2`.
+
+- **A nullable number in a JS file is not a double** (item 70): a compilation with a `.js` input ran TypeScript without `strict`, so `number | null` was `number` and `null` came back as 0 (`confidence: null` became `confidence: 0`). 2 tests (the `views` filter and the rate limit classifier).
+- **What is left (6 tests):** the run collector and the LLM cache (the cached run emits an `on_llm_stream` event Node does not), three timeouts (`streamEvents` abort and errors, a streamed JSON diff) and `reading 'usage_metadata'` (`decisions` base).
+
 ## Twenty-second measurement: optional chains
 
 1,169 of 1,177 tests that pass in Node also pass compiled (99.3%), up from 1,168. The run takes 141 s with `JOBS=2`.

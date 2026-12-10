@@ -606,6 +606,14 @@ Each section has the title and description for its pull request.
 
 > - `a?.b.c.d` lowered the `?.` link only: when `a` was nullish the link gave undefined and the links after it ran on that (`Cannot read properties of undefined (reading 'd')`). Spec §13.3.9 skips the rest of the chain. The links that follow (`.c`, `[k]`, `.f(x)`, `?.(x)`) are now applied inside the null check, and a parenthesized chain still ends it (`(a?.b).c` throws, as in Node). zod 4's `objectProcessor` reads `def.catchall?._zod.def.type`, so every `toJSONSchema` of an object failed. This is item 62 for the links after the first.
 
+### 70. A nullable number in a JS file is not a double
+
+- **Branch:** `fix/not-a-function-name` (50a2823)
+- **Ready:** yes
+- **Test:** `test/e2e/js-nullable-number-param.test.ts`
+
+> - A compilation with any `.js` input ran TypeScript without `strict`, so `number | null` and `number | undefined` were read as `number`, and the emitter handled such a value as a double: `null` came back as 0 and `undefined` as NaN. `z.number().nullable().transform((v) => v).parse(null)` gave 0, which turned `confidence: null` into `confidence: 0` in `parseClassifierResponse`. `strictNullChecks` is now on for every compilation (`strict` stays off for JS), so such a union stays dynamic. The IL of the SDK changes: values that were typed as numbers by that collapse are now dynamic.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
