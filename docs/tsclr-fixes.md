@@ -582,6 +582,14 @@ Each section has the title and description for its pull request.
 
 > - `delete a[i]` returned true and kept the element. Arrays now track indices with no element (after `delete`, after `length` grows, past the end when a larger index is written): `i in a`, `Object.keys` and for-in leave them out, and `forEach`, `map`, `filter`, `some`, `every` and `reduce` skip them (`map` keeps the hole). `mustache` deletes the tokens of a line that holds only a section tag, so every section tag left a blank line in a prompt. `indexOf`, `find`, `sort`, `slice` and `concat` do not treat holes specially yet.
 
+### 67. Promise reactions take the same number of microtask ticks as in Node
+
+- **Branch:** `fix/not-a-function-name` (8beb4f0)
+- **Ready:** yes
+- **Test:** `test/e2e/promise-tick-counts.test.ts`
+
+> - A reaction on a pending promise went through a .NET `Task.ContinueWith` hop, so every `await` took one tick more than in Node (`await leaf()` 3 ticks, Node 2; a `.then` chain 7, Node 4), and following a promise took one tick less than the spec (`return promise` in an async function 2, Node 3). Reactions now wait in a list and are queued as microtasks when the promise settles, and resolving with a promise calls its `then` from a microtask (§27.2.2.2). Twelve cases match Node's counts. Code that races a queue of callbacks depends on this: LangChain runs callback handlers on a concurrency-1 `p-queue`, and a test that checks a handler's effect right after an await saw 0 where Node saw 1 (`decisions` base, the run collector, the LLM cache). Not matched: `for await` over an async generator takes 7 ticks (Node 6, from Babel's generator helper), and the native async path printed nothing for the test program.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.

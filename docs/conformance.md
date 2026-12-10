@@ -107,6 +107,15 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Twentieth measurement: microtask ticks
+
+1,167 of 1,177 tests that pass in Node also pass compiled (99.2%), up from 1,166. The run takes 146 s with `JOBS=2`.
+
+- **A promise reaction takes the number of ticks it takes in Node** (item 67). Every `await` took one tick more, and following a promise one less. LangChain runs callback handlers on a concurrency-1 queue, and a test that reads a handler's effect right after an await saw 0 where Node saw 1. 1 test (`decisions` base); the same cause may sit behind the others that read a callback's effect (the run collector, the LLM cache), which still fail.
+- **Tried and dropped:** restoring `process.env` after each file (compiled files share a process, Node's do not). It did not change a result and it stopped a shard, so it is not in the harness.
+- **`FILES=<regex>`** runs only the files whose path matches (`build/conformance/filter.mjs`), to look at one file or a few that may interact.
+- **What is left (10 tests):** the run collector and the LLM cache (a run count 3 against 2), `reading 'usage_metadata'`, 3 timeouts (`streamEvents` abort and errors, a streamed JSON diff), `reading 'def'` in zod's `$ref` schemas, and singles (tool error details, the rate limit classifier, the `views` filter).
+
 ## Nineteenth measurement: parse functions, accessors and holes
 
 1,166 of 1,177 tests that pass in Node also pass compiled (99.1%), up from 1,162. The run takes 143 s with `JOBS=2`.
