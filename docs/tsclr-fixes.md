@@ -558,6 +558,30 @@ Each section has the title and description for its pull request.
 > - `import("./x.js")` with a literal specifier always returned a promise that rejects ("Dynamic import is not supported by compiled code"). When the file is one of the compilation (the linker asks the resolver for kind `"dynamic"`), it now runs the module if it has not run and returns its namespace in a settled promise. A specifier that is computed, or a file that is not in the compilation, keeps the rejection. The namespace is built on each call, so two `import()` of the same module give equal values but not the same object.
 > - The build graph (`build/report/graph.mjs`) now follows `import()` edges: the two files that only an `import()` reaches (`js-sha256/hash.js` and `function_calling.js` of `@langchain/core`) are compiled with the rest.
 
+### 64. parseFloat and parseInt read the longest valid prefix
+
+- **Branch:** `fix/not-a-function-name` (efc43a8)
+- **Ready:** yes
+- **Test:** `test/e2e/parse-float-int-prefix.test.ts`
+
+> - Both took the whole string or gave NaN: `parseFloat("-1e")` was NaN where Node gives -1, `parseFloat("12px")` and `parseInt("12.5px")` were NaN, `parseInt("0x1f")` was NaN, `parseInt("z", 36)` was NaN. They now follow ES §19.2.4 and §19.2.5 (`Number.parseFloat` and `Number.parseInt` are the same functions). Seen in `parsePartialJson` ("-1e").
+
+### 65. Object.entries, Object.values and Object.assign called no accessors
+
+- **Branch:** `fix/not-a-function-name` (efc43a8)
+- **Ready:** yes
+- **Test:** `test/e2e/object-accessor-values.test.ts`
+
+> - For an own enumerable accessor property these gave undefined (`Object.assign` skipped it): the stored value of an accessor is empty. They now read the property as [[Get]] does. `AIMessageChunk` defines `tool_calls` as own getters, so `mergeMessageRuns` lost the tool calls of a merged AI message. Spread and `JSON.stringify` were already right. `structuredClone` still drops accessors.
+
+### 66. delete on an array element leaves a hole
+
+- **Branch:** `fix/not-a-function-name` (efc43a8)
+- **Ready:** yes
+- **Test:** `test/e2e/array-delete-holes.test.ts`
+
+> - `delete a[i]` returned true and kept the element. Arrays now track indices with no element (after `delete`, after `length` grows, past the end when a larger index is written): `i in a`, `Object.keys` and for-in leave them out, and `forEach`, `map`, `filter`, `some`, `every` and `reduce` skip them (`map` keeps the hole). `mustache` deletes the tokens of a line that holds only a section tag, so every section tag left a blank line in a prompt. `indexOf`, `find`, `sort`, `slice` and `concat` do not treat holes specially yet.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.

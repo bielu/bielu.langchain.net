@@ -107,6 +107,15 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Nineteenth measurement: parse functions, accessors and holes
+
+1,166 of 1,177 tests that pass in Node also pass compiled (99.1%), up from 1,162. The run takes 143 s with `JOBS=2`.
+
+- **`parseFloat` and `parseInt` read the longest valid prefix** (item 64): `parsePartialJson("-1e")`. 1 test.
+- **`Object.entries`, `values` and `assign` call accessors** (item 65): `AIMessageChunk` has own getters for `tool_calls`, so `mergeMessageRuns` and `trimMessages` lost the tool calls of a merged message. 2 tests.
+- **`delete` on an array element leaves a hole** (item 66): mustache deletes the tokens of a line that holds only a section tag, so every section tag left a blank line. 1 test.
+- **What is left (11 tests):** 3 timeouts (`streamEvents` abort and errors, a streamed JSON diff), `reading 'usage_metadata'` and the identity of a run (`decisions`, 2), `reading 'def'` in zod's `$ref` schemas, and singles (the run collector, the LLM cache, tool error details, the rate limit classifier, the `views` filter).
+
 ## Eighteenth measurement: import() of modules in the compilation
 
 1,162 of 1,177 tests that pass in Node also pass compiled (98.7%), up from 1,158. The run takes 142 s with `JOBS=2`.
