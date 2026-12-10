@@ -52,6 +52,69 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **New in the list:** `$newTarget is not defined` (2 tests, in the parsers that throw), and the stream-bridge tests that return the internal buffer object instead of the text.
 - **Unchanged:** 4 tests abort the runtime (`load()` on circular references), and the `Error` subclass that sets `this.name` (6).
 
+## Fifth measurement: the polyfill loads
+
+991 of 1,177 tests that pass in Node also pass compiled (84.2%), up from 660. The run takes about 200 s with `JOBS=2`.
+
+- **Shard 3 starts.** It failed at start-up (`ReferenceError: ie is not defined`) and took 21 files and about 330 tests with it. `web-streams-polyfill/dist/polyfill.js` is one function full of class expressions with computed member names (`[ie](e) {...}`, `ie` being a local `Symbol`). A class expression is lowered to a function that declares the class, and the closure analysis did not count the variables in a computed name, so the wrapper never captured `ie` (item 47 in `docs/tsclr-fixes.md`).
+- **`streamEvents` v2: 5 of 7.** The earlier "reading 'then'" came from my probe (a top-level `for await` inside a `try`), not from the library: `streamEvents` v1 and v2 give the same events as Node when run inside a function.
+- **Most frequent causes now:** `super is not defined` (21), `reading 'length'` of undefined (18), `undefined is not a function` (15), `[object Object] is not a function` (13), `reading 'map'` of undefined (13).
+- **Unchanged:** 6 tests abort the runtime or hang (4 `load()` circular references, 2 more in the new shard), the `Error` subclass that sets `this.name` (6), `decisions` depth (11).
+
+## Sixth measurement: classes that extend an expression
+
+1,024 of 1,177 tests that pass in Node also pass compiled (87.0%), up from 991. The run takes about 200 s with `JOBS=2`.
+
+- **`super is not defined` is gone (21 tests).** `@langchain/core`'s `utils/namespace.ts` builds its error classes with `class BaseError extends errorNs.brand(Error) {}`, where `brand` returns a class that extends its argument. Three faults in the compiler (item 48 in `docs/tsclr-fixes.md`): a module-level class could extend only a name, not an expression; a class made inside a function kept what it extends in one static field per class in the source, so a second call of the function overwrote the first (`brand(brand(Error))` then extended itself and overflowed the stack); and a class expression did not capture the variables its constructor uses from the function around it.
+- **Most frequent causes now:** `reading 'length'` of undefined (18), `[object Object] is not a function` (13), `reading 'map'` of undefined (13), `expected false to be true` (7), `decisions` depth (6 + 5), `Error` subclass that sets `this.name` (6), 6 tests that abort the runtime or hang.
+- **Not fixed, seen on the way:** `super` in a `static` field initialiser fails ("super is not defined") in any class.
+
+## Seventh measurement: the strings of a tagged template
+
+1,034 of 1,177 tests that pass in Node also pass compiled (87.9%), up from 1,024. The run takes 171 s with `JOBS=2`.
+
+- **`raw` on the strings of a tag function** (item 49): `@langchain/core`'s `context` tag reads `strings.raw`, which was undefined. The gain is 10 tests, not the 18 that failed with `reading 'length'`, because the rest then fail further on (the `context` tests that use `decisions`).
+- **Arrays list their elements among their own keys, and `Object.freeze` freezes them** (item 49), found while testing the above.
+- **Most frequent causes now:** `[object Object] is not a function` (13), `reading 'map'` of undefined (13), `expected false to be true` (7), `decisions` depth (6 + 5), `Error` subclass that sets `this.name` (6), 6 tests that crash or hang the runtime, the stream bridge returning its `_buffer` (3 + 2), `$newTarget is not defined` (2 + 2), `Dynamic import is not supported` (3), `Failed to parse` in the output parsers (8).
+
+## Eighth measurement: super in accessors
+
+1,046 of 1,177 tests that pass in Node also pass compiled (88.9%), up from 1,034. The run takes 176 s with `JOBS=2`.
+
+- **`super.x` in a getter or setter** (item 50): `AIMessage.contentBlocks` read `super.contentBlocks`, whose getter ran with the parent's prototype as `this`. All the `reading 'map'` failures in the block translators are gone (12 tests).
+- **Most frequent causes now:** `[object Object] is not a function` (13), `expected false to be true` (7), `decisions` depth (6 + 5), `Error` subclass that sets `this.name` (6), 6 tests that crash or hang the runtime, the stream bridge returning its `_buffer` (3 + 2), `reading 'additional_kwargs'` (3), `Dynamic import is not supported` (3), `undefined is not a function` (3), `$newTarget is not defined` (2 + 2).
+
+## Ninth measurement: zod without code generation
+
+1,069 of 1,177 tests that pass in Node also pass compiled (90.8%), up from 1,046. The run takes 203 s with `JOBS=2`.
+
+- **`Function(...)` throws an `EvalError`** (item 51): zod 4 probes `new Function("")`, believed it worked and then failed in `Doc.compile` (13 tests, `[object Object] is not a function`). It now takes its path without generated code, which exposed the next fault.
+- **`Object.defineProperty` turns an accessor into a data property** (item 52): zod's lazy properties replace a getter by its value; every read after the first gave undefined, so an object with a missing optional key failed to parse (`reading 'def'`, 18 tests).
+- **Most frequent causes now:** `Error` subclass that sets `this.name` (6), 6 tests that crash or hang the runtime, `expected false to be true` (6), `undefined is not a function` (3 + 4), the stream bridge returning its `_buffer` (3 + 2), `reading 'additional_kwargs'` (3), `Dynamic import is not supported` (3), 3 timeouts, the tool-call stream (2 + 2).
+
+## Tenth measurement: errors
+
+1,079 of 1,177 tests that pass in Node also pass compiled (91.7%), up from 1,069. The run takes 172 s with `JOBS=2`.
+
+- **`Error.prototype` has writable `name` and `message`, and a generic `toString`** (item 53): the `LangChainError` subclasses set `name` on a prototype or as a field; the 6 `Cannot assign to read only property 'name'` failures and a few `String(error)` ones are gone (10 tests).
+- **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` (3 + 4), the stream bridge returning its `_buffer` (3 + 2), `reading 'additional_kwargs'` (3), `Dynamic import is not supported` (3), 3 timeouts, the tool-call stream (2 + 2).
+
+## Eleventh measurement: thenables
+
+1,106 of 1,177 tests that pass in Node also pass compiled (94.0%), up from 1,079. The run takes 168 s with `JOBS=2`.
+
+- **A promise follows a thenable** (item 54): `ChatModelStream`'s sub-streams (`await stream.text`) are thenables that are not promises; awaiting one gave the internal `_buffer` object. 27 tests.
+- **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
+- **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
+
+## Twelfth measurement: new.target
+
+1,111 of 1,177 tests that pass in Node also pass compiled (94.4%), up from 1,106. The run takes 164 s with `JOBS=2`.
+
+- **`new.target` in a class constructor** (item 55): zod 3's `ZodError` and the abstract-class idiom threw "$newTarget is not defined". 5 tests.
+- **The compiler no longer needs the assembly text in one string** (item 56): item 55 added a few lines to every constructor and pushed the largest shard past the longest string Node can hold ("Invalid string length"), which hid 153 tests for one run. The result now has the lines and a function that writes them in pieces.
+- **What is left (66 tests):** 6 that crash or hang the runtime (`load()` on circular references), the output parsers (6 `Failed to parse`, 8 list parsers), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), `Dynamic import is not supported` (5), a message converted to its stored form and back (several), `chat.mustache` and `chat.test` template formats, 3 timeouts.
+
 ## What stops the compiled tests (first measurement; the items still open are in the second)
 
 Seen in the first differences, each a defect of the compiler or the runtime, not of the library. They are the next causes to take, in this order:

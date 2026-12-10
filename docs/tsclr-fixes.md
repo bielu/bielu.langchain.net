@@ -412,7 +412,96 @@ Each section has the title and description for its pull request.
 
 > `let d, f = new Promise(e => { d = e })` left `d` undefined when the module also had a function `d`. The emitter read the local instead of the slot the closure wrote to, because it excluded every name that is a module variable or function, not only while the module initialiser runs. In a class constructor or method the closure analysis also did not count the body's own locals as shadowing a module name, so the closure never captured them. web-streams-polyfill's `TransformStream` constructor is written this way, so `new TransformStream()` failed with "undefined is not a function".
 
+### 47. A class expression with a computed member name could not see the local the name is made from
+
+- **Branch:** `fix/not-a-function-name` (3a063a3)
+- **Ready:** yes
+- **Test:** `test/e2e/class-expression-computed-key-captured.test.ts`
+
+> `var C = class { [k](x) {} }` inside a function failed with "k is not defined". A class expression is lowered to a function that declares the class and returns it, and the closure analysis took the variables its methods use from outside, but not those in a computed member name, so the wrapper never captured `k`. web-streams-polyfill's `polyfill.js` is one function full of such classes (`[ie](e) {...}`), so importing it failed at start-up and took a whole conformance shard (21 files) with it.
+### 48. Classes that extend an expression, and classes made by a function that is called more than once
+
+- **Branch:** `fix/not-a-function-name` (cf852e5, after 6de35c1)
+- **Ready:** yes
+- **Test:** `test/e2e/class-extends-expression.test.ts`
+
+> Three faults behind `class Base extends brand(Error) {}`, the pattern in `@langchain/core`'s `utils/namespace.ts`, where `brand` returns a class that extends its argument:
+>
+> - A class declaration at module level could extend only a name: `extends mixin(Base)` or `extends ns.Base` failed with "super is not defined". The lowering now evaluates any other expression into a constant before the class.
+> - A class made inside a function kept what it extends in a static field, one per class in the source, so each call of the function overwrote the last one's. A class made from another class made by the same function (`mk(mk(P))`) then extended itself and overflowed the stack. The value is now kept in the function's closure environment, one per call; computed field names (`[k] = true`) had the same fault and the same fix.
+> - A class expression's wrapper function did not capture the variables its constructor uses from the enclosing function, so `return class extends Base { ctor() { ... tag ... } }` read `tag` as undefined.
+
+### 49. The strings of a tagged template had no `raw`, and an array's elements were not among its own keys
+
+- **Branch:** `fix/not-a-function-name` (5cb9596)
+- **Ready:** yes
+- **Test:** `test/e2e/tagged-template-raw.test.ts`, `test/e2e/array-own-keys.test.ts`
+
+> - A tag function was given a plain array of the cooked strings, so `strings.raw` was undefined and `String.raw` returned an empty string. It now gets the template object the language describes: the cooked strings with a non-enumerable `raw` array of the strings as written (read from the source, line ends as LF), both frozen. It is not yet one object per tagged template shared between evaluations. `@langchain/core`'s `context` tag read `strings.raw`: 18 conformance tests.
+> - `Object.keys`, `Object.values`, `Object.entries` and `Object.getOwnPropertyNames` returned nothing for the elements of an array, and spread or `Object.assign` of an array lost them, because an array keeps its elements apart from its other properties and never added them to the list of own keys. `OwnPropertyKeys` and `OwnPropertyEntries` are now overridable and the array lists its indices, then `length`, then the rest.
+> - `Object.freeze` did not freeze the elements of an array, for the same reason: it changes the descriptors it is given, and the elements had none. An array now has a frozen flag that `freeze` sets; its elements and length then report as non-writable and a write to an existing element is refused.
+
+### 50. `super.x` in a getter or setter ran with the parent's prototype as `this`
+
+- **Branch:** `fix/not-a-function-name` (756a5db)
+- **Ready:** yes
+- **Test:** `test/e2e/super-accessor.test.ts`
+
+> - `super.prop` was rewritten to `$super.prototype.prop`, so a getter there ran with the prototype as `this` (`this.content` undefined: `AIMessage.contentBlocks` failed with `reading 'map'`, 13 conformance tests). A module class's own getters and setters were also not rewritten at all (`super is not defined`). Reads now compile to `Reflect.get(parent, key, this)` and `super.x = v` to `Reflect.set(parent, key, v, this)`, for instance and static members; `Reflect.get` and `Reflect.set` honour their receiver (new `JSObject.GetWithReceiver` / `SetWithReceiver`). Compound assignment to `super.x` is not covered.
+
+### 51. `Function(...)` returned nothing; it now throws an EvalError
+
+- **Branch:** `fix/not-a-function-name` (065a2cf)
+- **Ready:** yes
+- **Test:** `test/e2e/function-constructor.test.ts`
+
+> - `new Function("a", "return a")` and `Function("...")` returned undefined (or an empty object under `new`), so a library that probes for it believed code generation worked and then failed with "[object Object] is not a function". zod 4 does exactly that (`allowsEval`, then `new Function` in `Doc.compile`): 13 conformance tests. Compiled code cannot compile source text at run time, so the constructor now throws an `EvalError`, as a host that forbids it does (a content security policy); zod then takes its path without generated code. Real support would need the compiler at run time.
+
+### 52. `Object.defineProperty` could not turn an accessor into a data property
+
+- **Branch:** `fix/not-a-function-name` (4b35961)
+- **Ready:** yes
+- **Test:** `test/e2e/define-property-accessor-to-data.test.ts`
+
+> - Defining a value on a property that had a getter kept the getter and ignored the value. zod 4's lazy properties (`defineLazyInternal`) replace the getter by the computed value this way, so every read after the first returned undefined: `optin` of a schema read as undefined, and parsing an object with a missing optional key failed (`reading 'def'` in `finalizeIssue`, 18 conformance tests). The getter and setter are now dropped, the value is set, `writable` is false unless given, and `enumerable` and `configurable` are kept unless given (§9.1.6.3).
+
+### 53. `Error.prototype` had no writable `name` and `message`, and `toString` only worked on native errors
+
+- **Branch:** `fix/not-a-function-name` (4a47d79)
+- **Ready:** yes
+- **Test:** `test/e2e/error-subclass-name.test.ts`
+
+> - The error classes exported their C# `Name`, `Message`, `Stack` and `Cause` as getter-only accessors on the prototype, so `SomeError.prototype.name = "X"` failed with "Cannot assign to read only property 'name'" (6 conformance tests: `LangChainError` subclasses). `Error.prototype.name` and `message` are now writable, non-enumerable data properties (`name` is the class's own name on `TypeError.prototype` and the others), as in the language. The instance still gets its own `name`, `message` and `stack`.
+> - `Error.prototype.toString` was a C# method on the native instance, so `String(e)` of an error made by a class that extends Error gave undefined. It is now the generic one (§20.5.3.4) that reads `name` and `message` from `this`.
+
+### 54. A thenable that is not a promise was not followed; an error's own name, message and stack were enumerable
+
+- **Branch:** `fix/not-a-function-name` (5ab7ba4)
+- **Ready:** yes
+- **Test:** `test/e2e/promise-thenable.test.ts`, `test/e2e/error-subclass-name.test.ts`
+
+> - Resolving a promise with an object that has a `then` method did not call it (§27.2.1.3.2), so `await thenable`, `Promise.resolve(thenable)`, `new Promise(r => r(thenable))` and `Promise.all/race/allSettled/any([thenable])` gave the thenable itself. `@langchain/core`'s `ChatModelStream` sub-streams are thenables (`await stream.text`): about 25 conformance tests got the internal `_buffer` instead of the text. A promise now adopts a thenable (its `then` runs in a microtask with once-only resolving functions; a throw rejects; a promise resolved with itself is a TypeError), the `Promise` combinators wrap one, and the native `await` path no longer calls `then` once with one function and takes whatever it returned synchronously.
+> - An error's own `name`, `message` and `stack` were enumerable, so `JSON.stringify(error)` and `Object.keys(error)` listed them. They are not now, as in the language; `CopyProperties` (which lets a class that extends Error get them from `super()`) copies an error's non-enumerable ones.
+
+### 55. `new.target` was not defined in a class constructor
+
+- **Branch:** `fix/not-a-function-name` (146e9f0)
+- **Ready:** yes
+- **Test:** `test/e2e/new-target-class.test.ts`
+
+> - A constructor written as `class` never set up `$newTarget` (only plain functions did), so `new.target` in it, or in an arrow inside it, threw "$newTarget is not defined". The constructor now reads it from `JSFunction.CurrentNewTarget` like a function does, and an arrow that uses it captures it (the analysis had treated `$newTarget` as a module name inside a constructor). Seen in zod 3's `ZodError` (`new.target`-based prototype fix), so a failed validation threw instead of returning the error: 7 conformance tests. Not done: `new.target` of a base constructor reached through `super()` is the base class, not the derived one.
+
+### 56. The assembly text could not be larger than one string; the compiler now hands out its lines
+
+- **Branch:** `fix/not-a-function-name` (50ec4a9)
+- **Ready:** yes
+- **Test:** none of its own (a size limit; the suite and the conformance run exercise the path)
+
+> - `compile()` returned the assembly as one string, and the SDK's is close to the longest string Node can hold (about 512 MB of characters): after item 55 added a few lines to every class constructor, the largest conformance shard failed with "RangeError: Invalid string length". The result now has `ilLines` (the lines, never joined) and `il` is joined only when read; `writeIl(file, result)` writes the lines in pieces. `build/product/compile.ts` and `spike/load/load.ts` use it, so the product build and the conformance shards no longer have a ceiling on the text. `ilasm` itself has not been tried near a larger file.
+
 ### Seen, not fixed
+
+- `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
 
 - An async generator compiled without `lowerAsync` loses the shadowing case of item 44: LangChain's `atee` compiled natively gives `[[],[]]`.
   The product build always lowers, so it is not on this project's way.

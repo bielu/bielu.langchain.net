@@ -73,6 +73,10 @@ Run 5 (the stream and loop fixes, `JOBS=2`): **280 s**. Run 4 with the first hal
 
 Run 6 (the shadowed-name fix, `JOBS=2`): **200 s**, 660 of 1,177. Tests that time out went from 7 to 3, so less of the run is spent waiting. The product build is 36 s and the compiler suite passes 857 of 857.
 
+Run 7 (class expressions with computed names, `JOBS=2`): **197 s**, 991 of 1,177. About 330 more tests run, because the shard that did not start now does, and the whole run still takes 3 minutes. The compiled tests take 37 s in total.
+
+Run 8 (classes that extend an expression, `JOBS=2`): **201 s**, 1,024 of 1,177. The product build is 38 s and the compiler suite passes 867 of 867.
+
 Shard 2 was slow because 47 tests never finish (streaming through `TransformStream`, `streamEvents`, `RunnableMap` streams) and each waited for the timeout: 10 s, then 3 s. The slowest test that does finish takes 1.8 s, so 3 s is safe. Those 47 are 141 s of the 394 s left; they are compiler or runtime defects (see [conformance](conformance.md)), not something the harness can skip, and fixing them removes the time.
 
 ## What is left
