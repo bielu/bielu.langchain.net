@@ -499,6 +499,89 @@ Each section has the title and description for its pull request.
 
 > - `compile()` returned the assembly as one string, and the SDK's is close to the longest string Node can hold (about 512 MB of characters): after item 55 added a few lines to every class constructor, the largest conformance shard failed with "RangeError: Invalid string length". The result now has `ilLines` (the lines, never joined) and `il` is joined only when read; `writeIl(file, result)` writes the lines in pieces. `build/product/compile.ts` and `spike/load/load.ts` use it, so the product build and the conformance shards no longer have a ceiling on the text. `ilasm` itself has not been tried near a larger file.
 
+### 57. A class expression with a parent initialised its fields before `super()`
+
+- **Branch:** `fix/not-a-function-name` (0c83c54)
+- **Ready:** yes
+- **Test:** `test/e2e/class-expression-field-order.test.ts`
+
+> - A class written as an expression (`var L = class extends Base { re; }`, which is how the published `@langchain/core` is built) set its own fields first and then ran the constructor body, so `super()` ran after them. A subclass's field of the same name was then overwritten by the parent's: `ListOutputParser` declares `re;`, `NumberedListOutputParser` gives it a regular expression, and the parser ended up with `re` undefined and parsed every list as empty (14 conformance tests). The fields are now set when `super()` returns (module-level classes already did this). The key order of the instance now matches Node's too.
+
+### 58. A .NET class whose constructor throws a JS error crashed the runtime
+
+- **Branch:** `fix/not-a-function-name` (5462c3d)
+- **Ready:** yes
+- **Test:** `test/e2e/url-constructor-throws.test.ts`
+
+> - `new URL("not a url")` threw a `TypeError` inside the constructor, but the constructor is called by reflection, which wraps what it throws in a `TargetInvocationException`. The script could not catch it (it is not a JS error) and the runtime stopped. The wrapper is now removed when the inner exception is a JS error. Seen in the SSRF tests (`validateSafeUrl("http://")`, `isSameOrigin` with a bad URL).
+
+### 59. JSON.stringify and JSON.parse follow the specification
+
+- **Branch:** `fix/not-a-function-name` (e684607)
+- **Ready:** yes
+- **Test:** `test/e2e/json-stringify-spec.test.ts`
+
+> - `JSON.stringify` ignored `toJSON`, the replacer (function or list of keys) and the indent argument, wrote a `Date` as `{}` and a `String` object as `{"length":1}`, listed symbol keys, and had no cycle check: a circular object overflowed the stack and stopped the runtime (the four `load()` crash tests). It now follows ES §25.5.2: `toJSON`, replacer, gap, wrapper objects, symbols and functions left out, `TypeError: Converting circular structure to JSON` for a cycle, and a BigInt throws. `JSON.parse` takes a reviver, accepts nesting past 64 levels, and throws a real `SyntaxError`.
+
+### 60. Runaway recursion is a RangeError, not the end of the process
+
+- **Branch:** `fix/not-a-function-name` (fc3075a)
+- **Ready:** yes, with one gap (below)
+- **Test:** `test/e2e/stack-overflow-range-error.test.ts`
+
+> - A function that calls itself without end overflowed the .NET stack and stopped the process, where Node throws `RangeError: Maximum call stack size exceeded`, which LangChain relies on (`escapeIfNeeded` in `load()` recurses on a circular object and the caller catches the error). `JSFunction` now counts the depth of calls (`JSFunction.MaxCallDepth`, 3000 by default; a host that runs scripts on a thread with a large stack can raise it) and also checks the room left on the stack. The depth is capped well before the stack ends because a catch block runs on top of the frames it caught.
+> - **Not covered:** a function with typed number parameters that calls itself is compiled to a direct `$fast` variant that does not go through `JSFunction.Call`, so it still overflows. The check would have to be emitted in that variant's prologue.
+
+### 61. WeakSet did not find the objects it held; WeakMap keyed by a hash code
+
+- **Branch:** `fix/not-a-function-name` (319203b)
+- **Ready:** yes
+- **Test:** `test/e2e/weakset-identity.test.ts`
+
+> - `WeakSet` stored the hash code of the *boxed* value, which is new on every call, so `has` was false for an object that had been added. `load()`'s cycle check (`pathSet.has(value)`) never fired and the recursion ran until the stack gave out (item 60 turns that into a RangeError; with this fix there is no recursion). `WeakMap` used the identity hash code of the object, which two objects can share (about 26 bits), and held its keys strongly. Both now use `ConditionalWeakTable`, keyed by the object.
+
+### 62. `a?.b?.(x)` called b when it was missing; a replacer function got no capture groups
+
+- **Branch:** `fix/not-a-function-name` (aee432a)
+- **Ready:** yes
+- **Test:** `test/e2e/optional-call-and-replacer-groups.test.ts`
+
+> - A call whose callee is an optional member and which is itself optional (`iss.inst?._zod.def?.error?.(iss)`, zod's `finalizeIssue`) was lowered as if only the member were optional, so a missing `error` was called: "undefined is not a function". Every zod v4 validation failure went through it. The call now also checks the callee.
+> - The function given to `String.prototype.replace` with a regular expression got `(match, offset, string)`; it now gets `(match, ...groups, offset, string)` as in the specification (a group that did not take part is undefined). Seen in `map_keys` (`key.replace(/_+([a-z0-9])/g, (_, c) => c.toUpperCase())`). Named-group objects are not passed yet.
+
+### 63. import("x") of a module that is part of the compilation
+
+- **Branch:** `fix/not-a-function-name` (09fb0b3)
+- **Ready:** yes
+- **Test:** `test/e2e/dynamic-import-linked.test.ts`
+
+> - `import("./x.js")` with a literal specifier always returned a promise that rejects ("Dynamic import is not supported by compiled code"). When the file is one of the compilation (the linker asks the resolver for kind `"dynamic"`), it now runs the module if it has not run and returns its namespace in a settled promise. A specifier that is computed, or a file that is not in the compilation, keeps the rejection. The namespace is built on each call, so two `import()` of the same module give equal values but not the same object.
+> - The build graph (`build/report/graph.mjs`) now follows `import()` edges: the two files that only an `import()` reaches (`js-sha256/hash.js` and `function_calling.js` of `@langchain/core`) are compiled with the rest.
+
+### 64. parseFloat and parseInt read the longest valid prefix
+
+- **Branch:** `fix/not-a-function-name` (efc43a8)
+- **Ready:** yes
+- **Test:** `test/e2e/parse-float-int-prefix.test.ts`
+
+> - Both took the whole string or gave NaN: `parseFloat("-1e")` was NaN where Node gives -1, `parseFloat("12px")` and `parseInt("12.5px")` were NaN, `parseInt("0x1f")` was NaN, `parseInt("z", 36)` was NaN. They now follow ES §19.2.4 and §19.2.5 (`Number.parseFloat` and `Number.parseInt` are the same functions). Seen in `parsePartialJson` ("-1e").
+
+### 65. Object.entries, Object.values and Object.assign called no accessors
+
+- **Branch:** `fix/not-a-function-name` (efc43a8)
+- **Ready:** yes
+- **Test:** `test/e2e/object-accessor-values.test.ts`
+
+> - For an own enumerable accessor property these gave undefined (`Object.assign` skipped it): the stored value of an accessor is empty. They now read the property as [[Get]] does. `AIMessageChunk` defines `tool_calls` as own getters, so `mergeMessageRuns` lost the tool calls of a merged AI message. Spread and `JSON.stringify` were already right. `structuredClone` still drops accessors.
+
+### 66. delete on an array element leaves a hole
+
+- **Branch:** `fix/not-a-function-name` (efc43a8)
+- **Ready:** yes
+- **Test:** `test/e2e/array-delete-holes.test.ts`
+
+> - `delete a[i]` returned true and kept the element. Arrays now track indices with no element (after `delete`, after `length` grows, past the end when a larger index is written): `i in a`, `Object.keys` and for-in leave them out, and `forEach`, `map`, `filter`, `some`, `every` and `reduce` skip them (`map` keeps the hole). `mustache` deletes the tokens of a line that holds only a section tag, so every section tag left a blank line in a prompt. `indexOf`, `find`, `sort`, `slice` and `concat` do not treat holes specially yet.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.

@@ -10,7 +10,7 @@ const relative = (file: string) => path.relative(modules, file).split(path.sep).
 const graph = JSON.parse(fs.readFileSync(graphFile, "utf-8"));
 const files: string[] = graph.order.filter((f: string) => /\.(js|mjs|cjs)$/.test(f)).map((f: string) => path.join(modules, f));
 const key = (kind: string, from: string, specifier: string) => [kind, from, specifier].join("|");
-const edges = new Map<string, string>(graph.edges.filter((e: any) => e.kind !== "dynamic")
+const edges = new Map<string, string>(graph.edges.filter((e: any) => e.to)
   .map((e: any) => [key(e.kind, e.from, e.specifier), path.join(modules, e.to)]));
 
 const result = compile({

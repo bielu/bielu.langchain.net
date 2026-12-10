@@ -107,6 +107,59 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Nineteenth measurement: parse functions, accessors and holes
+
+1,166 of 1,177 tests that pass in Node also pass compiled (99.1%), up from 1,162. The run takes 143 s with `JOBS=2`.
+
+- **`parseFloat` and `parseInt` read the longest valid prefix** (item 64): `parsePartialJson("-1e")`. 1 test.
+- **`Object.entries`, `values` and `assign` call accessors** (item 65): `AIMessageChunk` has own getters for `tool_calls`, so `mergeMessageRuns` and `trimMessages` lost the tool calls of a merged message. 2 tests.
+- **`delete` on an array element leaves a hole** (item 66): mustache deletes the tokens of a line that holds only a section tag, so every section tag left a blank line. 1 test.
+- **What is left (11 tests):** 3 timeouts (`streamEvents` abort and errors, a streamed JSON diff), `reading 'usage_metadata'` and the identity of a run (`decisions`, 2), `reading 'def'` in zod's `$ref` schemas, and singles (the run collector, the LLM cache, tool error details, the rate limit classifier, the `views` filter).
+
+## Eighteenth measurement: import() of modules in the compilation
+
+1,162 of 1,177 tests that pass in Node also pass compiled (98.7%), up from 1,158. The run takes 142 s with `JOBS=2`.
+
+- **`import("./x.js")` of a file in the compilation returns its namespace** (item 63) instead of a rejected promise. The two files that only an `import()` reaches (`js-sha256/hash.js`, `function_calling.js`) are now compiled with the rest. 4 tests.
+- **What is left (15 tests):** 3 timeouts (`streamEvents` abort and errors, a streamed JSON diff), `Invalid number '-1e'`, the chat prompt mustache whitespace, a message converted to its stored form and back (2), `reading 'usage_metadata'`, `reading 'def'` in zod's `$ref` schemas, and singles (the run collector, the LLM cache, tool error details, the rate limit classifier, the `views` filter).
+
+## Seventeenth measurement: optional calls and replacer groups
+
+1,158 of 1,177 tests that pass in Node also pass compiled (98.4%), up from 1,140. The run takes 142 s with `JOBS=2`.
+
+- **`a?.b?.(x)` called `b` when it was missing** (item 62): every zod v4 validation failure went through `finalizeIssue`, which has this shape, so a failed parse threw "undefined is not a function" instead of the validation error. This also hid the structured output parsers' `Failed to parse` and the `decisions` tests. 14 tests.
+- **A replacer function got no capture groups** (item 62): `map_keys` and the prompt tests. 4 tests.
+- **What is left (19 tests):** 3 timeouts, `Dynamic import is not supported` (3: `hash.js`), `Invalid number '-1e'`, the chat prompt whitespace, a message converted to its stored form and back (2), `reading 'usage_metadata'`, and singles.
+
+## Sixteenth measurement: WeakSet and call depth
+
+1,140 of 1,177 tests that pass in Node also pass compiled (96.9%), up from 1,136. The run takes 141 s with `JOBS=2`. Nothing crashes the runtime any more.
+
+- **`WeakSet.has` was false for an object it held** (item 61): `load()`'s cycle check never fired, and the recursion ran until the stack overflowed. 4 tests. `WeakMap` now compares by identity too.
+- **Runaway recursion is a `RangeError`** (item 60), as in Node, instead of ending the process; without it the tests above would have crashed the whole shard. A function with typed number parameters that calls itself still bypasses the check (listed under "seen, not fixed").
+- **What is left (37 tests):** `undefined is not a function` in zod's `finalizeIssue` (4+2), `Dynamic import is not supported` (3), the structured output parsers' `Failed to parse` (about 8), "too deeply nested or circular" in `decisions` (2), 3 timeouts, and singles.
+
+## Fifteenth measurement: JSON
+
+1,136 of 1,177 tests that pass in Node also pass compiled (96.5%), up from 1,127. The run takes 168 s with `JOBS=2`.
+
+- **`JSON.stringify` and `JSON.parse` follow the specification** (item 59): `toJSON`, replacer, indent, wrapper objects, a cycle check and a reviver were all missing. 9 tests (messages and `load()` serialisation).
+- **What is left (41 tests):** 4 crash or hang, `undefined is not a function` in zod's `finalizeIssue` (4+2), `Dynamic import is not supported` (3), the structured output parsers' `Failed to parse` (about 8), "too deeply nested or circular" in `decisions` (2), 3 timeouts.
+
+## Fourteenth measurement: errors from .NET constructors
+
+1,127 of 1,177 tests that pass in Node also pass compiled (95.8%), up from 1,125. The run takes 167 s with `JOBS=2`.
+
+- **`new URL("not a url")` crashed the runtime** (item 58): reflection wrapped the `TypeError` the constructor threw, so a script could not catch it. 2 tests (the SSRF ones). Crashes are down from 6 to 4, all in `load()` on circular references.
+- **What is left (50 tests):** 4 crash or hang (`load()` on circular references), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), `Dynamic import is not supported` (3), the structured output parsers' `Failed to parse` (about 8), "too deeply nested or circular" in `decisions` (2), 3 timeouts.
+
+## Thirteenth measurement: field order in class expressions
+
+1,125 of 1,177 tests that pass in Node also pass compiled (95.6%), up from 1,111. The run takes 166 s with `JOBS=2`.
+
+- **A class expression with a parent set its fields before `super()`** (item 57): the published SDK is built from class expressions, so `ListOutputParser`'s `re;` overwrote the regular expression `NumberedListOutputParser` gave it, and every list parser returned `[]`. 14 tests.
+- **What is left (52 tests):** 6 crash or hang the runtime (`load()` on circular references), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), `Dynamic import is not supported` (3), the structured output parsers' `Failed to parse` (about 8), "too deeply nested or circular" in `decisions` (2), 3 timeouts.
+
 ## Twelfth measurement: new.target
 
 1,111 of 1,177 tests that pass in Node also pass compiled (94.4%), up from 1,106. The run takes 164 s with `JOBS=2`.

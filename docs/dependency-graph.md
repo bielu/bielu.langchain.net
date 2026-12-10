@@ -35,7 +35,7 @@ The [build report](build-report.md) counts every published file instead, so its 
 | --- | --- |
 | `import` and `export from`, followed | 2575 |
 | `require()`, followed | 5 |
-| `import()`, recorded but not followed | 2 |
+| `import()`, followed | 2 |
 | Node built-ins | 13 |
 | Optional peer dependencies, not installed | 0 |
 | Computed specifiers, which cannot be followed | 1 |
@@ -92,7 +92,7 @@ None.
 | Modules compiled | 788 of 788 |
 | `import` and `export from` bound to a module | 2575 |
 | Left unbound, built-ins aside | 0 |
-| `require()` bound to a module | 5 of 5 |
+| `require()` bound to a module | 7 of 5 |
 | Imported names the target does not export | 0 |
 | Constructs the compiler skipped | 0 |
 | Assembles | yes |

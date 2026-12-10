@@ -16,7 +16,7 @@ const graph = JSON.parse(fs.readFileSync(graphFile, "utf-8"));
 
 const files: string[] = graph.order.filter((f: string) => /\.(js|mjs|cjs)$/.test(f)).map((f: string) => path.join(modules, f));
 // The same specifier can mean different files by importer, and by import or require
-const edges = new Map<string, string>(graph.edges.filter((e: any) => e.kind !== "dynamic")
+const edges = new Map<string, string>(graph.edges.filter((e: any) => e.to)
   .map((e: any) => [`${e.kind}\0${e.from}\0${e.specifier}`, path.join(modules, e.to)]));
 const requireEdges = graph.edges.filter((e: any) => e.kind === "require");
 
