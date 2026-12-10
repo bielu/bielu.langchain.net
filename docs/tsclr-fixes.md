@@ -507,6 +507,14 @@ Each section has the title and description for its pull request.
 
 > - A class written as an expression (`var L = class extends Base { re; }`, which is how the published `@langchain/core` is built) set its own fields first and then ran the constructor body, so `super()` ran after them. A subclass's field of the same name was then overwritten by the parent's: `ListOutputParser` declares `re;`, `NumberedListOutputParser` gives it a regular expression, and the parser ended up with `re` undefined and parsed every list as empty (14 conformance tests). The fields are now set when `super()` returns (module-level classes already did this). The key order of the instance now matches Node's too.
 
+### 58. A .NET class whose constructor throws a JS error crashed the runtime
+
+- **Branch:** `fix/not-a-function-name` (5462c3d)
+- **Ready:** yes
+- **Test:** `test/e2e/url-constructor-throws.test.ts`
+
+> - `new URL("not a url")` threw a `TypeError` inside the constructor, but the constructor is called by reflection, which wraps what it throws in a `TargetInvocationException`. The script could not catch it (it is not a JS error) and the runtime stopped. The wrapper is now removed when the inner exception is a JS error. Seen in the SSRF tests (`validateSafeUrl("http://")`, `isSameOrigin` with a bad URL).
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.

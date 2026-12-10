@@ -1,13 +1,11 @@
-class Root { constructor(f) { this.kw = f; } }
-var L = class extends Root { re; m() {} };
-class N extends L { ns = ["x"]; re = /\d/g; }
-var L2 = class extends Root { re = undefined; };
-class N2 extends L2 { re = /\d/g; }
-var L3 = class extends Root { };
-class N3 extends L3 { re = /\d/g; }
-var Named = class Named extends Root { re; };
-class N4 extends Named { re = /\d/g; }
-function run() {
-  for (const [n, K] of [["N", N], ["N2", N2], ["N3", N3], ["N4", N4]]) { const o = new K({}); console.log(n, String(o.re), Object.keys(o).join(",")); }
+import { validateSafeUrl, isSameOrigin } from "@langchain/core/utils/ssrf";
+function t(n, f) { try { console.log(n, JSON.stringify(f())); } catch (e) { console.log(n, "ERR", String(e && e.message).slice(0, 120)); } }
+async function run() {
+  t("url-empty-host", () => { const u = new URL("http:///path"); return u.hostname; });
+  t("url-bad", () => new URL("not a url").href);
+  t("url-bad2", () => new URL("http://").href);
+  t("sameOrigin", () => isSameOrigin("not a url", "http://a.com"));
+  try { console.log("validate", await validateSafeUrl("http://")); } catch (e) { console.log("validate ERR", String(e && e.message).slice(0, 120)); }
+  try { console.log("validate2", await validateSafeUrl("file:///x")); } catch (e) { console.log("validate2 ERR", String(e && e.message).slice(0, 120)); }
 }
 run();
