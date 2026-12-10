@@ -107,6 +107,13 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Eighteenth measurement: import() of modules in the compilation
+
+1,162 of 1,177 tests that pass in Node also pass compiled (98.7%), up from 1,158. The run takes 142 s with `JOBS=2`.
+
+- **`import("./x.js")` of a file in the compilation returns its namespace** (item 63) instead of a rejected promise. The two files that only an `import()` reaches (`js-sha256/hash.js`, `function_calling.js`) are now compiled with the rest. 4 tests.
+- **What is left (15 tests):** 3 timeouts (`streamEvents` abort and errors, a streamed JSON diff), `Invalid number '-1e'`, the chat prompt mustache whitespace, a message converted to its stored form and back (2), `reading 'usage_metadata'`, `reading 'def'` in zod's `$ref` schemas, and singles (the run collector, the LLM cache, tool error details, the rate limit classifier, the `views` filter).
+
 ## Seventeenth measurement: optional calls and replacer groups
 
 1,158 of 1,177 tests that pass in Node also pass compiled (98.4%), up from 1,140. The run takes 142 s with `JOBS=2`.

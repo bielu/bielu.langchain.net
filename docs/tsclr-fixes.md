@@ -549,6 +549,15 @@ Each section has the title and description for its pull request.
 > - A call whose callee is an optional member and which is itself optional (`iss.inst?._zod.def?.error?.(iss)`, zod's `finalizeIssue`) was lowered as if only the member were optional, so a missing `error` was called: "undefined is not a function". Every zod v4 validation failure went through it. The call now also checks the callee.
 > - The function given to `String.prototype.replace` with a regular expression got `(match, offset, string)`; it now gets `(match, ...groups, offset, string)` as in the specification (a group that did not take part is undefined). Seen in `map_keys` (`key.replace(/_+([a-z0-9])/g, (_, c) => c.toUpperCase())`). Named-group objects are not passed yet.
 
+### 63. import("x") of a module that is part of the compilation
+
+- **Branch:** `fix/not-a-function-name` (09fb0b3)
+- **Ready:** yes
+- **Test:** `test/e2e/dynamic-import-linked.test.ts`
+
+> - `import("./x.js")` with a literal specifier always returned a promise that rejects ("Dynamic import is not supported by compiled code"). When the file is one of the compilation (the linker asks the resolver for kind `"dynamic"`), it now runs the module if it has not run and returns its namespace in a settled promise. A specifier that is computed, or a file that is not in the compilation, keeps the rejection. The namespace is built on each call, so two `import()` of the same module give equal values but not the same object.
+> - The build graph (`build/report/graph.mjs`) now follows `import()` edges: the two files that only an `import()` reaches (`js-sha256/hash.js` and `function_calling.js` of `@langchain/core`) are compiled with the rest.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.

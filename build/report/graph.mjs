@@ -78,7 +78,7 @@ function visit(file) {
     for (const { kind, specifier } of requests(file)) {
       const edge = { from: file, kind, specifier, ...(specifier === null ? {} : resolve(kind, specifier, file)) };
       edges.push(edge);
-      if (kind !== "dynamic" && edge.file) visit(edge.file);
+      if (edge.file) visit(edge.file);
     }
   }
   order.push(file);
@@ -112,8 +112,9 @@ for (const name of ROOTS) {
 // A program to compile with the SDK comes last, after everything it can import
 if (program) visit(path.resolve(program));
 
-// An import() target can be missing from the static graph; it is only listed
-const dynamicOnly = [...new Set(edges.filter(e => e.kind === "dynamic" && e.file && !seen.has(e.file)).map(e => e.file))];
+// Files that only an import() asks for: they are in the graph, but a program could run without them
+const staticTargets = new Set(edges.filter(e => e.kind !== "dynamic" && e.file).map(e => e.file));
+const dynamicOnly = [...new Set(edges.filter(e => e.kind === "dynamic" && e.file && !staticTargets.has(e.file)).map(e => e.file))];
 
 /** Optional peers that are not installed are expected; anything else is a gap */
 function isOptionalPeer(edge) {
@@ -167,7 +168,7 @@ const report = [
   table(["Kind", "Count"], [
     ["`import` and `export from`, followed", followed("import")],
     ["`require()`, followed", followed("require")],
-    ["`import()`, recorded but not followed", followed("dynamic")],
+    ["`import()`, followed", followed("dynamic")],
     ["Node built-ins", edges.filter(e => e.builtin).length],
     ["Optional peer dependencies, not installed", optional.length],
     ["Computed specifiers, which cannot be followed", nonLiteral.length],
