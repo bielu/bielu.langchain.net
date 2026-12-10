@@ -4,5 +4,5 @@
 <text x="12" y="55">Files that build</text><rect x="190" y="42" width="300" height="18" rx="4" fill="#d0d7de"/><rect x="190" y="42" width="300" height="18" rx="4" fill="#2da44e"/><text x="502" y="55">100% (1090 of 1090), 9 with stand-ins</text>
 <text x="12" y="85">Packages that build whole</text><rect x="190" y="72" width="300" height="18" rx="4" fill="#d0d7de"/><rect x="190" y="72" width="300" height="18" rx="4" fill="#2da44e"/><text x="502" y="85">100% (22 of 22), 2 with stand-ins</text>
 <text x="12" y="115">Modules that load</text><rect x="190" y="102" width="300" height="18" rx="4" fill="#d0d7de"/><rect x="190" y="102" width="300" height="18" rx="4" fill="#2da44e"/><text x="502" y="115">100% (788 of 788)</text>
-<text x="12" y="145">Core tests that pass compiled</text><rect x="190" y="132" width="300" height="18" rx="4" fill="#d0d7de"/><rect x="190" y="132" width="297" height="18" rx="4" fill="#2da44e"/><text x="502" y="145">99% (1166 of 1177)</text>
+<text x="12" y="145">Core tests that pass compiled</text><rect x="190" y="132" width="300" height="18" rx="4" fill="#d0d7de"/><rect x="190" y="132" width="297" height="18" rx="4" fill="#2da44e"/><text x="502" y="145">99% (1167 of 1177)</text>
 </svg>
