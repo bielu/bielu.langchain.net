@@ -107,6 +107,15 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Twenty-fourth measurement: finally and const names
+
+1,171 of 1,177 tests that pass in Node also pass compiled (99.5%), unchanged. The run takes 143 s with `JOBS=2`.
+
+- **`Promise.prototype.finally` awaits its callback's result** (item 71) and **a class constructor starts with its own const names** (item 72, a field initializer such as `name = fake-${n++}` threw "Assignment to constant variable"). Both are spec fixes with a test each; neither moved a test.
+- **What is left (6 tests), all of them timing:** the run collector and `decisions` base read a callback handler's effect right after an `await` and see 0 where Node sees 1; the LLM cache emits an `on_llm_stream` event Node does not; three tests time out (`streamEvents` abort and errors, a streamed JSON diff).
+- **What was checked for the timing:** the tick counts of 36 promise shapes match Node (`await`, `then` chains, `finally`, `race`, `all`, `allSettled`, `any`, thenables, `new Promise`, nested async calls), p-queue's job order and idleness, and the handler order of a callback manager with one or two handlers. The two that differ are `for await` over an async generator (5 ticks, Node 4) and the native async path. A probe that asks a manager for its two handlers' effects with an extra `.then` between the calls still shows 0 where Node shows 1, so the gap is in a shape not yet isolated.
+- **Tooling:** `SHOW_IL=<regex> IL_LINES=<n> sh build/conformance/probe.sh <dir>` prints the IL of a probe's methods that match, to see what the compiler emitted.
+
 ## Twenty-third measurement: strictNullChecks
 
 1,171 of 1,177 tests that pass in Node also pass compiled (99.5%), up from 1,169. The run takes 142 s with `JOBS=2`.

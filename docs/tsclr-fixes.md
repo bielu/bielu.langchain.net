@@ -614,6 +614,22 @@ Each section has the title and description for its pull request.
 
 > - A compilation with any `.js` input ran TypeScript without `strict`, so `number | null` and `number | undefined` were read as `number`, and the emitter handled such a value as a double: `null` came back as 0 and `undefined` as NaN. `z.number().nullable().transform((v) => v).parse(null)` gave 0, which turned `confidence: null` into `confidence: 0` in `parseClassifierResponse`. `strictNullChecks` is now on for every compilation (`strict` stays off for JS), so such a union stays dynamic. The IL of the SDK changes: values that were typed as numbers by that collapse are now dynamic.
 
+### 71. Promise.prototype.finally awaits its callback's result
+
+- **Branch:** `fix/not-a-function-name` (46c7b4b)
+- **Ready:** yes
+- **Test:** `test/e2e/promise-tick-counts.test.ts` (two cases and three value checks added)
+
+> - `p.finally(f)` was `then` with callbacks that called `f` and passed the value on directly. Spec §27.2.5.3 wraps `f`'s result in a promise and passes the value on from its `then`, so a `finally` takes five ticks in Node (`await leaf().finally(() => {})`) and took three here. A callback that returns a promise now also delays the value until it settles. The values and reasons still pass through, and a throwing callback replaces them. p-queue, which LangChain's callbacks run on, uses `finally`.
+
+### 72. A class constructor does not inherit the const names of what was emitted before it
+
+- **Branch:** `fix/not-a-function-name` (28e8e8f)
+- **Ready:** yes
+- **Test:** `test/e2e/const-names-do-not-leak-between-modules.test.ts`
+
+> - The emitter kept the names of `const` declarations in a set that a function resets on entry, but a class's `$new_X` method did not reset it. A field initializer or constructor body that assigned to a module-level `let n` threw `TypeError: Assignment to constant variable 'n'` whenever a `const n` had been emitted earlier (the module's own init, or another module). A test double with a field like `name = fake-${n++}` is a common shape. The set is now fresh for the constructor and restored after it, and reset at the start of each module.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
