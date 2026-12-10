@@ -523,6 +523,23 @@ Each section has the title and description for its pull request.
 
 > - `JSON.stringify` ignored `toJSON`, the replacer (function or list of keys) and the indent argument, wrote a `Date` as `{}` and a `String` object as `{"length":1}`, listed symbol keys, and had no cycle check: a circular object overflowed the stack and stopped the runtime (the four `load()` crash tests). It now follows ES §25.5.2: `toJSON`, replacer, gap, wrapper objects, symbols and functions left out, `TypeError: Converting circular structure to JSON` for a cycle, and a BigInt throws. `JSON.parse` takes a reviver, accepts nesting past 64 levels, and throws a real `SyntaxError`.
 
+### 60. Runaway recursion is a RangeError, not the end of the process
+
+- **Branch:** `fix/not-a-function-name` (fc3075a)
+- **Ready:** yes, with one gap (below)
+- **Test:** `test/e2e/stack-overflow-range-error.test.ts`
+
+> - A function that calls itself without end overflowed the .NET stack and stopped the process, where Node throws `RangeError: Maximum call stack size exceeded`, which LangChain relies on (`escapeIfNeeded` in `load()` recurses on a circular object and the caller catches the error). `JSFunction` now counts the depth of calls (`JSFunction.MaxCallDepth`, 3000 by default; a host that runs scripts on a thread with a large stack can raise it) and also checks the room left on the stack. The depth is capped well before the stack ends because a catch block runs on top of the frames it caught.
+> - **Not covered:** a function with typed number parameters that calls itself is compiled to a direct `$fast` variant that does not go through `JSFunction.Call`, so it still overflows. The check would have to be emitted in that variant's prologue.
+
+### 61. WeakSet did not find the objects it held; WeakMap keyed by a hash code
+
+- **Branch:** `fix/not-a-function-name` (319203b)
+- **Ready:** yes
+- **Test:** `test/e2e/weakset-identity.test.ts`
+
+> - `WeakSet` stored the hash code of the *boxed* value, which is new on every call, so `has` was false for an object that had been added. `load()`'s cycle check (`pathSet.has(value)`) never fired and the recursion ran until the stack gave out (item 60 turns that into a RangeError; with this fix there is no recursion). `WeakMap` used the identity hash code of the object, which two objects can share (about 26 bits), and held its keys strongly. Both now use `ConditionalWeakTable`, keyed by the object.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
