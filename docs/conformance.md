@@ -92,6 +92,13 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **`Object.defineProperty` turns an accessor into a data property** (item 52): zod's lazy properties replace a getter by its value; every read after the first gave undefined, so an object with a missing optional key failed to parse (`reading 'def'`, 18 tests).
 - **Most frequent causes now:** `Error` subclass that sets `this.name` (6), 6 tests that crash or hang the runtime, `expected false to be true` (6), `undefined is not a function` (3 + 4), the stream bridge returning its `_buffer` (3 + 2), `reading 'additional_kwargs'` (3), `Dynamic import is not supported` (3), 3 timeouts, the tool-call stream (2 + 2).
 
+## Tenth measurement: errors
+
+1,079 of 1,177 tests that pass in Node also pass compiled (91.7%), up from 1,069. The run takes 172 s with `JOBS=2`.
+
+- **`Error.prototype` has writable `name` and `message`, and a generic `toString`** (item 53): the `LangChainError` subclasses set `name` on a prototype or as a field; the 6 `Cannot assign to read only property 'name'` failures and a few `String(error)` ones are gone (10 tests).
+- **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` (3 + 4), the stream bridge returning its `_buffer` (3 + 2), `reading 'additional_kwargs'` (3), `Dynamic import is not supported` (3), 3 timeouts, the tool-call stream (2 + 2).
+
 ## What stops the compiled tests (first measurement; the items still open are in the second)
 
 Seen in the first differences, each a defect of the compiler or the runtime, not of the library. They are the next causes to take, in this order:

@@ -1,17 +1,13 @@
+class E1 extends Error { name = "E1"; }
+class E5 extends Error { readonly_ = 1; constructor(m) { super(m); } }
+class Base extends Error {}
+class E6 extends Base { name = "E6"; constructor(m) { super(m); this.q = 2; } }
+function t(n, f) { try { console.log(n, f()); } catch (e) { console.log(n, "ERR", e.message); } }
 function run() {
-  const breaker = { configurable: true, get() { return undefined; } };
-  const proto = {};
-  Object.defineProperty(proto, "k", { configurable: true, get() {
-    Object.defineProperty(this, "k", breaker);
-    const value = "computed";
-    Object.defineProperty(this, "k", { configurable: true, writable: true, value });
-    return value;
-  } });
-  const o = Object.create(proto);
-  console.log(o.k, o.k, typeof o.k);
-  const p = {};
-  Object.defineProperty(p, "x", { configurable: true, get() { return 1; } });
-  Object.defineProperty(p, "x", { configurable: true, writable: true, value: 2 });
-  console.log(p.x, JSON.stringify(Object.getOwnPropertyDescriptor(p, "x")));
+  t("field", () => { const e = new E1("x"); return [e.name, e.message]; });
+  t("fieldMid", () => { const e = new E6("x"); return [e.name, e.message, e.q]; });
+  t("protoSet", () => { function F() {} F.prototype = Object.create(Error.prototype); F.prototype.name = "F"; return new F().name; });
+  t("errProtoDesc", () => { const d = Object.getOwnPropertyDescriptor(Error.prototype, "name"); return [d && d.writable, d && d.value]; });
+  t("toString", () => String(new Error("m")) + "|" + new E1("x").toString());
 }
 run();

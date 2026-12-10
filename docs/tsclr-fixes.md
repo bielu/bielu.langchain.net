@@ -465,6 +465,15 @@ Each section has the title and description for its pull request.
 
 > - Defining a value on a property that had a getter kept the getter and ignored the value. zod 4's lazy properties (`defineLazyInternal`) replace the getter by the computed value this way, so every read after the first returned undefined: `optin` of a schema read as undefined, and parsing an object with a missing optional key failed (`reading 'def'` in `finalizeIssue`, 18 conformance tests). The getter and setter are now dropped, the value is set, `writable` is false unless given, and `enumerable` and `configurable` are kept unless given (§9.1.6.3).
 
+### 53. `Error.prototype` had no writable `name` and `message`, and `toString` only worked on native errors
+
+- **Branch:** `fix/not-a-function-name` (4a47d79)
+- **Ready:** yes
+- **Test:** `test/e2e/error-subclass-name.test.ts`
+
+> - The error classes exported their C# `Name`, `Message`, `Stack` and `Cause` as getter-only accessors on the prototype, so `SomeError.prototype.name = "X"` failed with "Cannot assign to read only property 'name'" (6 conformance tests: `LangChainError` subclasses). `Error.prototype.name` and `message` are now writable, non-enumerable data properties (`name` is the class's own name on `TypeError.prototype` and the others), as in the language. The instance still gets its own `name`, `message` and `stack`.
+> - `Error.prototype.toString` was a C# method on the native instance, so `String(e)` of an error made by a class that extends Error gave undefined. It is now the generic one (§20.5.3.4) that reads `name` and `message` from `this`.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
