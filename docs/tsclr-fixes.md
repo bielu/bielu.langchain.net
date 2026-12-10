@@ -598,6 +598,14 @@ Each section has the title and description for its pull request.
 
 > - `new Error()` defined an own `message` of the empty string, which hid a `message` getter on the prototype of a class that extends Error and calls `super()` with no argument. Spec §20.5.1.1 creates the own property only when the message is not undefined. zod 3's `ZodError` does exactly this, so `error.message` was empty and a tool's "Details:" lost its issues. `new Error("")` still has an own empty message.
 
+### 69. An optional chain short-circuits as a whole
+
+- **Branch:** `fix/not-a-function-name` (43687a3)
+- **Ready:** yes
+- **Test:** `test/e2e/optional-chain-short-circuit.test.ts`
+
+> - `a?.b.c.d` lowered the `?.` link only: when `a` was nullish the link gave undefined and the links after it ran on that (`Cannot read properties of undefined (reading 'd')`). Spec §13.3.9 skips the rest of the chain. The links that follow (`.c`, `[k]`, `.f(x)`, `?.(x)`) are now applied inside the null check, and a parenthesized chain still ends it (`(a?.b).c` throws, as in Node). zod 4's `objectProcessor` reads `def.catchall?._zod.def.type`, so every `toJSONSchema` of an object failed. This is item 62 for the links after the first.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.

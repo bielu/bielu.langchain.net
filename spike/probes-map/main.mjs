@@ -1,8 +1,15 @@
-import { z } from "zod/v4";
-import { z as z3 } from "zod/v3";
-async function run() {
-  try { await z.object({ location: z.string() }).parseAsync({ location: 8 }); } catch (e) { console.log("v4", e.constructor.name, JSON.stringify(e.message).slice(0, 120), Object.keys(e).join(","), Object.getOwnPropertyNames(e).join(",")); }
-  try { z.object({ location: z.string() }).parse({ location: 8 }); } catch (e) { console.log("v4 sync", JSON.stringify(e.message).slice(0, 120)); }
-  try { z3.object({ location: z3.string() }).parse({ location: 8 }); } catch (e) { console.log("v3", e.constructor.name, JSON.stringify(e.message).slice(0, 120)); }
+function run() {
+  const none = undefined;
+  const some = { b: { c: { d: 4 }, f(x) { return { g: x + 1 }; }, arr: [1, 2] } };
+  const calls = [];
+  const spy = { get b() { calls.push("b"); return { c: 1 }; } };
+  const out = [];
+  const t = (f) => { try { out.push(String(f())); } catch (e) { out.push("throws"); } };
+  t(() => none?.b.c.d); t(() => some?.b.c.d); t(() => none?.["b"].c); t(() => some?.["b"].c.d);
+  t(() => none?.b.f(1)); t(() => some?.b.f(1).g); t(() => none?.b.f(1).g); t(() => none?.b.f?.(1).g);
+  t(() => some?.b.nope?.(1)); t(() => none?.b.arr[0]); t(() => some?.b.arr[1]); t(() => (none?.b).c);
+  t(() => none?.b.c ?? "dflt"); t(() => spy?.b.c); t(() => none?.b?.c.d); t(() => some.b?.c.d); t(() => some.x?.c.d);
+  out.push(calls.join(","));
+  console.log(out.join("|"));
 }
 run();

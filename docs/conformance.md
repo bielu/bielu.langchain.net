@@ -107,6 +107,13 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Twenty-second measurement: optional chains
+
+1,169 of 1,177 tests that pass in Node also pass compiled (99.3%), up from 1,168. The run takes 141 s with `JOBS=2`.
+
+- **An optional chain short-circuits as a whole** (item 69): `def.catchall?._zod.def.type` read `.def` of undefined, so zod 4's `toJSONSchema` of any object failed. 1 test.
+- **What is left (8 tests):** the run collector and the LLM cache (the cached run emits an `on_llm_stream` event Node does not), three timeouts (`streamEvents` abort and errors, a streamed JSON diff), `reading 'usage_metadata'` (`decisions` base), the rate limit classifier, the `views` filter.
+
 ## Twenty-first measurement: Error without a message
 
 1,168 of 1,177 tests that pass in Node also pass compiled (99.2%), up from 1,167. The run takes 145 s with `JOBS=2`.
