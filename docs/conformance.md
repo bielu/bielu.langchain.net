@@ -84,6 +84,14 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **`super.x` in a getter or setter** (item 50): `AIMessage.contentBlocks` read `super.contentBlocks`, whose getter ran with the parent's prototype as `this`. All the `reading 'map'` failures in the block translators are gone (12 tests).
 - **Most frequent causes now:** `[object Object] is not a function` (13), `expected false to be true` (7), `decisions` depth (6 + 5), `Error` subclass that sets `this.name` (6), 6 tests that crash or hang the runtime, the stream bridge returning its `_buffer` (3 + 2), `reading 'additional_kwargs'` (3), `Dynamic import is not supported` (3), `undefined is not a function` (3), `$newTarget is not defined` (2 + 2).
 
+## Ninth measurement: zod without code generation
+
+1,069 of 1,177 tests that pass in Node also pass compiled (90.8%), up from 1,046. The run takes 203 s with `JOBS=2`.
+
+- **`Function(...)` throws an `EvalError`** (item 51): zod 4 probes `new Function("")`, believed it worked and then failed in `Doc.compile` (13 tests, `[object Object] is not a function`). It now takes its path without generated code, which exposed the next fault.
+- **`Object.defineProperty` turns an accessor into a data property** (item 52): zod's lazy properties replace a getter by its value; every read after the first gave undefined, so an object with a missing optional key failed to parse (`reading 'def'`, 18 tests).
+- **Most frequent causes now:** `Error` subclass that sets `this.name` (6), 6 tests that crash or hang the runtime, `expected false to be true` (6), `undefined is not a function` (3 + 4), the stream bridge returning its `_buffer` (3 + 2), `reading 'additional_kwargs'` (3), `Dynamic import is not supported` (3), 3 timeouts, the tool-call stream (2 + 2).
+
 ## What stops the compiled tests (first measurement; the items still open are in the second)
 
 Seen in the first differences, each a defect of the compiler or the runtime, not of the library. They are the next causes to take, in this order:

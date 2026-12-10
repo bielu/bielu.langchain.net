@@ -449,6 +449,22 @@ Each section has the title and description for its pull request.
 
 > - `super.prop` was rewritten to `$super.prototype.prop`, so a getter there ran with the prototype as `this` (`this.content` undefined: `AIMessage.contentBlocks` failed with `reading 'map'`, 13 conformance tests). A module class's own getters and setters were also not rewritten at all (`super is not defined`). Reads now compile to `Reflect.get(parent, key, this)` and `super.x = v` to `Reflect.set(parent, key, v, this)`, for instance and static members; `Reflect.get` and `Reflect.set` honour their receiver (new `JSObject.GetWithReceiver` / `SetWithReceiver`). Compound assignment to `super.x` is not covered.
 
+### 51. `Function(...)` returned nothing; it now throws an EvalError
+
+- **Branch:** `fix/not-a-function-name` (065a2cf)
+- **Ready:** yes
+- **Test:** `test/e2e/function-constructor.test.ts`
+
+> - `new Function("a", "return a")` and `Function("...")` returned undefined (or an empty object under `new`), so a library that probes for it believed code generation worked and then failed with "[object Object] is not a function". zod 4 does exactly that (`allowsEval`, then `new Function` in `Doc.compile`): 13 conformance tests. Compiled code cannot compile source text at run time, so the constructor now throws an `EvalError`, as a host that forbids it does (a content security policy); zod then takes its path without generated code. Real support would need the compiler at run time.
+
+### 52. `Object.defineProperty` could not turn an accessor into a data property
+
+- **Branch:** `fix/not-a-function-name` (4b35961)
+- **Ready:** yes
+- **Test:** `test/e2e/define-property-accessor-to-data.test.ts`
+
+> - Defining a value on a property that had a getter kept the getter and ignored the value. zod 4's lazy properties (`defineLazyInternal`) replace the getter by the computed value this way, so every read after the first returned undefined: `optin` of a schema read as undefined, and parsing an object with a missing optional key failed (`reading 'def'` in `finalizeIssue`, 18 conformance tests). The getter and setter are now dropped, the value is set, `writable` is false unless given, and `enumerable` and `configurable` are kept unless given (§9.1.6.3).
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.

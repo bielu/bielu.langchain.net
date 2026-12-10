@@ -1,8 +1,17 @@
-class A { constructor() { this.content = [1, 2]; } get cb() { return this.content.length; } m() { return this.content.length; } }
-class B extends A { get cb() { return super.cb + 100; } m() { return super.m() + 100; } }
 function run() {
-  const b = new B();
-  console.log("method", b.m());
-  try { console.log("getter", b.cb); } catch (e) { console.log("getter ERR", e.message); }
+  const breaker = { configurable: true, get() { return undefined; } };
+  const proto = {};
+  Object.defineProperty(proto, "k", { configurable: true, get() {
+    Object.defineProperty(this, "k", breaker);
+    const value = "computed";
+    Object.defineProperty(this, "k", { configurable: true, writable: true, value });
+    return value;
+  } });
+  const o = Object.create(proto);
+  console.log(o.k, o.k, typeof o.k);
+  const p = {};
+  Object.defineProperty(p, "x", { configurable: true, get() { return 1; } });
+  Object.defineProperty(p, "x", { configurable: true, writable: true, value: 2 });
+  console.log(p.x, JSON.stringify(Object.getOwnPropertyDescriptor(p, "x")));
 }
 run();
