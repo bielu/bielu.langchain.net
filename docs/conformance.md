@@ -107,6 +107,57 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Twenty-fifth measurement: a function named hasOwnProperty
+
+1,172 of 1,177 tests that pass in Node also pass compiled (99.6%). The run takes 145 s with `JOBS=2`.
+
+- **Fixed (item 73):** the compiler looked a callee's name up in a plain object of runtime helpers, so a call to the module's own `hasOwnProperty`, `toString` or `valueOf` found the method of `Object.prototype`, emitted nothing and left an invalid program. The JSON diff helper `fast-json-patch` has a `hasOwnProperty` function, so "parses streamed JSON diff" crashed. It passes now.
+- **Left (5 tests):** the run collector and `decisions` base read a callback handler's effect right after an `await` (0 where Node has 1); the LLM cache emits an `on_llm_stream` event Node does not (3 events, Node 2); `streamEvents` abort-after-break and error handling time out.
+
+## Twenty-fourth measurement: finally and const names
+
+1,171 of 1,177 tests that pass in Node also pass compiled (99.5%), unchanged. The run takes 143 s with `JOBS=2`.
+
+- **`Promise.prototype.finally` awaits its callback's result** (item 71) and **a class constructor starts with its own const names** (item 72, a field initializer such as `name = fake-${n++}` threw "Assignment to constant variable"). Both are spec fixes with a test each; neither moved a test.
+- **What is left (6 tests), all of them timing:** the run collector and `decisions` base read a callback handler's effect right after an `await` and see 0 where Node sees 1; the LLM cache emits an `on_llm_stream` event Node does not; three tests time out (`streamEvents` abort and errors, a streamed JSON diff).
+- **What was checked for the timing:** the tick counts of 36 promise shapes match Node (`await`, `then` chains, `finally`, `race`, `all`, `allSettled`, `any`, thenables, `new Promise`, nested async calls), p-queue's job order and idleness, and the handler order of a callback manager with one or two handlers. The two that differ are `for await` over an async generator (5 ticks, Node 4) and the native async path. A probe that asks a manager for its two handlers' effects with an extra `.then` between the calls still shows 0 where Node shows 1, so the gap is in a shape not yet isolated.
+- **Tooling:** `SHOW_IL=<regex> IL_LINES=<n> sh build/conformance/probe.sh <dir>` prints the IL of a probe's methods that match, to see what the compiler emitted.
+
+## Twenty-third measurement: strictNullChecks
+
+1,171 of 1,177 tests that pass in Node also pass compiled (99.5%), up from 1,169. The run takes 142 s with `JOBS=2`.
+
+- **A nullable number in a JS file is not a double** (item 70): a compilation with a `.js` input ran TypeScript without `strict`, so `number | null` was `number` and `null` came back as 0 (`confidence: null` became `confidence: 0`). 2 tests (the `views` filter and the rate limit classifier).
+- **What is left (6 tests):** the run collector and the LLM cache (the cached run emits an `on_llm_stream` event Node does not), three timeouts (`streamEvents` abort and errors, a streamed JSON diff) and `reading 'usage_metadata'` (`decisions` base).
+
+## Twenty-second measurement: optional chains
+
+1,169 of 1,177 tests that pass in Node also pass compiled (99.3%), up from 1,168. The run takes 141 s with `JOBS=2`.
+
+- **An optional chain short-circuits as a whole** (item 69): `def.catchall?._zod.def.type` read `.def` of undefined, so zod 4's `toJSONSchema` of any object failed. 1 test.
+- **What is left (8 tests):** the run collector and the LLM cache (the cached run emits an `on_llm_stream` event Node does not), three timeouts (`streamEvents` abort and errors, a streamed JSON diff), `reading 'usage_metadata'` (`decisions` base), the rate limit classifier, the `views` filter.
+
+## Twenty-first measurement: Error without a message
+
+1,168 of 1,177 tests that pass in Node also pass compiled (99.2%), up from 1,167. The run takes 145 s with `JOBS=2`.
+
+- **An `Error` given no message has no own `message`** (item 68): zod 3's `ZodError` supplies `message` as a prototype getter, and the empty own property hid it. 1 test (tool error details).
+- **What is left (9 tests):**
+  - **Run collector and LLM cache:** the cached run emits an `on_llm_stream` event Node does not (3 events, not 2). It passes the `runInfoMap.size === 1` check in `onLLMNewToken` (the size reads 1) and still emits, and the same check works in a copy of the code. The run collector test reads 0 where it expects 1.
+  - **Three timeouts:** `streamEvents` abort and errors, and a streamed JSON diff.
+  - **`usage_metadata`:** `reading 'usage_metadata'` of undefined (`decisions` base).
+  - **Zod `$ref`:** `reading 'def'`.
+  - **Singles:** the rate limit classifier, the `views` filter.
+
+## Twentieth measurement: microtask ticks
+
+1,167 of 1,177 tests that pass in Node also pass compiled (99.2%), up from 1,166. The run takes 146 s with `JOBS=2`.
+
+- **A promise reaction takes the number of ticks it takes in Node** (item 67). Every `await` took one tick more, and following a promise one less. LangChain runs callback handlers on a concurrency-1 queue, and a test that reads a handler's effect right after an await saw 0 where Node saw 1. 1 test (`decisions` base); the same cause may sit behind the others that read a callback's effect (the run collector, the LLM cache), which still fail.
+- **Tried and dropped:** restoring `process.env` after each file (compiled files share a process, Node's do not). It did not change a result and it stopped a shard, so it is not in the harness.
+- **`FILES=<regex>`** runs only the files whose path matches (`build/conformance/filter.mjs`), to look at one file or a few that may interact.
+- **What is left (10 tests):** the run collector and the LLM cache (a run count 3 against 2), `reading 'usage_metadata'`, 3 timeouts (`streamEvents` abort and errors, a streamed JSON diff), `reading 'def'` in zod's `$ref` schemas, and singles (tool error details, the rate limit classifier, the `views` filter).
+
 ## Nineteenth measurement: parse functions, accessors and holes
 
 1,166 of 1,177 tests that pass in Node also pass compiled (99.1%), up from 1,162. The run takes 143 s with `JOBS=2`.

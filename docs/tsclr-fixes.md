@@ -582,6 +582,62 @@ Each section has the title and description for its pull request.
 
 > - `delete a[i]` returned true and kept the element. Arrays now track indices with no element (after `delete`, after `length` grows, past the end when a larger index is written): `i in a`, `Object.keys` and for-in leave them out, and `forEach`, `map`, `filter`, `some`, `every` and `reduce` skip them (`map` keeps the hole). `mustache` deletes the tokens of a line that holds only a section tag, so every section tag left a blank line in a prompt. `indexOf`, `find`, `sort`, `slice` and `concat` do not treat holes specially yet.
 
+### 67. Promise reactions take the same number of microtask ticks as in Node
+
+- **Branch:** `fix/not-a-function-name` (8beb4f0)
+- **Ready:** yes
+- **Test:** `test/e2e/promise-tick-counts.test.ts`
+
+> - A reaction on a pending promise went through a .NET `Task.ContinueWith` hop, so every `await` took one tick more than in Node (`await leaf()` 3 ticks, Node 2; a `.then` chain 7, Node 4), and following a promise took one tick less than the spec (`return promise` in an async function 2, Node 3). Reactions now wait in a list and are queued as microtasks when the promise settles, and resolving with a promise calls its `then` from a microtask (§27.2.2.2). Twelve cases match Node's counts. Code that races a queue of callbacks depends on this: LangChain runs callback handlers on a concurrency-1 `p-queue`, and a test that checks a handler's effect right after an await saw 0 where Node saw 1 (`decisions` base, the run collector, the LLM cache). Not matched: `for await` over an async generator takes 7 ticks (Node 6, from Babel's generator helper), and the native async path printed nothing for the test program.
+
+### 68. An Error given no message has no own message property
+
+- **Branch:** `fix/not-a-function-name` (03fee8d)
+- **Ready:** yes
+- **Test:** `test/e2e/error-message-getter-on-subclass.test.ts`
+
+> - `new Error()` defined an own `message` of the empty string, which hid a `message` getter on the prototype of a class that extends Error and calls `super()` with no argument. Spec §20.5.1.1 creates the own property only when the message is not undefined. zod 3's `ZodError` does exactly this, so `error.message` was empty and a tool's "Details:" lost its issues. `new Error("")` still has an own empty message.
+
+### 69. An optional chain short-circuits as a whole
+
+- **Branch:** `fix/not-a-function-name` (43687a3)
+- **Ready:** yes
+- **Test:** `test/e2e/optional-chain-short-circuit.test.ts`
+
+> - `a?.b.c.d` lowered the `?.` link only: when `a` was nullish the link gave undefined and the links after it ran on that (`Cannot read properties of undefined (reading 'd')`). Spec §13.3.9 skips the rest of the chain. The links that follow (`.c`, `[k]`, `.f(x)`, `?.(x)`) are now applied inside the null check, and a parenthesized chain still ends it (`(a?.b).c` throws, as in Node). zod 4's `objectProcessor` reads `def.catchall?._zod.def.type`, so every `toJSONSchema` of an object failed. This is item 62 for the links after the first.
+
+### 70. A nullable number in a JS file is not a double
+
+- **Branch:** `fix/not-a-function-name` (50a2823)
+- **Ready:** yes
+- **Test:** `test/e2e/js-nullable-number-param.test.ts`
+
+> - A compilation with any `.js` input ran TypeScript without `strict`, so `number | null` and `number | undefined` were read as `number`, and the emitter handled such a value as a double: `null` came back as 0 and `undefined` as NaN. `z.number().nullable().transform((v) => v).parse(null)` gave 0, which turned `confidence: null` into `confidence: 0` in `parseClassifierResponse`. `strictNullChecks` is now on for every compilation (`strict` stays off for JS), so such a union stays dynamic. The IL of the SDK changes: values that were typed as numbers by that collapse are now dynamic.
+
+### 71. Promise.prototype.finally awaits its callback's result
+
+- **Branch:** `fix/not-a-function-name` (46c7b4b)
+- **Ready:** yes
+- **Test:** `test/e2e/promise-tick-counts.test.ts` (two cases and three value checks added)
+
+> - `p.finally(f)` was `then` with callbacks that called `f` and passed the value on directly. Spec §27.2.5.3 wraps `f`'s result in a promise and passes the value on from its `then`, so a `finally` takes five ticks in Node (`await leaf().finally(() => {})`) and took three here. A callback that returns a promise now also delays the value until it settles. The values and reasons still pass through, and a throwing callback replaces them. p-queue, which LangChain's callbacks run on, uses `finally`.
+
+### 72. A class constructor does not inherit the const names of what was emitted before it
+
+- **Branch:** `fix/not-a-function-name` (28e8e8f)
+- **Ready:** yes
+- **Test:** `test/e2e/const-names-do-not-leak-between-modules.test.ts`
+
+> - The emitter kept the names of `const` declarations in a set that a function resets on entry, but a class's `$new_X` method did not reset it. A field initializer or constructor body that assigned to a module-level `let n` threw `TypeError: Assignment to constant variable 'n'` whenever a `const n` had been emitted earlier (the module's own init, or another module). A test double with a field like `name = fake-${n++}` is a common shape. The set is now fresh for the constructor and restored after it, and reset at the start of each module.
+
+### 73. A call to a function named like an Object.prototype method emitted no code
+
+- **Branch:** `fix/not-a-function-name` (9633129)
+- **Ready:** yes
+- **Test:** `test/e2e/call-named-like-object-prototype-method.test.ts`
+
+> - `emitCall` looked the callee's name up in a plain object of runtime helpers, so a call to the module's own function named `hasOwnProperty`, `toString`, `valueOf` or `constructor` found the method of `Object.prototype` there, ran it instead of emitting a call, and left the stack empty: the method failed as "invalid program". `fast-json-patch` (the JSON diff parser of `@langchain/core`) has a `hasOwnProperty` helper, so a streamed JSON diff crashed. The lookup is now for own keys only.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.

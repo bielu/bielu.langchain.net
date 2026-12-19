@@ -38,6 +38,8 @@ HEAP=$(( ${MEM_MB:-7000} / JOBS ))
 : > /tmp/node.txt; : > /tmp/net.txt; : > /tmp/failures.txt
 rm -rf /tmp/shard-* /tmp/s
 mkdir -p /tmp/s
+# FILES=<regex>: run only the files whose path matches (to look at one file, or at a few that may interact)
+[ -n "$FILES" ] && node /conformance/filter.mjs $A/index.json
 split -n l/${SHARDS:-4} -d /tmp/included.txt /tmp/shard-
 
 run_shard() {
