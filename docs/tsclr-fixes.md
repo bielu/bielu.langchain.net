@@ -638,6 +638,31 @@ Each section has the title and description for its pull request.
 
 > - `emitCall` looked the callee's name up in a plain object of runtime helpers, so a call to the module's own function named `hasOwnProperty`, `toString`, `valueOf` or `constructor` found the method of `Object.prototype` there, ran it instead of emitting a call, and left the stack empty: the method failed as "invalid program". `fast-json-patch` (the JSON diff parser of `@langchain/core`) has a `hasOwnProperty` helper, so a streamed JSON diff crashed. The lookup is now for own keys only.
 
+### 74. A constructor in a class expression read the arguments of the function around the class
+
+- **Branch:** `fix/not-a-function-name` (761e6e9)
+- **Ready:** yes
+- **Test:** `test/e2e/super-spread-arguments-class-expression.test.ts`
+
+> - A class expression is lowered to a function that declares the class. The closure analysis counted `this` as the constructor's own but not `arguments` or `new.target`, so it captured them from that function: `super(...arguments)` passed on the parent class instead of what the constructor was given. A class declaration was right. LangChain's `BaseTracer` has this shape.
+
+### 75. new Set and new Map read any iterable
+
+- **Branch:** `fix/not-a-function-name` (88d3c77)
+- **Ready:** yes
+- **Test:** `test/e2e/set-map-from-iterable.test.ts`
+
+> - `new Set(x)` was empty, with no error, when `x` was another set, a string, a generator or `map.keys()`: it called the iterator object as if it were its `next` method, inside a catch that dropped the error. `new Map(x)` read arrays only. Both now read any iterable and throw a TypeError for what is not one.
+
+### 76. A runtime method that throws, AbortSignal.any and abort reasons
+
+- **Branch:** `fix/not-a-function-name` (d0bbcac)
+- **Ready:** yes
+- **Tests:** `test/e2e/bound-method-throw-rejects-async-function.test.ts`, `test/e2e/abort-signal-any.test.ts`
+
+> - Methods of runtime classes are called through reflection, which wrapped what they threw in a `TargetInvocationException`: an async function that called `signal.throwIfAborted()` crashed its microtask instead of rejecting, and whoever awaited it hung. The exception now passes through as it is.
+> - `AbortSignal.any` is there, and gives the reason of the source signal itself. The default reasons of `abort()` and `timeout()` are errors named `AbortError` and `TimeoutError`, not strings.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
