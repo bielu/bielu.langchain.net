@@ -107,6 +107,23 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Twenty-ninth measurement: compiled once, and core complete
+
+Compiler e5bae7a, 19 December 2026:
+
+| Package | Pass in Node and compiled | Whole run |
+| --- | --- | --- |
+| `@langchain/core` | **1,495 of 1,495 (100%)** | 192 s |
+| `@langchain/langgraph` | **1,672 of 1,681 (99.5%)** | 177 s |
+| `@langchain/langgraph-checkpoint` | **148 of 148 (100%)** | 50 s |
+
+- **The compiler took twice as long per call of a method chain** (item 94). The object of `a.b()` is at two places in its tree and every pass visited both. LangGraph's tests build graphs with long chains: one part took 343 s to compile and takes 21 s now.
+- **The harness compiles once.** It built an assembly for each share of the test files, and each contained the same 800 library modules. Now there is one assembly (35 s to compile and 17 s to assemble for LangGraph), and `PARTS` processes share the running of the tests.
+- **A test gets the 30 s its package gives it**, not 5 s. The two retry tests of core wait 3 to 6 s at random, so they failed about one time in four.
+- **The process that was "killed" in the two sections below** was ended by the harness itself: the process stays alive after the last test, and the harness stopped it after 20 quiet seconds. It stops it right after the total now.
+- **Sharing one assembly found bugs.** A core test loads another build of the streams polyfill, a single function with one-letter names, and `pipeThrough` hung in it (items 95 to 97).
+- **LangGraph, what is left (9 tests; 8 in a second run):** all but one in `pregel.cancellation`, and "cancel inner node task on external timeout", all with limits of 5 to 10 ms. The compiled code is probably too slow for them.
+
 ## Twenty-eighth measurement: methods inside async functions
 
 Compiler 26cf0d8, 19 December 2026:

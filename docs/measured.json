@@ -1,4 +1,4 @@
 {
   "load": { "label": "Modules that load", "done": 788, "total": 788, "note": "spike/load, 17 packages; module start-up only" },
-  "behave": { "label": "Unit tests that pass compiled", "done": 3305, "total": 3316, "note": "build/conformance, tests of @langchain/core (1485 of 1488), @langchain/langgraph (1672 of 1680) and @langchain/langgraph-checkpoint (148 of 148) that pass in Node" }
+  "behave": { "label": "Unit tests that pass compiled", "done": 3315, "total": 3324, "note": "build/conformance, tests of @langchain/core (1495 of 1495), @langchain/langgraph (1672 of 1681) and @langchain/langgraph-checkpoint (148 of 148) that pass in Node" }
 }
