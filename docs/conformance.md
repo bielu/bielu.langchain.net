@@ -107,6 +107,25 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Twenty-seventh measurement: LangGraph
+
+The harness runs three packages now (19 December 2026, compiler 6e9d5cd):
+
+| Package | Pass in Node and compiled | Files converted |
+| --- | --- | --- |
+| `@langchain/langgraph` | **1,655 of 1,680 (98.5%)**, first run 1,284 (76.4%) | 79 of 83 |
+| `@langchain/core` | **1,484 of 1,487 (99.8%)** | 99 of 104 |
+| `@langchain/langgraph-checkpoint` | **145 of 148 (98.0%)** | 9 of 9 |
+
+- **Core is not worse than the 1,177 of 1,177 below.** The stand-in has mock functions and more matchers now, so about 310 more tests count. The three that fail: `TextEncoderStream` is missing (1), and two retry tests reach the 5 s limit that this run gives a test; whether they would pass with more time was not checked.
+- **What was fixed:** items 77 to 89 of the [fix list](tsclr-fixes.md). The largest for LangGraph: proxies of functions, generator functions, BigInt, live array iterators, and variables read only in a computed key or a field initializer.
+- **LangGraph, what is left (25 tests):** 23 are in `pregel.cancellation`.
+  - Some of those end a step after 10 ms and expect a node to have started by then. The order of events is the same as in Node in a probe; the compiled code is too slow (about 7 ms to the first node of a small graph once warm, under 1 ms in Node).
+  - 4 fail with "Invalid attempt to spread non-iterable instance" and 4 with a wrong final state. These are not explained by speed and have not been looked into.
+  - The other two, "pending writes resume" and "cancel inner node task on external timeout", have no known cause yet.
+- **Checkpoint, what is left (3 tests):** the JSON serializer's round trip of mixed data and of `DeltaSnapshot`. Not looked into.
+- **Limits:** results that depend on 10 ms differ between runs. One LangGraph shard's process was killed during the run and its result still came out complete; why is not known. Four LangGraph files are left out because what they import is not published (`pregel/debug`, `pregel/utils/config`, `pregel/write`, `tests/pregel.io`), tests that need SQLite are a gap, and 25 exports were restored for the tests.
+
 ## Twenty-sixth measurement: all of them
 
 **1,177 of 1,177 tests that pass in Node also pass compiled (100%)**, in two runs in a row. The run takes 125 s with `JOBS=2`.

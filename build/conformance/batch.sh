@@ -1,4 +1,4 @@
-# Every test file of @langchain/core, in Node and compiled. Output: the conformance summary.
+# Every test file of a package (PACKAGE, see packages.mjs; default core), in Node and compiled. Output: the conformance summary.
 T_LAST=$(date +%s)
 lap() { NOW=$(date +%s); echo "   [$((NOW - T_LAST))s] $1"; T_LAST=$NOW; }
 set -e
@@ -6,7 +6,7 @@ mkdir -p /tmp/sdk /tmp/app
 cp /build/report/package.json /build/report/package-lock.json /tmp/sdk/
 (cd /tmp/sdk && npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
 lap "npm ci"
-node /conformance/convert.mjs /work/tsclr/node_modules/typescript /work/langchainjs/libs/langchain-core/src /tmp/sdk
+node /conformance/convert.mjs /work/tsclr/node_modules/typescript ${PACKAGE:-core} /tmp/sdk
 A=/tmp/sdk/node_modules/_app
 cd $A
 # A file that does not run alone in Node under the stand-in has no baseline to compare with
@@ -47,7 +47,7 @@ run_shard() {
   T=$(date +%s)
   lap_s() { NOW=$(date +%s); echo "   [$((NOW - T))s] $id: $1"; T=$NOW; }
   echo "== $id: $(wc -l < $shard) files"
-  { for n in $(cat $shard); do echo "import \"./t/$n.mjs\";"; done; echo 'import { run } from "./shim.mjs"; run();'; } > $A/main-$id.mjs
+  { echo 'import "./setup.mjs";'; for n in $(cat $shard); do echo "import \"./t/$n.mjs\";"; done; echo 'import { run } from "./shim.mjs"; run();'; } > $A/main-$id.mjs
   node --experimental-import-meta-resolve /build/report/graph.mjs /tmp/sdk /work/tsclr/node_modules/typescript $d/graph.md $d/graph.json $A/main-$id.mjs
   lap_s "link the graph"
   (cd /tmp/sdk && timeout 600 node $A/main-$id.mjs) > $d/node.txt 2>&1 || true

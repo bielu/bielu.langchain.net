@@ -11,5 +11,8 @@ WORKDIR /work
 # Both are fetched at one commit, not cloned with their history.
 ARG LANGCHAIN_COMMIT=d3ab8fcc4e430c463e8d681e85280de7855ea1fe
 RUN git init -q langchainjs  && git -C langchainjs fetch -q --depth 1 https://github.com/langchain-ai/langchainjs $LANGCHAIN_COMMIT  && git -C langchainjs checkout -q FETCH_HEAD
-ARG TSCLR_COMMIT=d0bbcaccab4dabe4cd855a35d46efcba8c162e4f
+# The LangGraph tests (build/conformance): the commit tagged @langchain/langgraph@1.7.7, the version in build/report/package-lock.json
+ARG LANGGRAPH_COMMIT=2143e1d58a7ff5de754d6c4944e66e64f92e100d
+RUN git init -q langgraphjs  && git -C langgraphjs fetch -q --depth 1 https://github.com/langchain-ai/langgraphjs $LANGGRAPH_COMMIT  && git -C langgraphjs checkout -q FETCH_HEAD
+ARG TSCLR_COMMIT=6e9d5cd597e5046d6a21c2ce1fe32877f3f2d57c
 RUN git init -q tsclr  && git -C tsclr fetch -q --depth 1 https://github.com/bielu/TsClr $TSCLR_COMMIT  && git -C tsclr checkout -q FETCH_HEAD  && cd tsclr && npm install --ignore-scripts --no-audit --no-fund  && dotnet build src/TsClr.Extensions.PackageShims/TsClr.Extensions.PackageShims.csproj -c Release -v q
