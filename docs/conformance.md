@@ -107,6 +107,22 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Twenty-eighth measurement: methods inside async functions
+
+Compiler 26cf0d8, 19 December 2026:
+
+| Package | Pass in Node and compiled | Before |
+| --- | --- | --- |
+| `@langchain/langgraph` | **1,672 of 1,680 (99.5%)** | 1,655 |
+| `@langchain/core` | **1,485 of 1,488 (99.8%)** | 1,484 of 1,487 |
+| `@langchain/langgraph-checkpoint` | **148 of 148 (100%)** | 145 |
+
+- **Calls shared their variables (item 90).** The methods of a class or object made inside an async function kept their local variables, and sometimes `this`, in that function, so two calls at the same time overwrote each other's, without an error. "pending writes resume" found it: one node ended with the other node's error.
+- **Built-in prototypes had no `constructor` (item 91).** The checkpoint serializer writes `value.constructor.name`, so a set came back as a plain object. This was the cause of the 3 checkpoint tests and of 8 LangGraph tests, among them those the section below lists as "not explained by speed".
+- **LangGraph, what is left (8 tests):** 7 in `pregel.cancellation` and "cancel inner node task on external timeout". They use limits of 5 to 10 ms and the compiled code is probably too slow for them (about 5 ms to the first node of a small graph once warm, under 1 ms in Node). That was not confirmed for each test, and which ones fail differs between runs.
+- **Core, what is left (3 tests):** `TextEncoderStream` is missing (1), and two retry tests reach the 5 s limit. Which retry tests do differs between runs.
+- **Limits:** one LangGraph shard's process was killed again after its tests had finished; why is not known.
+
 ## Twenty-seventh measurement: LangGraph
 
 The harness runs three packages now (19 December 2026, compiler 6e9d5cd):
