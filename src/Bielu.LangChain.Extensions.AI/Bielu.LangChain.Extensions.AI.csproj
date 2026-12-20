@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Optional: connects the library to Microsoft.Extensions.AI. Bielu.LangChain itself must not reference that -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
+    <ProjectReference Include="..\Bielu.LangChain\Bielu.LangChain.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -27,12 +27,12 @@ internal sealed class ChainCall : IDisposable
 
     public string Spec { get; }
 
-    /// <summary>Reaches the chat clients and tools of the run.</summary>
+    /// <summary>Reaches the models and tools of the run.</summary>
     public CancellationToken Token => _cancellation.Token;
 
     public void Cancel() => _cancellation.Cancel();
 
-    /// <summary>Ends the run: any chat client call still going is cancelled before the source is disposed.</summary>
+    /// <summary>Ends the run: any call to a model still going is cancelled before the source is disposed.</summary>
     public void Dispose()
     {
         _cancellation.Cancel();

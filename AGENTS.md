@@ -11,7 +11,8 @@ An attempt to compile the LangChain.js SDK to .NET with TsClr and offer it as a 
 | Path | Purpose |
 |------|---------|
 | `src/Bielu.LangChain` | C# wrapper, one folder per feature (`Runtime`, `Messages`, `Chains`, `Prompts`, `Models`, `Parsers`, `Tools`); `typescript/` is the facade, split the same way, compiled with the SDK from npm |
-| `src/Bielu.LangChain.Tests` | xUnit and Shouldly tests |
+| `src/Bielu.LangChain.Extensions.AI` | Optional package for Microsoft.Extensions.AI (`IChatClient`, `AIFunction`); `src/Bielu.LangChain` must not reference that |
+| `src/Bielu.LangChain.Tests`, `.Extensions.AI.Tests` | xUnit and Shouldly tests |
 | `src/Bielu.LangChain.ApiService`, `.Web`, `.AppHost`, `.ServiceDefaults` | Example application on .NET Aspire: an API service that runs an agent, a Blazor chat page, and Ollama for the model |
 | `build/` | Docker build of the compiled DLL; `build/Dockerfile` pins the TsClr and LangChain commits |
 | `build/report/` | `sh build/report/run.sh` regenerates `docs/build-report.md` |

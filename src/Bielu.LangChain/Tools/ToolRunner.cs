@@ -1,5 +1,4 @@
 ﻿using System.Text.Json.Nodes;
-using Microsoft.Extensions.AI;
 
 namespace Bielu.LangChain;
 
@@ -7,13 +6,13 @@ namespace Bielu.LangChain;
 public sealed class ToolRunner : Runnable<Message, IReadOnlyList<Message>>
 {
     /// <summary>Creates a runner for <paramref name="tools"/>, found by the name of each call.</summary>
-    public ToolRunner(IEnumerable<AIFunction> tools)
+    public ToolRunner(IEnumerable<Tool> tools)
     {
         ArgumentNullException.ThrowIfNull(tools);
         Tools = tools.ToList();
     }
 
-    internal IReadOnlyList<AIFunction> Tools { get; }
+    internal IReadOnlyList<Tool> Tools { get; }
 
     internal override Step Describe() => new ToolsStep(this);
 }

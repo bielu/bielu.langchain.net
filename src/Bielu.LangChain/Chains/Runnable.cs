@@ -1,5 +1,4 @@
 ﻿using System.Text.Json.Nodes;
-using Microsoft.Extensions.AI;
 
 namespace Bielu.LangChain;
 
@@ -66,19 +65,19 @@ internal sealed class StepRegistry
 {
     public List<ChatModel> Models { get; } = [];
 
-    public List<AIFunction> Tools { get; } = [];
+    public List<Tool> Tools { get; } = [];
 
     public void Add(ChatModel model)
     {
         if (!Models.Contains(model)) Models.Add(model);
     }
 
-    public void Add(AIFunction tool)
+    public void Add(Tool tool)
     {
         if (!Tools.Contains(tool)) Tools.Add(tool);
     }
 
     public int IndexOf(ChatModel model) => Models.IndexOf(model);
 
-    public int IndexOf(AIFunction tool) => Tools.IndexOf(tool);
+    public int IndexOf(Tool tool) => Tools.IndexOf(tool);
 }
