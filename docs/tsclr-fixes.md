@@ -926,7 +926,32 @@ Each section has the title and description for its pull request.
 > - A method of a class in a function read the module's variable when a local had the same name.
 > - A variable named like an instruction (`rethrow`, `box`) did not assemble.
 
+### 107. Functions, objects and calls cost less
+
+- **Branch:** `feat/call-arguments`, on top of `feat/runtime-async`
+- **Ready:** no. It needs item 104 first
+- **Test:** `test/e2e/built-in-members.test.ts`, `call-arguments-are-kept.test.ts`, `calls-around-yields.test.ts`, `calls-in-calls.test.ts`, `conditions.test.ts`, `own-properties.test.ts`
+
+> - What a running call knows about itself is in one object per thread, not in five thread-static fields. The properties of a function, and the text of an error's stack, are made when something reads them.
+> - The properties of an object are in an array, with a hash table only from nine properties on. A property read remembers the place where it last found the name, which also helps with another object made by the same code.
+> - C# methods behind built-in objects are called through delegates instead of reflection.
+> - Less IL: a call needs one local instead of two or three, a condition gives a bool instead of a JavaScript value, and property names and caches need no static constructor.
+
+### 108. Arguments and setters
+
+- **Branch:** `feat/call-arguments`
+- **Ready:** yes, the fixes do not need the rest of the branch
+- **Test:** the tests of item 107
+
+> - `f(a, b = g(1, 2, 3), c)` lost `c`: the call in the default value used the same array for its arguments.
+> - A property of an object literal called a setter of the prototype; it has to make a property.
+> - `array["01"] = x` set element 1.
+
 ### Seen, not fixed
+
+- An arrow function in a default value does not see the other parameters: in `(x, y = [1].map((z) => z * x)) => y`, `x` is undefined in the arrow.
+- `{ get a() { return 1; }, a: 2 }` keeps the getter; the later `a` should replace it.
+- An error has an own property `name`, which in Node is only on the prototype.
 
 - A closure does not see a `let` or `const` of a block at the top level of a module: `{ const a = 1; (() => a)(); }` throws "a is not defined".
 
