@@ -1094,6 +1094,35 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 > - Typed arrays have `copyWithin`, `toSorted`, `toReversed`, `with`, `findLast`, `findLastIndex`, `lastIndexOf` and `reduceRight`, and `set` moves bytes at once. Without `copyWithin` the OpenAI SDK failed on some streams, depending on how the network cut them.
 > - `Symbol.hasInstance` of functions, `[` inside a character class of a regular expression, `Object.fromEntries` of any iterable.
 
+### 120. Less work for properties, calls and promises
+
+- **Branch:** `feat/single-thread`, on top of `feat/provider-packages`
+- **Ready:** yes, but it is better split
+- **Test:** `test/e2e/runtime-shortcuts.test.ts`
+
+> Nothing a program can see changes.
+>
+> - A property that is writable, enumerable and configurable, as nearly all are, is kept as its value. Its descriptor is made when something asks for it.
+> - Most names that an object does not have are known to be missing by one bit: a method is looked for in the object before its prototype.
+> - A call saves and puts back `new.target` and the closure only when they change, and looks at the size of the stack every eighth level.
+> - The event loop queues a callback with its context instead of a closure. A promise makes a .NET task only when `Task` is read.
+> - Typed arrays compared the name of their type at every read and write. Bitwise operators check for NaN only where one can come out.
+> - A loop over an array makes its iterator without reading and calling `Symbol.iterator`, as long as a program has not replaced it. `shift` moved every element twice.
+
+### 121. Gaps in array literals, and other differences from Node
+
+- **Branch:** `feat/single-thread`
+- **Ready:** yes
+- **Test:** `test/e2e/runtime-shortcuts.test.ts`
+
+> Found by the test of item 120, and wrong before it too.
+>
+> - `[1, , 3]` had an element at 1 that was undefined, and `shift` filled gaps.
+> - Without `lowerAsync`, `await null` and `await undefined` rejected the async function.
+> - `Object.assign` left out the characters of a string, and `Object.entries` gave numeric names in the order they were added.
+> - `[...array]` took no notice of an iterator that a program has put on the array or on a class that extends `Array`.
+> - A variable at the top level called `flags` gave an invalid program.
+
 ### Seen, not fixed
 
 - TypeScript with a syntax error is compiled without a message: `interface Step {` without its `}` went through. Node refused the file.

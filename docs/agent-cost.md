@@ -3,12 +3,14 @@
 20 December 2026. [agent-load.md](agent-load.md) found that .NET needs about three times as long as Node for one answer of the chat agent.
 `sh spike/agent-cost/run.sh` runs **the same JavaScript** in both, without HTTP and without a model client: one tool call, then 30 tokens, ten at once, after 25 s of warm-up.
 
-| | .NET before | .NET now | Node 24 |
+| | .NET before | after items 115 to 117 | Node 24 |
 | --- | --- | --- | --- |
 | Per answer, on the one JavaScript thread | 7.9 ms | 7.3 ms | 1.5 ms |
 | Allocated per answer | 6.7 MB | 5.6 MB | |
 
 The difference is five times, not three: the Node service of the load test streams in another way, which costs it more.
+
+Item 120 made it faster again, see [the second round](#second-round). The numbers up to there are from before it.
 
 ## What it is not
 
@@ -46,15 +48,49 @@ Together they give the difference between "before" and "now" (items 115 to 117 i
 - **Each step of a `for...of` loop over an array, `Map` or `Set`** called `next()` and made a result object, which no program can see.
 - `chains.ts` of the facade lacked a `}`. Node refuses that file; TsClr compiled it without a word.
 
+## Second round
+
+Compiler bdee843, with the same compiled LangChain: only the runtime changed. Averages of four runs each, taking turns, on the machine when it was quiet (so the first column is lower than the 7.3 ms above).
+
+| | Before | Now | |
+| --- | --- | --- | --- |
+| Per answer, on the one JavaScript thread | 6.7 ms | 5.8 ms | 14% less |
+| Allocated per answer | 5.6 MB | 4.7 MB | 16% less |
+| Instructions per answer | 33.5 million | 28.5 million | 15% less |
+
+`run.sh` with the product of this pin gives 5.6 and 6.0 ms in two runs, and Node 1.5 ms in both: just under four times.
+
+Through the C# library (`spike/several-threads`, medians of three runs):
+
+| Per second | Before | Now | |
+| --- | --- | --- | --- |
+| Agent, one thread | 63 | 74 | 17% more |
+| Agent, four threads | 141 | 167 | 19% more |
+| Chain, one thread | 5,649 | 6,736 | 19% more |
+| Chain, four threads | 24,731 | 29,810 | 21% more |
+
+What gave it, measured one after the other. Differences below 0.1 ms are within what two runs differ by.
+
+| Change | Per answer | Allocated |
+| --- | --- | --- |
+| Calls: look at the stack every eighth level, save only the state that changes | 0.14 ms | |
+| Checks of types without a cast, truth and equality in place | 0.2 ms | |
+| Typed arrays (the SHA-1 of `uuid` is JavaScript over them), listing and copying of properties | 0.05 ms | 0.1 MB |
+| Event loop and promises without closures and .NET tasks | 0.3 ms | 0.4 MB |
+| A plain property is its value, without a descriptor object | 0.1 ms | 0.4 MB |
+| Names that are missing, iterators of arrays, numbers that cannot be NaN | 0.06 ms | |
+
 ## What would help more
 
-Not done; each is a larger change.
+Not done; each is a larger change. The shares are of the profile after the second round, and limits, not expected gains.
 
 | | What it can save at most |
 | --- | --- |
-| Objects with a fixed layout: the place of a property is known after a comparison of one pointer, and a property is a value instead of an object of its own | parts of finding, writing, allocation and write barriers: 42% |
-| Arguments of a call without an array, and less state to save | part of calls and allocation: 17% |
-| Waking a .NET thread once for several tokens instead of once for each | about 6% of the time |
-| Errors that collect their stack only when it is read | about 3% of the time |
+| Objects with a fixed layout: the place of a property is known after a comparison of one pointer. Now each method is looked for in the object first, then in its prototype | finding properties, about 15% |
+| Arguments of a call without an array; the compiler has to make other code for it | about 0.9 MB of the 4.7 MB |
+| SHA-1 for `uuid` from .NET instead of JavaScript | about 8% |
+| `const [a, b] of …` without calling `next()` | about 5% of the memory |
+| Waking a .NET thread once for several tokens instead of once for each (measured before the second round, in the HTTP service) | about 6% of the time |
+| Errors that collect their stack only when it is read; .NET has no setting for it | about 2.4% |
 
-These are upper limits taken from the table and the profile, not measurements. All of them together would still leave it slower than Node.
+All of them together would still leave it slower than Node.

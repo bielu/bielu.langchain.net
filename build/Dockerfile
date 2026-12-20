@@ -29,7 +29,7 @@ RUN dotnet restore /work/tools/tools.ilproj --no-http-cache -v q && find ~/.nuge
 # TsClr fork: fixes not yet merged upstream, --lower-async, and the proof of concept
 # that runs a parent constructor on the subclass instance (poc/shared-construction)
 FROM base AS compiler
-ARG TSCLR_COMMIT=9a60cde1d118e929d10d56f8d77b118d554a76e8
+ARG TSCLR_COMMIT=bdee843bf13a5075ab16b53a822b7fd6a101d46c
 RUN git init -q tsclr  && git -C tsclr fetch -q --depth 1 https://github.com/bielu/TsClr $TSCLR_COMMIT  && git -C tsclr checkout -q FETCH_HEAD  && cd tsclr && npm install --ignore-scripts --no-audit --no-fund  && dotnet build src/TsClr.Extensions.PackageShims/TsClr.Extensions.PackageShims.csproj -c Release -v q
 
 FROM base
