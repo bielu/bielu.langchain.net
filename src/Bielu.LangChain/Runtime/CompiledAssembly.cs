@@ -3,14 +3,15 @@
 namespace Bielu.LangChain;
 
 /// <summary>
-/// Finds the compiled LangChain assembly: the one with native code for this platform if there is one,
-/// which starts much faster, and otherwise the ordinary one, which runs everywhere.
+/// Finds the compiled assemblies (LangChain and the JavaScript runtime it needs): the ones with native code for
+/// this platform if there are any, which start much faster, and otherwise the ordinary ones, which run everywhere.
 /// </summary>
 internal static class CompiledAssembly
 {
-    private const string FileName = "LangChain.Core.Compiled.dll";
+    public const string LangChain = "LangChain.Core.Compiled.dll";
+    public const string Runtime = "TsClr.Runtime.dll";
 
-    public static string Path => Find(AppContext.BaseDirectory, Platform);
+    public static string PathOf(string fileName) => Find(AppContext.BaseDirectory, Platform, fileName);
 
     /// <summary>The platform as .NET names it (win-x64), or null where no native code is built for it</summary>
     public static string? Platform
@@ -25,14 +26,16 @@ internal static class CompiledAssembly
         }
     }
 
-    public static string Find(string directory, string? platform)
+    public static string Find(string directory, string? platform, string fileName)
     {
         if (platform != null)
         {
-            var precompiled = System.IO.Path.Combine(directory, "runtimes", platform, FileName);
+            var precompiled = Path.Combine(directory, "runtimes", platform, fileName);
             if (File.Exists(precompiled)) return precompiled;
         }
 
-        return System.IO.Path.Combine(directory, FileName);
+        // The ordinary runtime is kept out of the program's own folder, see RuntimeAssemblyResolver
+        var ordinary = Path.Combine(directory, "runtimes", "any", fileName);
+        return File.Exists(ordinary) ? ordinary : Path.Combine(directory, fileName);
     }
 }

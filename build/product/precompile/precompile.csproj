@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Precompiles LangChain.Core.Compiled.dll (ReadyToRun) for the platform given with -r. The SDK fetches the compiler
+  <!-- Precompiles LangChain.Core.Compiled.dll and TsClr.Runtime.dll (ReadyToRun) for the platform given with -r. The SDK fetches the compiler
        and the framework of that platform, so a Linux container also builds the Windows one. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

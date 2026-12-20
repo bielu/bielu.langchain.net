@@ -25,6 +25,19 @@ public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
     }
 
 
+    [Theory]
+    [InlineData(CompiledAssembly.LangChain)]
+    [InlineData(CompiledAssembly.Runtime)]
+    public async Task Loads_one_copy_of_each_assembly_the_one_for_this_platform(string fileName)
+    {
+        await fixture.Runtime.CreateHumanMessageAsync("load everything");
+
+        AppDomain.CurrentDomain.GetAssemblies()
+            .Where(a => a.GetName().Name == Path.GetFileNameWithoutExtension(fileName))
+            .ShouldHaveSingleItem()
+            .Location.ShouldBe(CompiledAssembly.PathOf(fileName));
+    }
+
     [Fact]
     public async Task CreateHumanMessage_ConcurrentCalls_EachGetTheirOwnResult()
     {
