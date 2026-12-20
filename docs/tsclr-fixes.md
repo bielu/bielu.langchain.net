@@ -1083,13 +1083,13 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 - **Ready:** the parts that do not need the compiler, yes
 - **Test:** `test/e2e/provider-packages.test.ts`, `child_process.test.ts`
 
-> - `Response.clone`, also while the body arrives, and `Response.bytes`.
+> - `Response.clone` (while the body arrives, only with a full `ReadableStream`, as the linked build has) and `Response.bytes`.
 > - `fetch` gives the response when its headers arrive, and the body as a stream of `Uint8Array`. It sends bytes, streams and `Headers`. `Request` keeps its options, and it shares one class for bodies with `Response`. `Response.json` writes what `JSON.stringify` writes; it wrote `null` for a member that is undefined.
 > - `spawn` with `stdio`, `env`, `cwd`, `shell`, signals, the streams of the child, and `close` after its output has ended.
 > - `Buffer` is a `Uint8Array` and takes every view of bytes. Its functions can be listed, for `safer-buffer`.
 > - `URL`: setters, live `searchParams`, `canParse`, `parse`, and schemes other than those of the web (`test://item` got a slash at its end).
 > - Timers are objects with `ref`, `unref` and `hasRef`, as in Node. `MessageEvent` and `node:diagnostics_channel` (without `tracingChannel`) exist.
-> - `EventTarget` called the `on…` property of every object. Only an `AbortSignal` has that in Node, and a class that calls its own `onerror` got it twice.
+> - `EventTarget` called the `on…` property of every object. Of the classes that the runtime has, only `AbortSignal` has such a property in Node, and a class that calls its own `onerror` got it twice.
 > - Readable streams work with `for await`. The HTTP server no longer blocks the thread until an async handler is done, `listening` and `close` come after `listen()` and `close()` have returned, and `closeAllConnections` exists.
 > - Typed arrays have `copyWithin`, `toSorted`, `toReversed`, `with`, `findLast`, `findLastIndex`, `lastIndexOf` and `reduceRight`, and `set` moves bytes at once. Without `copyWithin` the OpenAI SDK failed on some streams, depending on how the network cut them.
 > - `Symbol.hasInstance` of functions, `[` inside a character class of a regular expression, `Object.fromEntries` of any iterable.

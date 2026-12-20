@@ -14,7 +14,7 @@ Their own unit tests, see [conformance](../../docs/conformance.md):
 | `@langchain/anthropic` | 1.6.7 (`@anthropic-ai/sdk` 1.7.0) | 374 | 374 |
 | `@langchain/mcp-adapters` | 2.0.3 (`@modelcontextprotocol/client` 2.4.0) | 476 | 469 |
 
-Six of the seven MCP tests that differ come from the validator of JSON Schema. The SDK's usual one, `ajv`, writes JavaScript and runs it, which a compiled program cannot do, so the build takes the SDK's other one, `@cfworker/json-schema`. Its messages differ, a schema that is not valid is accepted, and a missing value gives an error of its own. The seventh needs a server of the older MCP SDK inside the compiled program.
+Six of the seven MCP tests that differ come from the validator of JSON Schema. The SDK's usual one, `ajv`, writes JavaScript and runs it, which a compiled program cannot do, so the build takes the SDK's other one, `@cfworker/json-schema`. Its messages differ, a schema that is not valid is accepted, and a missing value gives an error of its own. In the seventh, a server of the older MCP SDK that runs inside the compiled program answers with an error. Its cause is not traced.
 
 ## Cost
 
@@ -24,6 +24,7 @@ Linux x64, 8 logical processors, one run while other work ran on the machine. St
 |---|---|---|---|---|
 | Modules | 797 | 320 | 331 | 88 |
 | Compile | 7.0 s | 6.1 s | 5.9 s | 5.6 s |
+| Whole build: graph, compile, assemble, native code | 13.1 s | 8.9 s | 8.3 s | 7.4 s |
 | DLL | 9.0 MB | 2.9 MB | 2.3 MB | 1.5 MB |
 | With native code | 31.0 MB | 10.2 MB | 8.0 MB | 5.6 MB |
 | Start-up on top | 0.60 s | 0.15 s | 0.21 s | 1.7 s |
@@ -44,7 +45,7 @@ A DLL and an optional package for each provider, as `Bielu.LangChain.Extensions.
 - `IModelClient` of `ChatModel`: the package gives an implementation that calls the compiled `ChatOpenAI`. It fits the API there is, but each answer is converted twice (JavaScript to C# and back).
 - The JavaScript model given to the facade directly. That needs a kind of `ChatModel` that holds a compiled model, and keeps what `ModelReply` has no place for (usage, reasoning, citations).
 
-A provider DLL works only with the core DLL it was compiled against: module names and exports are fixed when it is compiled. The packages must therefore be released together, with an exact version of the dependency.
+A provider DLL should work only with the core DLL it was compiled against, because module names and exports are fixed when it is compiled. That follows from how the compiler names them; mixing versions was not tried. The packages must therefore be released together, with an exact version of the dependency.
 
 ## Files
 

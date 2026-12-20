@@ -118,7 +118,7 @@ The unit tests of three more packages, without the integration tests (`*.int.tes
 | `@langchain/mcp-adapters` | 15 | 476 | **469 (98.5%)** |
 
 - **Not counted:** one MCP test fails in Node as well, since it starts an example from the repository, and two use something the stand-in does not have.
-- **Seven MCP tests differ.** Six are the validator of JSON Schema: `ajv` generates code at run time, so the compiled build takes the other one that the SDK has. One runs a server of the older MCP SDK inside the compiled program.
+- **Seven MCP tests differ.** Six are the validator of JSON Schema: `ajv` generates code at run time, so the compiled build takes the other one that the SDK has. The cause of the seventh, in which a server of the older MCP SDK inside the compiled program answers with an error, is not traced.
 - **What these packages needed** is in the two items without a number in [tsclr-fixes](tsclr-fixes.md), from `static { }` blocks to streaming `fetch`. The costs are in [build/providers](../build/providers/README.md).
 - **The tests did not find everything.** Typed arrays had no `copyWithin`, and the OpenAI SDK calls it only for some sizes of network chunks. The check against a local server in `build/providers` found it, and now cuts its streams in pieces of different sizes.
 
