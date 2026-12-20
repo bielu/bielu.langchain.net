@@ -14,5 +14,5 @@ RUN git init -q langchainjs  && git -C langchainjs fetch -q --depth 1 https://gi
 # The LangGraph tests (build/conformance): the commit tagged @langchain/langgraph@1.7.7, the version in build/report/package-lock.json
 ARG LANGGRAPH_COMMIT=2143e1d58a7ff5de754d6c4944e66e64f92e100d
 RUN git init -q langgraphjs  && git -C langgraphjs fetch -q --depth 1 https://github.com/langchain-ai/langgraphjs $LANGGRAPH_COMMIT  && git -C langgraphjs checkout -q FETCH_HEAD
-ARG TSCLR_COMMIT=e5bae7a053667b89d234c9cfbd97ca9ab59f28bc
+ARG TSCLR_COMMIT=b786b388d9ef7ce1f93689d1f056ec8883cf7a8b
 RUN git init -q tsclr  && git -C tsclr fetch -q --depth 1 https://github.com/bielu/TsClr $TSCLR_COMMIT  && git -C tsclr checkout -q FETCH_HEAD  && cd tsclr && npm install --ignore-scripts --no-audit --no-fund  && dotnet build src/TsClr.Extensions.PackageShims/TsClr.Extensions.PackageShims.csproj -c Release -v q
