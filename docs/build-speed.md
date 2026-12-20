@@ -51,6 +51,26 @@ Measured in a container while other work ran, so these are rough:
 | IL of the whole library | 477 MB | **410 MB** | |
 | Methods in it | 36,132 | **30,618** | |
 
+### .NET suspends them itself
+
+20 December 2026, later. The bodies of async functions and generators are methods that .NET 11 suspends (item 104 of the fork); Babel's state machines are gone.
+The same program in Node and compiled, on the same four cores, after warming up, two runs each:
+
+| | Node | C# helper (.NET 11) | Suspended by .NET |
+| --- | --- | --- | --- |
+| Create a message | 0.2 µs | 1.5 µs | 1.4 µs |
+| Format a prompt | 4.3 µs | 84 µs | **34 µs** |
+| A chain of three steps | 22 µs | 296 µs | **150 µs** |
+| Stream that chain | 50 µs | 778 µs | **484 µs** |
+| A graph, 10 steps | 1.3 ms | 16.1 ms | **10.3 ms** |
+| IL of this program | | 408 MB | **191 MB** |
+| Its DLL, not precompiled | | 21.2 MB | **10.9 MB** |
+
+So the compiled library is 7 to 10 times slower than Node. What is left is mostly the cost of making functions and objects and of calls.
+
+The library itself: 11.0 MB instead of 21.3 MB, precompiled 39 MB (Windows) and 42 MB (Linux) instead of 62 and 66 MB.
+The first call on Windows ends 352 to 372 ms after the start of the process, not counting the first run of a new build.
+
 ## Native code per platform
 
 20 December 2026. The build also precompiles the DLL (ReadyToRun) for `win-x64` and `linux-x64`, into `artifacts/langchain/runtimes/<platform>/`.

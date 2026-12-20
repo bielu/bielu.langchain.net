@@ -896,7 +896,39 @@ Each section has the title and description for its pull request.
 > - Babel put a copy of its generator helper into every module. Compiled, starting one async call took about 20 µs, most of it in that helper. `Async/Regenerator.cs` does the same work in C#.
 > - The IL of the whole library went from 477 to 410 MB.
 
+### 104. .NET suspends async functions and generators itself
+
+- **Branch:** `feat/runtime-async`
+- **Ready:** no. It needs .NET 11, and it builds on `--lower-async` (#3)
+- **Test:** `test/e2e/runtime-async.test.ts`, `generators.test.ts`, `async-generators.test.ts`, `await-in-handlers.test.ts`, `async-loop-closures.test.ts`, `suspended-functions-with-number-parameters.test.ts`
+
+> - The body of an async or generator function is now a `cil managed async` method (runtime async of .NET 11), and no longer a state machine made by Babel. `await` waits for the promise, `yield` for the generator object.
+> - Babel's part is smaller: it moves `await` and `yield` out of `catch` and `finally`, where .NET cannot suspend, and gives loops their scopes. Its regenerator and the C# helper of item 103 are gone.
+
+### 105. Awaits and yields take as many ticks as in Node
+
+- **Branch:** `feat/runtime-async`
+- **Ready:** yes
+- **Test:** `test/e2e/async-function-ticks.test.ts`, `generator-ticks.test.ts`
+
+> - The order of LangChain's stream events depends on it. Generators follow the steps of the specification, `yield*` and `return()` included.
+> - Known difference: `return()` with a promise that rejects, while a `yield*` runs. Node passes the promise on as a value; here it throws into the generator, as the specification says.
+
+### 106. Names and values in the wrong place
+
+- **Branch:** `feat/runtime-async`
+- **Ready:** yes
+- **Test:** `test/e2e/object-rest-keys.test.ts`, `key-order-and-index-reads.test.ts`, `class-shadowed-module-variable.test.ts`, `instruction-names.test.ts`
+
+> - `const { [symbol]: x, ...rest } = o` left the symbol in `rest`, and a quoted key read as undefined. LangChain drops its trace policy this way.
+> - In `{ [a()]: b() }` the value was evaluated before the name.
+> - Reading past the end of an array of numbers into a variable gave `NaN` instead of `undefined`.
+> - A method of a class in a function read the module's variable when a local had the same name.
+> - A variable named like an instruction (`rethrow`, `box`) did not assemble.
+
 ### Seen, not fixed
+
+- A closure does not see a `let` or `const` of a block at the top level of a module: `{ const a = 1; (() => a)(); }` throws "a is not defined".
 
 - A class that extends `EventTarget` does not run its listeners.
 
