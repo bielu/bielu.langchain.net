@@ -958,13 +958,31 @@ Each section has the title and description for its pull request.
 > - `ts-node` needs the old API, so `node -r ./src/TsClr/register.cjs` runs the compiler from its sources now.
 > - TypeScript 7.1.2 drops a U+FEFF at the start of a string literal. The workaround replaces a private field of its API, and stops with a message when the field is not there.
 
+### 110. Variables of blocks and default values
+
+- **Branch:** `fix/variable-scopes`, on top of `feat/typescript-7`
+- **Ready:** yes, the fixes do not need the rest of the branch
+- **Test:** `test/e2e/default-values-scope.test.ts`, `top-level-block-closures.test.ts`, `block-variable-names.test.ts`
+
+> Some of these gave a wrong value without an error:
+>
+> - A function in a default value did not see the other parameters: in `(x, y = [1].map((z) => z * x)) => y`, `x` was undefined.
+> - A default value did not see what a destructured parameter before it declares (`({ a }, b = a)`), and saw the variables of the function body instead of those outside.
+> - In a file without async functions, generators or functions made in loops, a function inside a block that declares a name of that block again read the block's variable: `{ const k = 1; function f() { const k = 2; return k; } f(); }` gave 1. The same went for a `for...of` variable and for the name of a `catch` parameter.
+>
+> And these threw an error:
+>
+> - A function did not see a `let` or `const` of a block at the top level of a module, and a function of the module did not see a `var` in a statement there.
+> - A function in a nested block did not see itself, and could not be called before its declaration.
+> - Assigning to a variable of a destructured parameter, `super` in a default value, `super` in an arrow function of a static method if the class is in a function, a pattern in `catch`, a rest parameter that is a pattern, and a pattern as the parameter of an object's setter.
+>
+> Three routines renamed the variables of blocks, and only one of them followed the rules of inner scopes. There is one now, in `src/TsClr/lowering/scopes.ts`.
+
 ### Seen, not fixed
 
-- An arrow function in a default value does not see the other parameters: in `(x, y = [1].map((z) => z * x)) => y`, `x` is undefined in the arrow.
+- A function that reads a `let`, `const` or parameter before it has a value gets undefined; it should throw a ReferenceError. Assigning to a `const` from a function inside does not throw either.
 - `{ get a() { return 1; }, a: 2 }` keeps the getter; the later `a` should replace it.
 - An error has an own property `name`, which in Node is only on the prototype.
-
-- A closure does not see a `let` or `const` of a block at the top level of a module: `{ const a = 1; (() => a)(); }` throws "a is not defined".
 
 - A class that extends `EventTarget` does not run its listeners.
 
