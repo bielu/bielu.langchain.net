@@ -2,6 +2,7 @@
 # Builds LangChain.Core.Compiled.dll in Docker and copies it to artifacts/langchain/.
 # Each step prints how long it took. PROFILE=1 also writes a CPU profile of the compiler to artifacts/langchain/profile;
 # read it with: node build/product/analyze-profile.mjs artifacts/langchain/profile/<file>.cpuprofile
+# PLATFORMS="win-x64 linux-x64" (the default) are the platforms to precompile for; PLATFORMS="" skips it.
 set -e
 cd "$(dirname "$0")/.."
 ROOT=$(pwd -W 2>/dev/null || pwd)
@@ -10,7 +11,7 @@ docker build -q -t bielu-langchain-build -f build/Dockerfile build
 rm -rf artifacts/langchain && mkdir -p artifacts/langchain
 # The output is copied out afterwards: a mounted folder is not writable by the
 # container's user on Linux hosts.
-CONTAINER=$(docker create --memory 7g ${PROFILE:+-e PROFILE=1} \
+CONTAINER=$(docker create --memory 7g ${PROFILE:+-e PROFILE=1} ${PLATFORMS+-e "PLATFORMS=$PLATFORMS"} \
   -v "$ROOT/build:/build:ro" \
   -v "$ROOT/src/Bielu.LangChain/typescript:/entry:ro" \
   bielu-langchain-build bash /build/product/in-container.sh /entry/dotnet_exports.ts)

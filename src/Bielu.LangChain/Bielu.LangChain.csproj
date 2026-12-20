@@ -10,6 +10,9 @@
     <!-- The compiled code has type names C# cannot express, so it is loaded by path -->
     <Content Include="$(CompiledLangChain)/LangChain.Core.Compiled.dll;$(CompiledLangChain)/TsClr.Node.dll;$(CompiledLangChain)/TsClr.Extensions.PackageShims.dll"
              Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <!-- The same assembly with native code, one per platform. LangChainRuntime picks one when it starts -->
+    <Content Include="$(CompiledLangChain)/runtimes/**/LangChain.Core.Compiled.dll"
+             Link="runtimes/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

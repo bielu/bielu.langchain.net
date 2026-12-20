@@ -150,7 +150,7 @@ public sealed partial class LangChainRuntime : IDisposable
             {
                 try
                 {
-                    _assembly = Load("LangChain.Core.Compiled");
+                    _assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(CompiledAssembly.Path);
                     _assembly.GetType("TsClr.EntryPoint", throwOnError: true)!
                         .GetMethod("$InitializeAll", BindingFlags.NonPublic | BindingFlags.Static)!
                         .Invoke(null, null);

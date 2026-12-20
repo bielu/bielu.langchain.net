@@ -19,6 +19,7 @@ Needs Docker and the .NET 10 SDK.
 
 ```sh
 sh build/build-langchain.sh                # compiles the SDK from npm, with the facade, into artifacts/langchain/
+                                           # PLATFORMS="" skips the native code for Windows and Linux (faster build, slower start)
 cd src
 dotnet run --project Bielu.LangChain.AppHost
 ```
