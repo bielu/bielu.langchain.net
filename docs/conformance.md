@@ -109,7 +109,7 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 
 ## Thirty-first measurement: the packages of providers
 
-The unit tests of three more packages, without the integration tests (`*.int.test.ts`), which need a key and the network. The names of the services point at the machine itself during a run.
+Compiler 9a60cde, 20 December 2026. The unit tests of three more packages, without the integration tests (`*.int.test.ts`), which need a key and the network. The names of the services point at the machine itself during a run.
 
 | Package | Files | Pass in Node | Also compiled |
 |---|---|---|---|
