@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Runtime;
 using System.Text.Json;
 using Bielu.LangChain;
-using Microsoft.Extensions.AI;
 
 int threads = int.Parse(args[0]), warmUp = int.Parse(args[1]), seconds = int.Parse(args[2]), load = int.Parse(args[3]);
 
@@ -19,7 +18,7 @@ var jitted = JitInfo.GetCompiledMethodCount();
 var jitMs = (long)JitInfo.GetCompilationTime().TotalMilliseconds;
 var memoryMb = MemoryMb();
 
-var tool = AIFunctionFactory.Create((int n) => n + 1, "next", "Counts");
+var tool = Tool.Create("next", "Counts", (arguments, _) => Task.FromResult((arguments.GetProperty("n").GetInt32() + 1).ToString()));
 var model = new Model();
 var chain = Prompt.FromTemplate("Tell me about {topic}.").Pipe(new ChatModel(model)).Pipe(new StringParser());
 var agent = new Agent(model, [tool]);
@@ -87,23 +86,13 @@ static long MemoryMb()
 }
 
 /// <summary>An agent takes nine steps with the tool and then answers: ten calls of the model. A chain is answered at once.</summary>
-internal sealed class Model : IChatClient
+internal sealed class Model : IModelClient
 {
-    public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    public Task<ModelReply> AnswerAsync(ModelRequest request, CancellationToken cancellationToken)
     {
-        var steps = messages.Count(m => m.Role == ChatRole.Tool);
-        var answer = options?.Tools?.Count > 0 && steps < 9
-            ? new ChatMessage(ChatRole.Assistant, [new FunctionCallContent($"call-{steps}", "next", new Dictionary<string, object?> { ["n"] = steps })])
-            : new ChatMessage(ChatRole.Assistant, "done");
-        return Task.FromResult(new ChatResponse(answer));
-    }
-
-    public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
-
-    public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-    public void Dispose()
-    {
+        var steps = request.Messages.Count(m => m.Type == "tool");
+        return Task.FromResult(request.Tools.Count > 0 && steps < 9
+            ? new ModelReply("") { ToolCalls = [new($"call-{steps}", "next", JsonSerializer.SerializeToElement(new { n = steps }))] }
+            : new ModelReply("done"));
     }
 }

@@ -174,21 +174,10 @@ A DLL of another platform does not load (`BadImageFormatException`), so `Compile
 The precompiled copy is 1.1 MB instead of 0.3 MB. After 15,000 calls a call takes the same time with both. Before that, around
 call 2,000, a call on Linux took about 0.04 ms longer with the precompiled runtime (0.52 and 0.56 ms).
 
-The C# library names types of this DLL, so .NET would load it from the program's folder before any of our code could choose.
-Three things prevent that:
+The DLL is not in the program's folder and not in its `deps.json`: the ordinary copy goes to `runtimes/any/`, and `EngineLoadContext` loads
+the copy for the platform, or the ordinary one, into a load context of its own. The C# library names no type of it, see [several-threads.md](several-threads.md).
 
-- The reference has `Private="false"`, and the ordinary copy goes to `runtimes/any/`. So the DLL is not in the program's folder
-  and not in its `deps.json`, and .NET cannot find it by itself.
-- .NET then raises `AssemblyLoadContext.Default.Resolving`. `RuntimeAssemblyResolver` answers with the copy for the platform, or the ordinary one.
-- It registers in a module initializer, which runs before any other code of the library.
-
-If a copy is in the program's folder and `deps.json` anyway, .NET uses that one: slower to start, but it works. `deps.json` cannot do the choice itself:
-the SDK writes entries per platform only for NuGet packages, and this library is not one.
-
-Checked with a project reference: `dotnet publish` without `-r`, with `-r` and self-contained, built on Windows and run on Linux and Alpine, built on Linux and run on Windows.
-A program published as a single file does not work, and did not before: the DLLs loaded by path are not on disk there.
-A project that itself names types of `TsClr.Runtime` needs its own reference, also with `Private="false"`.
-No type of the library may have a field or a captured variable of the struct `JSValue`: a program that lists the types of its assemblies would fail, because that does not run the module initializer. A test checks this.
+A program published as a single file does not work: the DLLs loaded by path are not on disk there.
 
 ## .NET 11
 

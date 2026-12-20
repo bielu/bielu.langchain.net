@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Reflection;
 using TsClr.Runtime;
 using TsClr.Runtime.Async;

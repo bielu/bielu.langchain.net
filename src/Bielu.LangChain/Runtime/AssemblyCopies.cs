@@ -1,4 +1,4 @@
-namespace Bielu.LangChain;
+﻿namespace Bielu.LangChain;
 
 /// <summary>
 /// Gives the assemblies of each context a path of their own. .NET uses the native code in a file only for the first copy it loads from

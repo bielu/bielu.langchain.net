@@ -1,5 +1,5 @@
 // The agent of the API service without HTTP and without a model client: what one answer costs in LangChain itself.
-// node.mjs runs the same facade on Node. Settings: WARM and RUN in seconds, USERS at once.
+// node.mjs runs the same facade on Node. Settings: WARM and RUN in seconds, USERS at once, THREADS of LangChain.
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -7,7 +7,7 @@ using Bielu.LangChain;
 
 int Setting(string name, int otherwise) => int.TryParse(Environment.GetEnvironmentVariable(name), out var value) ? value : otherwise;
 
-using var langChain = new LangChainRuntime();
+using var langChain = new LangChainRuntime(Setting("THREADS", 1));
 Tool[] tools =
 [
     Tool.Create("add", "Adds two numbers a and b and returns the sum.", (args, _) => Task.FromResult((args.GetProperty("a").GetInt32() + args.GetProperty("b").GetInt32()).ToString())),

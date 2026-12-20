@@ -1,4 +1,4 @@
-namespace Bielu.LangChain;
+﻿namespace Bielu.LangChain;
 
 /// <summary>One independent copy of LangChain on a thread of its own.</summary>
 internal sealed class JavaScriptEngine : IDisposable

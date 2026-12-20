@@ -1,5 +1,5 @@
-using System.Collections.Concurrent;
-using Microsoft.Extensions.AI;
+﻿using System.Collections.Concurrent;
+using System.Text.Json;
 using Shouldly;
 
 namespace Bielu.LangChain.Tests;
@@ -20,7 +20,7 @@ public sealed class SeveralThreadsTests(SeveralThreadsTests.Fixture fixture) : I
     [Fact]
     public async Task Chains_AtTheSameTime_EachGetTheirOwnAnswer()
     {
-        var client = new Answering(messages => [new TextContent("answer to: " + messages[^1].Text)]);
+        var client = new Answering(messages => new ModelReply("answer to: " + messages[^1].Text));
         var chain = Prompt.FromTemplate("Tell me about {topic}.").Pipe(new ChatModel(client)).Pipe(new StringParser());
 
         var answers = await Task.WhenAll(Enumerable.Range(0, 400).Select(i => Task.Run(() =>
@@ -35,18 +35,19 @@ public sealed class SeveralThreadsTests(SeveralThreadsTests.Fixture fixture) : I
         var results = await Task.WhenAll(Enumerable.Range(0, 80).Select(i => Task.Run(async () =>
         {
             var seen = new ConcurrentQueue<int>();
-            var tool = AIFunctionFactory.Create((int n) =>
+            var tool = Tool.Create("step", "Takes a step", (arguments, _) =>
             {
+                var n = arguments.GetProperty("n").GetInt32();
                 seen.Enqueue(n);
-                return $"conversation {i}, step {n}";
-            }, "step", "Takes a step");
+                return Task.FromResult($"conversation {i}, step {n}");
+            });
             // Asks for three steps, one after another, then repeats the results it was given
             var client = new Answering(messages =>
             {
-                var given = messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().ToList();
+                var given = messages.Where(m => m.Type == "tool").ToList();
                 return given.Count < 3
-                    ? [new FunctionCallContent($"call-{i}-{given.Count}", "step", new Dictionary<string, object?> { ["n"] = given.Count })]
-                    : [new TextContent(string.Join("; ", given.Select(r => r.Result)))];
+                    ? new ModelReply("") { ToolCalls = [new($"call-{i}-{given.Count}", "step", JsonSerializer.SerializeToElement(new { n = given.Count }))] }
+                    : new ModelReply(string.Join("; ", given.Select(m => m.Text)));
             });
             var result = await fixture.Runtime.InvokeAsync(new Agent(client, [tool]), new PromptValue($"question {i}"));
             return (i, seen, result);
@@ -82,7 +83,7 @@ public sealed class SeveralThreadsTests(SeveralThreadsTests.Fixture fixture) : I
     }
 
     [Fact]
-    public async Task AThreadThatIsBusy_DoesNotHoldUpTheOthers()
+    public async Task CallsOneAfterAnother_GoRoundAThreadThatIsBusy()
     {
         using var release = new ManualResetEventSlim();
         Func<string, Task<string>> blocking = _ =>
@@ -132,24 +133,12 @@ public sealed class SeveralThreadsTests(SeveralThreadsTests.Fixture fixture) : I
     }
 
     /// <summary>Answers from the conversation alone, so that it can be asked from any thread.</summary>
-    private sealed class Answering(Func<IList<ChatMessage>, IList<AIContent>> answer) : IChatClient
+    private sealed class Answering(Func<IReadOnlyList<Message>, ModelReply> answer) : IModelClient
     {
-        public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public async Task<ModelReply> AnswerAsync(ModelRequest request, CancellationToken cancellationToken)
         {
             await Task.Yield();
-            return new ChatResponse(new ChatMessage(ChatRole.Assistant, answer(messages.ToList())));
-        }
-
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            foreach (var update in (await GetResponseAsync(messages, options, cancellationToken)).ToChatResponseUpdates()) yield return update;
-        }
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose()
-        {
+            return answer(request.Messages);
         }
     }
 }

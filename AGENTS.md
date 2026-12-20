@@ -12,6 +12,7 @@ An attempt to compile the LangChain.js SDK to .NET with TsClr and offer it as a 
 |------|---------|
 | `src/Bielu.LangChain` | C# wrapper, one folder per feature (`Runtime`, `Messages`, `Chains`, `Prompts`, `Models`, `Parsers`, `Tools`); `typescript/` is the facade, split the same way, compiled with the SDK from npm |
 | `src/Bielu.LangChain.Extensions.AI` | Optional package for Microsoft.Extensions.AI (`IChatClient`, `AIFunction`); `src/Bielu.LangChain` must not reference that |
+| `src/Bielu.LangChain.Engine` | The JavaScript thread; loaded once per thread, with its own copy of the compiled DLLs |
 | `src/Bielu.LangChain.Tests`, `.Extensions.AI.Tests` | xUnit and Shouldly tests |
 | `src/Bielu.LangChain.ApiService`, `.Web`, `.AppHost`, `.ServiceDefaults` | Example application on .NET Aspire: an API service that runs an agent, a Blazor chat page, and Ollama for the model |
 | `build/` | Docker build of the compiled DLL; `build/Dockerfile` pins the TsClr and LangChain commits |
@@ -29,5 +30,5 @@ An attempt to compile the LangChain.js SDK to .NET with TsClr and offer it as a 
 - Nothing is published. Do not add packing or publishing without being asked.
 - Do not commit compiled output (`artifacts/`): TsClr has no licence file.
 - Move the pinned compiler commit only after tests and examples pass.
-- The JavaScript runtime is bound to one thread; all calls go through `LangChainRuntime`.
+- A copy of the JavaScript runtime is bound to one thread and has a load context of its own; all calls go through `LangChainRuntime`. Only `src/Bielu.LangChain.Engine` names types of `TsClr.Runtime`; the library passes it .NET types and loads it through `EngineLoadContext`.
 - Organise by feature, not by kind: a new capability gets its own folder in the library, in the facade and in the tests, and a public type gets its own file.
