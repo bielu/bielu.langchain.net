@@ -26,6 +26,23 @@ any compile.
 What is left is spread over parsing, Babel and emit. Babel could be cached by file hash or run in worker threads, and
 emit looks worth profiling next; neither is done.
 
+## Native code per platform
+
+20 December 2026. The build also precompiles the DLL (ReadyToRun) for `win-x64` and `linux-x64`, into `artifacts/langchain/runtimes/<platform>/`.
+The library includes them all and loads the one of the platform it runs on. Anywhere else (Arm, macOS, Alpine) it loads the ordinary DLL.
+
+Time from the start of the process to the end of the first call (`spike/startup`, average of four runs):
+
+| | Ordinary DLL | Precompiled |
+| --- | --- | --- |
+| Windows | 1,308 ms | **586 ms** |
+| Linux (container) | 1,194 ms | **543 ms** |
+| Size | 24.9 MB | 72.1 MB (Windows), 77.6 MB (Linux) |
+
+Later calls take the same time with both. The build takes 8 s more per platform.
+`PLATFORMS="linux-x64" sh build/build-langchain.sh` precompiles for one platform only, `PLATFORMS=""` for none.
+A DLL of another platform does not load (`BadImageFormatException`), so `CompiledAssembly` never offers one.
+
 ## The image
 
 Moving the compiler pin rebuilt the whole image: 82 s, of which 56 s was cloning LangChain.js with its history, which
