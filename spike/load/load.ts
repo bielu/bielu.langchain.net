@@ -21,10 +21,10 @@ const unlowered = result.diagnostics.filter(d => d.includes("lowering failed"));
 if (unlowered.length > 0) throw new Error(unlowered.join(String.fromCharCode(10)));
 writeIl(path.join(out, "Sdk.il"), result);
 fs.writeFileSync(path.join(out, "tsclr.imports.json"), result.importsJson);
-const bin = path.resolve("src/TsClr.Extensions.PackageShims/bin/Release/net10.0");
+const bin = path.resolve("src/TsClr.Extensions.PackageShims/bin/Release/net11.0");
 const references = ["TsClr.Runtime", "TsClr.Node", "TsClr.Extensions.PackageShims"]
   .map(n => `<Reference Include="${n}"><HintPath>${bin}/${n}.dll</HintPath></Reference>`).join("");
 fs.writeFileSync(path.join(out, "Sdk.ilproj"),
-  `<Project Sdk="Microsoft.NET.Sdk.IL"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup>${references}</ItemGroup></Project>`);
-fs.writeFileSync(path.join(out, "global.json"), JSON.stringify({ "msbuild-sdks": { "Microsoft.NET.Sdk.IL": "10.0.0-rc.1.25451.107" } }));
+  `<Project Sdk="Microsoft.NET.Sdk.IL"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework></PropertyGroup><ItemGroup>${references}</ItemGroup></Project>`);
+fs.writeFileSync(path.join(out, "global.json"), JSON.stringify({ "msbuild-sdks": { "Microsoft.NET.Sdk.IL": "11.0.1" } }));
 console.log(`modules: ${result.modules.length}`);

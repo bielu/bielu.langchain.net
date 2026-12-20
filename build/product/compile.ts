@@ -27,11 +27,11 @@ if (skipped.length > 0) throw new Error(`the compiler left out code: ${skipped.j
 
 writeIl(path.join(out, "LangChain.Core.Compiled.il"), result);
 fs.writeFileSync(path.join(out, "tsclr.imports.json"), result.importsJson);
-const bin = path.resolve("src/TsClr.Extensions.PackageShims/bin/Release/net10.0");
+const bin = path.resolve("src/TsClr.Extensions.PackageShims/bin/Release/net11.0");
 const references = ["TsClr.Runtime", "TsClr.Node", "TsClr.Extensions.PackageShims"]
   .map(n => `<Reference Include="${n}"><HintPath>${bin}/${n}.dll</HintPath></Reference>`).join("");
 fs.writeFileSync(path.join(out, "LangChain.Core.Compiled.ilproj"),
-  `<Project Sdk="Microsoft.NET.Sdk.IL"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup>${references}</ItemGroup></Project>`);
-fs.writeFileSync(path.join(out, "global.json"), JSON.stringify({ "msbuild-sdks": { "Microsoft.NET.Sdk.IL": "10.0.0-rc.1.25451.107" } }));
+  `<Project Sdk="Microsoft.NET.Sdk.IL"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup><ItemGroup>${references}</ItemGroup></Project>`);
+fs.writeFileSync(path.join(out, "global.json"), JSON.stringify({ "msbuild-sdks": { "Microsoft.NET.Sdk.IL": "11.0.1" } }));
 console.log(`modules: ${result.modules.length}`);
 console.log(`facade: ${result.modules.map((m: any) => m.name ?? m.className ?? JSON.stringify(m)).filter((n: string) => /_app/.test(n)).join(", ")}`);

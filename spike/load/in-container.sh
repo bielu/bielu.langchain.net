@@ -22,14 +22,14 @@ cp /load/load.ts .
 node --max-old-space-size=6000 --stack-size=4000 -r ts-node/register/transpile-only load.ts /tmp/sdk /tmp/graph.json /tmp/app
 cd /tmp/app
 dotnet build Sdk.ilproj -c Release -v q > build.txt 2>&1 || { grep error build.txt | head; exit 1; }
-cp tsclr.imports.json /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net10.0/*.dll bin/Release/net10.0/
+cp tsclr.imports.json /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net11.0/*.dll bin/Release/net11.0/
 if [ -n "$APP" ]; then
   (cd /tmp/sdk && timeout 120 node "$APP") > /tmp/node.txt 2>&1 || true
-  timeout 120 dotnet bin/Release/net10.0/Sdk.dll > /tmp/net.txt 2>&1 && code=0 || code=$?
+  timeout 120 dotnet bin/Release/net11.0/Sdk.dll > /tmp/net.txt 2>&1 && code=0 || code=$?
   echo "--- Node"; cat /tmp/node.txt
   echo "--- .NET (exit $code)"; head -60 /tmp/net.txt
   if diff -q /tmp/node.txt /tmp/net.txt >/dev/null; then echo "--- SAME"; else echo "--- DIFFERENT"; fi
 else
-  timeout 120 dotnet bin/Release/net10.0/Sdk.dll 2>&1 | head -40
+  timeout 120 dotnet bin/Release/net11.0/Sdk.dll 2>&1 | head -40
   echo "exit ${PIPESTATUS[0]}"
 fi

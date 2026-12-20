@@ -22,7 +22,7 @@ An attempt to compile the LangChain.js SDK to .NET with TsClr and offer it as a 
 
 ## Conventions
 
-- Target `net10.0`; shared properties are in `src/Directory.Build.props`.
+- Target `net11.0`; shared properties are in `src/Directory.Build.props`.
 - Package versions live in `Directory.Packages.props`; no `Version` attribute on references.
 - `Bielu.StaticCode.Analyzers` runs on every project.
 - Nothing is published. Do not add packing or publishing without being asked.

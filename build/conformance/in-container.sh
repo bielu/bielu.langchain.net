@@ -16,9 +16,9 @@ cp /load/load.ts .
 node --max-old-space-size=6000 --stack-size=4000 -r ts-node/register/transpile-only load.ts /tmp/sdk /tmp/graph.json /tmp/app
 cd /tmp/app
 dotnet build Sdk.ilproj -c Release -v q > build.txt 2>&1 || { grep error build.txt | head; exit 1; }
-cp tsclr.imports.json /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net10.0/*.dll bin/Release/net10.0/
+cp tsclr.imports.json /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net11.0/*.dll bin/Release/net11.0/
 (cd /tmp/sdk && timeout 300 node "$APP") > /tmp/node.txt 2>&1 || true
-timeout 600 dotnet bin/Release/net10.0/Sdk.dll > /tmp/net.txt 2>&1 || true
+timeout 600 dotnet bin/Release/net11.0/Sdk.dll > /tmp/net.txt 2>&1 || true
 echo "--- Node:  $(grep '^TOTAL' /tmp/node.txt)"
 echo "--- .NET:  $(grep '^TOTAL' /tmp/net.txt)"
 grep -q "^TOTAL" /tmp/net.txt || { echo "--- .NET produced no total; its output:"; head -15 /tmp/net.txt; }

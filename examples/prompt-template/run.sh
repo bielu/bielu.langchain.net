@@ -3,4 +3,4 @@ set -e
 bash /build/compile-in-container.sh /example/app.ts PromptTemplate Exe
 echo "--- run"
 cd /tmp/il
-timeout 60 dotnet bin/Release/net10.0/PromptTemplate.dll
+timeout 60 dotnet bin/Release/net11.0/PromptTemplate.dll

@@ -32,12 +32,12 @@ cd /tmp/app
 step "assemble the IL (ilasm)"
 echo "   $(wc -l < LangChain.Core.Compiled.il) lines of IL"
 dotnet build LangChain.Core.Compiled.ilproj -c Release -v q > build.txt 2>&1 || { echo "ASSEMBLY FAILED"; grep error build.txt | sed 's/\[.*//' | sort -u | head -20; exit 1; }
-cp tsclr.imports.json /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net10.0/*.dll bin/Release/net10.0/
-cp bin/Release/net10.0/*.dll tsclr.imports.json /out/
+cp tsclr.imports.json /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net11.0/*.dll bin/Release/net11.0/
+cp bin/Release/net11.0/*.dll tsclr.imports.json /out/
 # Native code for the platforms in PLATFORMS ("" for none). The ordinary DLLs stay: they run everywhere, but start slower.
 precompile() {
   cp -r /build/product/precompile /tmp/precompile-$1
-  dotnet publish /tmp/precompile-$1/precompile.csproj -c Release -r $1 -p:Assemblies=/tmp/app/bin/Release/net10.0 -o /tmp/published-$1 -v q > /tmp/precompile-$1.txt 2>&1 || { echo "PRECOMPILE FAILED for $1"; grep error /tmp/precompile-$1.txt | sort -u | head -20; return 1; }
+  dotnet publish /tmp/precompile-$1/precompile.csproj -c Release -r $1 -p:Assemblies=/tmp/app/bin/Release/net11.0 -o /tmp/published-$1 -v q > /tmp/precompile-$1.txt 2>&1 || { echo "PRECOMPILE FAILED for $1"; grep error /tmp/precompile-$1.txt | sort -u | head -20; return 1; }
   mkdir -p /out/runtimes/$1
   cp /tmp/published-$1/LangChain.Core.Compiled.dll /tmp/published-$1/TsClr.Runtime.dll /out/runtimes/$1/
 }
