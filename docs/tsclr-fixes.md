@@ -990,30 +990,39 @@ Each section has the title and description for its pull request.
 >
 > Two wrong answers fixed on the way: `[NaN].includes(NaN)` was false, and `Map` and `Set` took two equal BigInts for different keys.
 
+### 112. Use before declaration, built-in parents and other known gaps
+
+- **Branch:** `fix/known-gaps`, on top of `feat/unboxed-numbers`
+- **Ready:** yes
+- **Test:** `test/e2e/use-before-declaration.test.ts`, `built-in-subclasses.test.ts`, `object-literal-order.test.ts`, `error-names.test.ts`, `static-initializers.test.ts`, `unhandled-rejections.test.ts`
+
+> - Reading a `let`, `const` or class of a function or block before its declaration has run gave undefined, also from a function inside. It is a ReferenceError now, and assigning to a `const` from anywhere is a TypeError, both with Node's message.
+> - In `{ get a() { return 1; }, a: 2 }` the getter won. The properties of an object literal are now made in the order of the source, and the last one of a name stays.
+> - An error had an own property `name`, and `this.name = "MyError"` in a subclass did not make an enumerable one. The name is on the prototype now.
+> - In `static x = super.method()`, `super` was not defined. `this` and `super` in a static field now mean the class and its parent.
+> - A class that extends `Array`, `Map`, `Set`, `WeakMap`, `Promise` or `EventTarget` did not work: `super()` copied the properties of the object the parent had made, but not what it holds. That object is now the instance.
+> - A promise of a subclass is now asked through its `then`, which the subclass may have replaced. `resolve` and `reject` of a subclass make one of that subclass, and `Symbol.species` exists (only `then` of a promise asks for it).
+> - `process.on("unhandledRejection")` and `"rejectionHandled"` are called, after the microtasks of a turn of the event loop, as in Node.
+>
+> The first one is a pass over the source, `src/TsClr/compiler/early-access.ts`. It looks for uses that can run before the declaration, and only those get a check. In the 480 JavaScript files of LangChain's packages it finds 19 of them, in 11 files, and takes 0.3 to 0.4 seconds for all 480 files. Babel's own option for this (`tdz`) adds about 10,000 checks to the same packages and makes the text that the compiler gets 20% longer.
+
 ### Seen, not fixed
 
-- A function that reads a `let`, `const` or parameter before it has a value gets undefined; it should throw a ReferenceError. Assigning to a `const` from a function inside does not throw either.
-- `{ get a() { return 1; }, a: 2 }` keeps the getter; the later `a` should replace it.
-- An error has an own property `name`, which in Node is only on the prototype.
-
-- A class that extends `EventTarget` does not run its listeners.
-
-- A class that extends `Array` is not an array: `push` on it fails with "Array.prototype method called on non-array".
-
-- A class that extends `Promise` without a constructor that names its executor never settles, and one that extends `Map` is not a map: the arguments do not reach the built-in class.
-
-- `process.on("unhandledRejection")` is never called.
-
-- `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
+- A function in a default value that reads a later parameter before it has a value gets undefined; it should throw a ReferenceError. The same goes for a
+  variable of a `switch`, for a variable of a pattern whose default value is not a literal, and, with `lowerAsync`, for a variable at the top level of a module.
+- `({ a: { b } = {} } = value)`, an assignment (not a declaration) to a nested object pattern with a default value, gives an invalid program, and `({ a: { b = 1 } } = value)` ignores the default.
+- `Object.prototype.toString` gives `[object Object]` for a `Map`, a `Set` and an instance of a class that extends `Error`.
+- `map` and the other methods of a class that extends `Array` return a plain array.
+- A getter in a class that extends `Array` gets the prototype as `this` and not the array, so `get last() { return this[this.length - 1]; }` gives undefined.
+- A constructor that returns another plain object: in a subclass its properties are copied, and `this` stays the object that `new` made.
+- Without a listener for `unhandledRejection`, a rejection nobody handles is still silent; Node ends the process. A host that calls `EventLoop.PumpOnce` itself, as
+  `LangChainRuntime` does, gets no event either: only `RunUntilComplete` reports them.
 
 - An async generator compiled without `lowerAsync` loses the shadowing case of item 44: LangChain's `atee` compiled natively gives `[[],[]]`.
   The product build always lowers, so it is not on this project's way.
 
 - The runtime's `ReadableStream` is a stub: no `pull`, and `reader.read()` returns an object without `then`.
   The linked build replaces it with `web-streams-polyfill` ([prelude](../build/report/prelude.mjs)).
-
-- A promise made by `JSPromise.FromExecutor` has `Object.prototype`, so it has no `then`. C# code that needs a pending promise should
-  have JavaScript create it with `new Promise` (see `callHost` in the facade).
 
 - The `text` getter of an AI message throws `Cannot read properties of undefined (reading 'map')` once compiled; `content` works. The facade reads `content`
   (`textOf` in `dotnet_exports.ts`). The cause is not traced.
