@@ -3,7 +3,7 @@
 // A GAP is a limit of this file, not a result for the code under test, and is counted apart.
 
 const suites = [];
-const tests = [];
+const registered = [];
 let currentFile = "";
 // beforeAll and afterAll, per test file: several files share one process
 const fileHooks = new Map();
@@ -44,7 +44,7 @@ export function test(name, body, third) {
   const seen = (names.get(full) || 0) + 1;
   names.set(full, seen);
   if (seen > 1) full += " #" + seen;
-  tests.push({ name: full, body, timeout, file: currentFile, beforeEach: current.beforeEach, afterEach: current.afterEach });
+  registered.push({ name: full, body, timeout, file: currentFile, beforeEach: current.beforeEach, afterEach: current.afterEach });
 }
 test.skip = () => {};
 test.todo = () => {};
@@ -322,6 +322,10 @@ export const vi = new Proxy({}, { get: (_, name) => { if (viMembers[name]) retur
 // --- run --------------------------------------------------------------------------------------
 
 export async function run() {
+  // CONFORMANCE_PART=1/4: the second of four processes that share the files between them
+  const [part, parts] = ((typeof process !== "undefined" && process.env.CONFORMANCE_PART) || "0/1").split("/").map(Number);
+  const files = [...new Set(registered.map(t => t.file))];
+  const tests = registered.filter(t => files.indexOf(t.file) % parts === part);
   const counts = { PASS: 0, FAIL: 0, GAP: 0 };
   const line = (kind, name, why) => {
     counts[kind]++;
@@ -335,7 +339,7 @@ export async function run() {
   });
   // Several files share the process; a rejection nobody handles is logged by vitest and does not stop the others
   if (typeof process !== "undefined" && typeof process.on === "function") process.on("unhandledRejection", () => {});
-  const testMs = Number((typeof process !== "undefined" && process.env.TEST_MS) || 3000);
+  const testMs = Number((typeof process !== "undefined" && process.env.TEST_MS) || 30000);
   const entered = new Map(); // file -> the error of its beforeAll, if any
   const leave = async file => { for (const hook of hooksOf(file).afterAll) { try { await hook(); } catch (e) { console.log("AFTERALL " + file + " :: " + (e && e.message)); } } };
   let previous;

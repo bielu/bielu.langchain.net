@@ -804,6 +804,52 @@ Each section has the title and description for its pull request.
 > - A typed array stored every element as a property, every function got its prototype object at once, and every object a hash table.
 > - Elements are read from the buffer, the prototype is made when it is first read, and an object gets a hash table from its ninth property. The first node of a small LangGraph graph starts after about 5 ms once warm, 7 ms before.
 
+### 94. The object of a call, an optional link and `??=` is evaluated once
+
+- **Branch:** `fix/not-a-function-name` (84e972a)
+- **Ready:** yes
+- **Tests:** `test/e2e/optional-chain-evaluates-once.test.ts`, `test/e2e/method-chain-evaluates-once.test.ts`, `test/e2e/logical-assignment.test.ts`, `test/e2e/long-call-chains.test.ts`
+
+> - `f()?.g()` called `f` twice, and each further link doubled that; `f().x++` and `f()["x"] ||= 1` evaluated `f()` twice as well. `??=`, `||=` and `&&=` always assigned, also when the value stayed.
+> - Where `super` is rewritten, the rewriting lost that the receiver is the object of the callee, so a chain on `super` in a constructor's arrow function threw "super is not defined".
+> - Compiling took twice as long per link: `a.b().c()` has `a.b()` in its tree twice, and every pass visited both. A chain of 40 calls did not finish.
+> - `a?.#p()` called a property named `p`, and `delete a?.b` deleted nothing.
+
+### 95. A member's own variables shadow those around its class
+
+- **Branch:** `fix/not-a-function-name` (e5bae7a)
+- **Ready:** yes
+- **Tests:** `test/e2e/method-local-shadows-outer.test.ts`, `test/e2e/method-local-shadows-outer-function.test.ts`
+
+> - A method of a class inside a function captured every outer variable whose name occurs in it, also when it declares one of that name. Minified code does that all the time.
+> - A field initializer runs in the constructor and shared the names of its parameters and locals.
+
+### 96. Loops in a file without async functions get their scopes
+
+- **Branch:** `fix/not-a-function-name` (e5bae7a)
+- **Ready:** yes
+- **Test:** `test/e2e/loop-scopes-in-synchronous-files.test.ts`
+
+> - `lowerAsync` rewrote only files with an async or generator function. In the others a function has one variable per name, so closures made in a `for…of` loop all saw its last value, and the loop's variable overwrote an outer one of the same name.
+> - Files where that matters go through Babel's block scoping now, and nothing else of it.
+> - `for (target of …)` with a target that is not a declaration did not assign to it.
+
+### 97. `TextDecoder` decodes a stream
+
+- **Branch:** `fix/not-a-function-name` (84e972a)
+- **Ready:** yes
+- **Test:** `test/e2e/text-decoder-stream.test.ts`
+
+> - It ignored `{ stream: true }`, so a character split over two chunks came out as replacement characters. That includes the text of a streamed model answer. It also ignored `fatal`, `ignoreBOM`, the encoding, and the element size of the array.
+
+### 98. `__proto__: value` in an object literal sets the prototype
+
+- **Branch:** `fix/not-a-function-name` (84e972a)
+- **Ready:** yes
+- **Test:** `test/e2e/proto-in-object-literal.test.ts`
+
+> - It defined a property of that name.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
@@ -837,7 +883,9 @@ Each section has the title and description for its pull request.
   "arguments is not defined". Iterators of a `Map` or `Set` still walk over a copy, and `Object.prototype.toString` does not know
   `arguments` or an `ArrayBuffer`.
 
-- `TextEncoderStream` is missing.
+- `TextEncoderStream` and `TextDecoderStream` are missing in the runtime. The [prelude](../build/report/prelude.mjs) of the linked build has them.
+
+- `super["name"]()` in a method of an object literal throws "super is not defined".
 
 - `static { … }` blocks of a class are ignored, without an error. None were found in the files of `@langchain/core` and LangGraph.
 

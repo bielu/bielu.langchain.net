@@ -17,6 +17,6 @@ sh build/conformance/run.sh messages/tests/base_message.test.ts   # one file
 sh build/conformance/probe.sh <dir with main.mjs>               # a small program of your own, in both
 ```
 
-Settings (environment variables): `JOBS=2` builds and runs two shards at a time (default 1; 295 s instead of 394 s), `SHARDS` is the number of assemblies (default 4), `DOCKER_MEMORY` the container memory (default 8g) and `MEM_MB` the compile heap budget shared between the jobs (default 7000). Raise `DOCKER_MEMORY` and `MEM_MB` together with `JOBS`.
+Everything is compiled once. The tests then run in `PARTS` processes (default 4) that share the files between them, `JOBS` of them at a time (default 2). Many tests depend on timing, so leave the machine alone meanwhile.
 
-`FILES=<regex>` runs only the files that match and `TEST_MS` is the time limit of a test. The figures in docs/conformance.md were taken with `SHARDS=6 TEST_MS=5000 DOCKER_MEMORY=12g MEM_MB=11000 JOBS=2` (`SHARDS=1` for `checkpoint`).
+Other settings (environment variables): `FILES=<regex>` runs only the files that match, `ONLY=2` only that part. `TEST_MS` is the time limit of a test; the default of 30 s is the one in the packages' own vitest configuration. `MEM_MB` is the heap of the compile (default 5500; LangGraph needs about 3,600) and `DOCKER_MEMORY` the memory of the container (default 8g).
