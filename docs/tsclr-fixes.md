@@ -900,7 +900,7 @@ Each section has the title and description for its pull request.
 
 - **Branch:** `feat/runtime-async`
 - **Ready:** no. It needs .NET 11, and it builds on `--lower-async` (#3)
-- **Test:** `test/e2e/runtime-async.test.ts`, `generators.test.ts`, `async-generators.test.ts`, `await-in-handlers.test.ts`, `async-loop-closures.test.ts`, `suspended-functions-with-number-parameters.test.ts`
+- **Test:** `test/e2e/runtime-async.test.ts`, `generators.test.ts`, `async-generators.test.ts`, `await-in-handlers.test.ts`, `async-loop-closures.test.ts`, `suspended-functions-with-number-parameters.test.ts`, `return-inside-try-in-constructor.test.ts`
 
 > - The body of an async or generator function is now a `cil managed async` method (runtime async of .NET 11), and no longer a state machine made by Babel. `await` waits for the promise, `yield` for the generator object.
 > - Babel's part is smaller: it moves `await` and `yield` out of `catch` and `finally`, where .NET cannot suspend, and gives loops their scopes. Its regenerator and the C# helper of item 103 are gone.
