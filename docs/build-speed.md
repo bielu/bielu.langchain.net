@@ -83,6 +83,7 @@ the SDK writes entries per platform only for NuGet packages, and this library is
 Checked with a project reference: `dotnet publish` without `-r`, with `-r` and self-contained, built on Windows and run on Linux and Alpine, built on Linux and run on Windows.
 A program published as a single file does not work, and did not before: the DLLs loaded by path are not on disk there.
 A project that itself names types of `TsClr.Runtime` needs its own reference, also with `Private="false"`.
+No type of the library may have a field or a captured variable of the struct `JSValue`: a program that lists the types of its assemblies would fail, because that does not run the module initializer. A test checks this.
 
 ## The image
 

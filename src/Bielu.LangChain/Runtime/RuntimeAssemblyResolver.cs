@@ -9,6 +9,11 @@ namespace Bielu.LangChain;
 /// library's project keeps this one out of the program's folder and its deps.json. If a copy is there anyway,
 /// .NET uses that one, and the library works but starts slower.
 /// </summary>
+/// <remarks>
+/// Reading the types of this library by reflection does not run the module initializer. So that a program can
+/// still scan it, no type here may have a field or a captured variable of the struct JSValue: .NET needs
+/// TsClr.Runtime to lay out such a type. An array of them is fine.
+/// </remarks>
 internal static class RuntimeAssemblyResolver
 {
     // This library names types of TsClr.Runtime, so the answer must be ready before any of its methods is compiled
