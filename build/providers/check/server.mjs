@@ -10,14 +10,14 @@ const last = list => list[list.length - 1];
 
 async function events(response, list, named) {
   response.writeHead(200, { "content-type": "text/event-stream" });
-  for (const event of list) {
-    const text = (named ? `event: ${event.type}\n` : "") + `data: ${JSON.stringify(event)}\n\n`;
-    // In two writes, so that an event arrives in pieces
-    response.write(text.slice(0, 11));
+  const text = list.map(event => (named ? `event: ${event.type}\n` : "") + `data: ${JSON.stringify(event)}\n\n`).join("") + (named ? "" : "data: [DONE]\n\n");
+  const bytes = Buffer.from(text);
+  // Pieces of other sizes each time: parts of an event, and several at once. What a client does depends on how they are cut
+  for (let at = 0, i = answered; at < bytes.length; i++) {
+    const size = [11, 400, 3, 150, 1000, 1][i % 6];
+    response.write(bytes.subarray(at, at += size));
     await wait(2);
-    response.write(text.slice(11));
   }
-  if (!named) response.write("data: [DONE]\n\n");
   response.end();
 }
 

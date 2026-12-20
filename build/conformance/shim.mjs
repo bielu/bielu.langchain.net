@@ -378,7 +378,7 @@ export async function run() {
   const counts = { PASS: 0, FAIL: 0, GAP: 0 };
   const line = (kind, name, why) => {
     counts[kind]++;
-    console.log(kind + " " + name + (why ? " :: " + String(why).split("\n")[0].slice(0, 160) : ""));
+    console.log(kind + " " + name + (why ? " :: " + String(why).split("\n")[0].slice(0, 600) : ""));
   };
   // Tests named here crashed or hung the runtime before; the driver skips them and records them as failures
   const skipped = new Set(JSON.parse((typeof process !== "undefined" && process.env.CONFORMANCE_SKIP) || "[]"));

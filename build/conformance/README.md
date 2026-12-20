@@ -3,10 +3,11 @@
 The packages' own unit tests (`*.test.ts` beside the sources), run in Node and in the compiled assembly, and compared test by test. The result is in [docs/conformance.md](../../docs/conformance.md).
 
 - `shim.mjs` stands in for `vitest` (`test`, `describe`, `expect` with the common matchers). It prints one line per test: `PASS`, `FAIL`, or `GAP` for something the stand-in does not support. A GAP is a limit of the harness and is never counted for or against the compiler.
-- `packages.mjs` lists the packages that can be run: `core` (`@langchain/core`, the default), `langgraph` (`@langchain/langgraph`) and `checkpoint` (`@langchain/langgraph-checkpoint`). Choose one with `PACKAGE=`.
+- `packages.mjs` lists the packages that can be run: `core` (`@langchain/core`, the default), `langgraph` (`@langchain/langgraph`), `checkpoint` (`@langchain/langgraph-checkpoint`), and `openai`, `anthropic` and `mcp`, whose packages come from [build/providers](../providers/README.md). Choose one with `PACKAGE=`.
 - `restore-exports.mjs` adds names that the tests import and the published files leave out back to their `export` lists. No code is added, it happens in the build container only, and Node and the compiled run both use the result.
 - `convert.mjs` turns each test file into JavaScript, points `vitest` at the stand-in, and points its relative imports at the same file in the published `dist`, which mirrors `src`. A file whose import has no published file is left out and listed.
 - `batch.sh` runs every file alone in Node first; a file that does not run there has no baseline and is left out. The rest are compiled as several assemblies (the IL of the SDK alone is near the largest string Node can hold) and run in both.
+- `node-server.mjs` runs a test server that is built with Express (`dummy-http-server.ts` of the MCP adapter) in a Node process, for both sides.
 - `compare.mjs` reports how many of the tests that pass in Node also pass compiled.
 
 ```sh

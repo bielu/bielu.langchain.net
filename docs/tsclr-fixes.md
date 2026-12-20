@@ -1064,10 +1064,46 @@ Median of three runs of 4 seconds per case, the two builds in turn, on 8 logical
 
 Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 and allocated 5.6 MB instead of 6.7. See [why it takes longer than in Node](agent-cost.md).
 
+### 118. Packages of OpenAI, Anthropic and MCP: the compiler
+
+- **Branch:** `feat/provider-packages`, on top of `feat/agent-cost`
+- **Ready:** no. It builds on earlier items of the fork
+- **Test:** `test/e2e/provider-packages.test.ts`
+
+> - `static { }` blocks of a class were dropped without an error. They run now, in order with the static fields.
+> - `export const { a, b } = value` exported nothing.
+> - CommonJS: a file that only mentions `exports`, or has a variable named `module`, is recognised; an ES bundle that contains CommonJS text is not taken for one; named, namespace and dynamic imports from a CommonJS file work.
+> - Re-exports of Node's modules (`export { x } from "node:…"`), `import()` of them, and `node:process` as a module.
+> - `#field in object`, and functions whose names are long or not identifiers.
+> - `CompileOptions.linked`: an assembly can use the modules of another one that is compiled already. See [build/providers](../build/providers/README.md).
+
+### 119. Packages of OpenAI, Anthropic and MCP: the runtime
+
+- **Branch:** `feat/provider-packages`, on top of `feat/agent-cost`
+- **Ready:** the parts that do not need the compiler, yes
+- **Test:** `test/e2e/provider-packages.test.ts`, `child_process.test.ts`
+
+> - `Response.clone`, also while the body arrives, and `Response.bytes`.
+> - `fetch` gives the response when its headers arrive, and the body as a stream of `Uint8Array`. It sends bytes, streams and `Headers`. `Request` keeps its options, and it shares one class for bodies with `Response`. `Response.json` writes what `JSON.stringify` writes; it wrote `null` for a member that is undefined.
+> - `spawn` with `stdio`, `env`, `cwd`, `shell`, signals, the streams of the child, and `close` after its output has ended.
+> - `Buffer` is a `Uint8Array` and takes every view of bytes. Its functions can be listed, for `safer-buffer`.
+> - `URL`: setters, live `searchParams`, `canParse`, `parse`, and schemes other than those of the web (`test://item` got a slash at its end).
+> - Timers are objects with `ref`, `unref` and `hasRef`, as in Node. `MessageEvent` and `node:diagnostics_channel` (without `tracingChannel`) exist.
+> - `EventTarget` called the `on…` property of every object. Only an `AbortSignal` has that in Node, and a class that calls its own `onerror` got it twice.
+> - Readable streams work with `for await`. The HTTP server no longer blocks the thread until an async handler is done, `listening` and `close` come after `listen()` and `close()` have returned, and `closeAllConnections` exists.
+> - Typed arrays have `copyWithin`, `toSorted`, `toReversed`, `with`, `findLast`, `findLastIndex`, `lastIndexOf` and `reduceRight`, and `set` moves bytes at once. Without `copyWithin` the OpenAI SDK failed on some streams, depending on how the network cut them.
+> - `Symbol.hasInstance` of functions, `[` inside a character class of a regular expression, `Object.fromEntries` of any iterable.
+
 ### Seen, not fixed
 
 - TypeScript with a syntax error is compiled without a message: `interface Step {` without its `}` went through. Node refused the file.
 - `function f(this: T, x)`, a declaration with the type of `this`: a call `o.f(1)` gets a number as `this`. Methods and function expressions are right. JavaScript has no such declaration, so npm packages are not affected.
+- Building many zod schemas is slow: the 700 of the MCP packages take 0.5 s and allocate 790 MB (37 ms in Node). `for…in` with `hasOwnProperty` over an object of 60 members takes 47 µs (1.2 µs in Node), `Object.defineProperty` 1.2 µs (0.1 µs).
+- `resize` and `transfer` of an `ArrayBuffer`, `blob` and `formData` of a `Response`, `getSetCookie` of `Headers`, `setTime` and most UTC setters of a `Date` are missing.
+- A private name is stored by its name alone, so a class and its parent that both have `#x` share it.
+- `FormData` as the body of `fetch`, `tracingChannel`, `MessageChannel`, `WebSocket`, `DOMException`, `URLPattern`, `BroadcastChannel` and `Intl` are missing.
+- `destroy()` of a response whose headers were not sent gives the client an empty answer with status 200, because `HttpListener` does. A server sees that a client has gone only when it sends something.
+- A `URL` without `//` that contains an `@` (`mailto:a@b.c`) takes it for a user name, and the host of an unknown scheme becomes lower case.
 - A function in a default value that reads a later parameter before it has a value gets undefined; it should throw a ReferenceError. The same goes for a
   variable of a `switch`, for a variable of a pattern whose default value is not a literal, and, with `lowerAsync`, for a variable at the top level of a module.
 - `({ a: { b } = {} } = value)`, an assignment (not a declaration) to a nested object pattern with a default value, gives an invalid program, and `({ a: { b = 1 } } = value)` ignores the default.
@@ -1107,8 +1143,6 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 - `TextEncoderStream` and `TextDecoderStream` are missing in the runtime. The [prelude](../build/report/prelude.mjs) of the linked build has them.
 
 - `super["name"]()` in a method of an object literal throws "super is not defined".
-
-- `static { … }` blocks of a class are ignored, without an error. None were found in the files of `@langchain/core` and LangGraph.
 
 - `structuredClone(new Set())` returns a plain object, and `for…in` over a `Set` or `Map` lists `size`.
 
