@@ -1,5 +1,5 @@
 FROM node:24-bookworm-slim AS node
-FROM mcr.microsoft.com/dotnet/sdk:10.0
+FROM mcr.microsoft.com/dotnet/sdk:11.0
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm  && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx  && apt-get update && apt-get install -y --no-install-recommends git ca-certificates  && useradd -m build && mkdir /work /out && chown build /work /out
@@ -14,7 +14,7 @@ RUN git init -q langchainjs  && git -C langchainjs fetch -q --depth 1 https://gi
 # The LangGraph tests (build/conformance): the commit tagged @langchain/langgraph@1.7.7, the version in build/report/package-lock.json
 ARG LANGGRAPH_COMMIT=2143e1d58a7ff5de754d6c4944e66e64f92e100d
 RUN git init -q langgraphjs  && git -C langgraphjs fetch -q --depth 1 https://github.com/langchain-ai/langgraphjs $LANGGRAPH_COMMIT  && git -C langgraphjs checkout -q FETCH_HEAD
-ARG TSCLR_COMMIT=33bb28d3e24066f514496891e5e2f4625b62caf3
+ARG TSCLR_COMMIT=84f07ee57c899a0af0e43079b37884862d212808
 RUN git init -q tsclr  && git -C tsclr fetch -q --depth 1 https://github.com/bielu/TsClr $TSCLR_COMMIT  && git -C tsclr checkout -q FETCH_HEAD  && cd tsclr && npm install --ignore-scripts --no-audit --no-fund  && dotnet build src/TsClr.Extensions.PackageShims/TsClr.Extensions.PackageShims.csproj -c Release -v q
 # A volume mounted here keeps the files Babel has rewritten (build/build-langchain.sh); it takes its owner from this folder
 RUN mkdir -p /home/build/.cache/tsclr

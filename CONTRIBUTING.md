@@ -4,7 +4,7 @@ Issues and pull requests are welcome. This is an early proof of concept; read [P
 
 ## Prerequisites
 
-- .NET SDK 10.0 or later
+- .NET SDK 11.0 or later
 - Docker
 - Git
 

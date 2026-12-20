@@ -28,10 +28,10 @@ fs.mkdirSync("/tmp/w", { recursive: true }); fs.writeFileSync("/tmp/w/core.il", 
 T
 timeout 600 npx ts-node core-probe.ts
 [ -f /tmp/w/core.il ] || exit 0
-cd /tmp/w; echo '{"msbuild-sdks":{"Microsoft.NET.Sdk.IL":"10.0.0-rc.1.25451.107"}}' > global.json
-B=/work/tsclr/src/TsClr.Extensions.PackageShims/bin/Debug/net10.0
+cd /tmp/w; echo '{"msbuild-sdks":{"Microsoft.NET.Sdk.IL":"11.0.1"}}' > global.json
+B=/work/tsclr/src/TsClr.Extensions.PackageShims/bin/Debug/net11.0
 R=""; for n in TsClr.Runtime TsClr.Node TsClr.Extensions.PackageShims; do R="$R<Reference Include=\"$n\"><HintPath>$B/$n.dll</HintPath></Reference>"; done
-echo "<Project Sdk=\"Microsoft.NET.Sdk.IL\"><PropertyGroup><OutputType>Library</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup>$R</ItemGroup></Project>" > core.ilproj
+echo "<Project Sdk=\"Microsoft.NET.Sdk.IL\"><PropertyGroup><OutputType>Library</OutputType><TargetFramework>net11.0</TargetFramework></PropertyGroup><ItemGroup>$R</ItemGroup></Project>" > core.ilproj
 timeout 500 dotnet build core.ilproj -v q > b.txt 2>&1; echo "assemble exit $?"; grep -E 'error' b.txt | sed 's/\[.*//' | sort -u > e.txt; wc -l < e.txt; head -15 e.txt
 # keep the IL around for inspection
 [ -d /out ] && cp core.il e.txt /out/ || true

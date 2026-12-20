@@ -8,6 +8,6 @@ cp /build/compile.ts ./compile-langchain.ts
 NODE_OPTIONS=--max-old-space-size=2048 npx ts-node compile-langchain.ts "$SRC/$(basename "$1")" /tmp/il "$2" "$3"
 cd /tmp/il
 dotnet build "$2.ilproj" -c Release -v q > build.txt 2>&1 || { echo "ASSEMBLY FAILED"; grep error build.txt | sed 's/\[.*//' | sort -u | head -20; exit 1; }
-cp bin/Release/net10.0/*.dll tsclr.imports.json /out/
-cp tsclr.imports.json bin/Release/net10.0/
-cp /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net10.0/*.dll /out/
+cp bin/Release/net11.0/*.dll tsclr.imports.json /out/
+cp tsclr.imports.json bin/Release/net11.0/
+cp /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net11.0/*.dll /out/

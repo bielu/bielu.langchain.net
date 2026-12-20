@@ -8,8 +8,8 @@ node --experimental-import-meta-resolve /build/report/graph.mjs /tmp/sdk /work/t
 
 # Building any IL project restores ilasm, which is then called directly
 cd /tmp/ilasm
-echo '<Project Sdk="Microsoft.NET.Sdk.IL"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>' > p.ilproj
-echo '{ "msbuild-sdks": { "Microsoft.NET.Sdk.IL": "10.0.0-rc.1.25451.107" } }' > global.json
+echo '<Project Sdk="Microsoft.NET.Sdk.IL"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>' > p.ilproj
+echo '{ "msbuild-sdks": { "Microsoft.NET.Sdk.IL": "11.0.1" } }' > global.json
 echo '.assembly p {}' > p.il
 dotnet build p.ilproj -c Release -v q > build.txt 2>&1 || { cat build.txt; exit 1; }
 ILASM=$(find "$HOME/.nuget/packages" -type f -name ilasm | head -1)

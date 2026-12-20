@@ -60,9 +60,9 @@ T
 cp /tmp/whole.ts ./whole.ts; sed -i 's#/work/tsclr/src#./src#' whole.ts; timeout 400 npx ts-node whole.ts
 if [ -f /tmp/w/core.il ]; then
   cd /tmp/w
-  echo '{"msbuild-sdks":{"Microsoft.NET.Sdk.IL":"10.0.0-rc.1.25451.107"}}' > global.json
-  R=/work/tsclr/src/TsClr.Runtime/bin/Debug/net10.0/TsClr.Runtime.dll
-  echo "<Project Sdk=\"Microsoft.NET.Sdk.IL\"><PropertyGroup><OutputType>Library</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><Reference Include=\"TsClr.Runtime\"><HintPath>$R</HintPath></Reference></ItemGroup></Project>" > core.ilproj
+  echo '{"msbuild-sdks":{"Microsoft.NET.Sdk.IL":"11.0.1"}}' > global.json
+  R=/work/tsclr/src/TsClr.Runtime/bin/Debug/net11.0/TsClr.Runtime.dll
+  echo "<Project Sdk=\"Microsoft.NET.Sdk.IL\"><PropertyGroup><OutputType>Library</OutputType><TargetFramework>net11.0</TargetFramework></PropertyGroup><ItemGroup><Reference Include=\"TsClr.Runtime\"><HintPath>$R</HintPath></Reference></ItemGroup></Project>" > core.ilproj
   timeout 400 dotnet build core.ilproj -v q > b.txt 2>&1; echo "assemble exit $?"; grep -c ' error' b.txt; grep ' error' b.txt | sed 's/\[.*//' | sort -u | head -12
 fi
 echo "=== TsClr own tests"; cd /work/tsclr; timeout 500 npx vitest run 2>&1 | tail -15

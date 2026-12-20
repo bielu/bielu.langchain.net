@@ -49,7 +49,7 @@ node --experimental-import-meta-resolve /build/report/graph.mjs /tmp/sdk /work/t
 node --max-old-space-size=${MEM_MB:-5500} --stack-size=4000 -r ts-node/register/transpile-only load.ts /tmp/sdk $OUT/graph.json $APP > $OUT/compile.txt 2>&1 || { echo "COMPILE FAILED: $(grep -m1 -E 'Error' $OUT/compile.txt)"; exit 1; }
 lap "compile to IL"
 (cd $APP && dotnet build Sdk.ilproj -c Release -v q > build.txt 2>&1) || { echo "ASSEMBLY FAILED: $(grep -m1 error $APP/build.txt | cut -c1-200)"; exit 1; }
-cp $APP/tsclr.imports.json /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net10.0/*.dll $APP/bin/Release/net10.0/
+cp $APP/tsclr.imports.json /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net11.0/*.dll $APP/bin/Release/net11.0/
 lap "assemble the IL"
 
 # Runs "$@" with its output in a file until it ends, prints its total (a timer left by a test may keep it alive) or goes quiet
@@ -76,7 +76,7 @@ run_part() {
   # skipped, and the part runs again, so that one crash does not hide the tests after it.
   skip='[]'; : > $d/crashed.txt
   for attempt in $(seq 1 40); do
-    (cd $APP && export CONFORMANCE_SKIP="$skip" && watched $d/net.txt dotnet bin/Release/net10.0/Sdk.dll) 2>/dev/null || true
+    (cd $APP && export CONFORMANCE_SKIP="$skip" && watched $d/net.txt dotnet bin/Release/net11.0/Sdk.dll) 2>/dev/null || true
     grep -q "^TOTAL" $d/net.txt && break
     last=$(grep '^START ' $d/net.txt | tail -1 | sed 's/^START //')
     if [ -z "$last" ] || grep -qxF "$last" $d/crashed.txt; then echo "NO TOTAL: $id after $attempt runs: $(grep -v '^\(PASS\|FAIL\|GAP\|START\) ' $d/net.txt | head -${NOTOTAL_LINES:-3} | cut -c1-${NOTOTAL_WIDTH:-200} | tr '\n' ' ')" >> /tmp/failures.txt; break; fi

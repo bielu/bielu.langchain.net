@@ -32,8 +32,8 @@ catch (e: any) { console.log("failed:", String(e.message).slice(0, 300)); }
 T
 timeout 300 npx ts-node whole.ts
 if [ -f /tmp/w/core.il ]; then
-  cd /tmp/w; echo '{"msbuild-sdks":{"Microsoft.NET.Sdk.IL":"10.0.0-rc.1.25451.107"}}' > global.json
-  echo "<Project Sdk=\"Microsoft.NET.Sdk.IL\"><PropertyGroup><OutputType>Library</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><Reference Include=\"TsClr.Runtime\"><HintPath>/work/tsclr/src/TsClr.Runtime/bin/Debug/net10.0/TsClr.Runtime.dll</HintPath></Reference></ItemGroup></Project>" > core.ilproj
+  cd /tmp/w; echo '{"msbuild-sdks":{"Microsoft.NET.Sdk.IL":"11.0.1"}}' > global.json
+  echo "<Project Sdk=\"Microsoft.NET.Sdk.IL\"><PropertyGroup><OutputType>Library</OutputType><TargetFramework>net11.0</TargetFramework></PropertyGroup><ItemGroup><Reference Include=\"TsClr.Runtime\"><HintPath>/work/tsclr/src/TsClr.Runtime/bin/Debug/net11.0/TsClr.Runtime.dll</HintPath></Reference></ItemGroup></Project>" > core.ilproj
   timeout 300 dotnet build core.ilproj -v q > b.txt 2>&1; echo "assemble exit $?"; grep -E 'error' b.txt | sed 's/\[.*//' | sort -u | head -8
 fi
 echo "=== test262 sample"; cd /work/tsclr; ls test262/test262-checkout | head -3; timeout 150 npm run test262:quick 2>&1 | tail -8

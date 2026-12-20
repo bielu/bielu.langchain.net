@@ -3,4 +3,4 @@ set -e
 bash /build/compile-in-container.sh /example/app.ts HumanMessage Exe
 echo "--- run"
 cd /tmp/il
-timeout 60 dotnet bin/Release/net10.0/HumanMessage.dll
+timeout 60 dotnet bin/Release/net11.0/HumanMessage.dll
