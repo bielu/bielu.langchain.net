@@ -663,6 +663,111 @@ Each section has the title and description for its pull request.
 > - Methods of runtime classes are called through reflection, which wrapped what they threw in a `TargetInvocationException`: an async function that called `signal.throwIfAborted()` crashed its microtask instead of rejecting, and whoever awaited it hung. The exception now passes through as it is.
 > - `AbortSignal.any` is there, and gives the reason of the source signal itself. The default reasons of `abort()` and `timeout()` are errors named `AbortError` and `TimeoutError`, not strings.
 
+### 77. Nested functions read a module function's own name, and a TypeScript `this` parameter is dropped
+
+- **Branch:** `fix/not-a-function-name` (6f70c4d)
+- **Ready:** yes
+- **Tests:** `test/e2e/module-function-own-name-in-closure.test.ts`, `test/e2e/typescript-this-parameter.test.ts`
+
+> - A closure inside a module function that mentioned the function itself read an empty slot. A `this` parameter, which exists for the type checker only, took the place of the first argument.
+
+### 78. A proxy of a function can be called and constructed
+
+- **Branch:** `fix/not-a-function-name` (2633c66)
+- **Ready:** yes
+- **Test:** `test/e2e/proxy-of-function.test.ts`
+
+> - `new Proxy(fn, …)` was an ordinary object: calling it failed, `typeof` gave `object`, and the `apply`, `construct` and `ownKeys` traps were not used.
+
+### 79. Generator functions have the prototype of their kind
+
+- **Branch:** `fix/not-a-function-name` (cbc76a5, 46f4a57)
+- **Ready:** yes
+- **Tests:** `test/e2e/generator-function-kinds.test.ts`, `test/e2e/async-generator-function-names.test.ts`, `test/e2e/generator-function-tagging.test.ts`
+
+> - Libraries recognise a generator function by `Object.getPrototypeOf(function* () {}).constructor`. The async lowering turns generators into plain functions, so nothing matched. They are tagged now, in the product path and the native one.
+
+### 80. AggregateError, Promise.any and `cause`
+
+- **Branch:** `fix/not-a-function-name` (cbc76a5)
+- **Ready:** yes
+- **Test:** `test/e2e/aggregate-error.test.ts`
+
+> - Both were missing, and `cause` was not an own property.
+
+### 81. BigInt
+
+- **Branch:** `fix/not-a-function-name` (cbc76a5, 46f4a57)
+- **Ready:** yes
+- **Tests:** `test/e2e/bigint-operations.test.ts`, `test/e2e/bigint-in-untyped-arithmetic.test.ts`
+
+> - `++`, hexadecimal strings, `toString(radix)`, `Number(bigint)`, `BigInt.prototype` and the 64-bit typed arrays were missing or wrong. TypeScript also types `a * b` as a number when both are `any`, and the compiler believed it; LangGraph's XXH3 hash multiplies BigInts that way.
+
+### 82. Array iterators are live
+
+- **Branch:** `fix/not-a-function-name` (46f4a57)
+- **Ready:** yes
+- **Tests:** `test/e2e/array-growing-while-iterated.test.ts`, `test/e2e/circular-arrays.test.ts`
+
+> - A `for…of` loop walked over a copy, so elements pushed in the loop were not visited. `join` follows the specification for null, undefined and an array inside itself.
+
+### 83. Response bodies
+
+- **Branch:** `fix/not-a-function-name` (46f4a57)
+- **Ready:** yes
+- **Test:** `test/e2e/response-bodies.test.ts`
+
+> - `new Response(stream)` had no body, and neither did one from a typed array; `headers` were dropped; reading a body twice did not fail.
+
+### 84. Numbers wrap to integers modulo 2^32
+
+- **Branch:** `fix/not-a-function-name` (46f4a57)
+- **Ready:** yes
+- **Test:** `test/e2e/integer-conversions.test.ts`
+
+> - Typed arrays, `DataView` and the bitwise operators used a .NET cast, which saturates. SHA-1, and so every UUID v5, came out wrong.
+
+### 85. Field initializers and computed keys capture variables
+
+- **Branch:** `fix/not-a-function-name` (46f4a57)
+- **Ready:** yes
+- **Tests:** `test/e2e/field-initializers-in-closures.test.ts`, `test/e2e/computed-object-keys-in-closures.test.ts`
+
+> - A nested function that used a variable only in `{ [name]: … }`, or a nested class that used one only in a field initializer, failed with "name is not defined".
+
+### 86. A class declared in an async function survives an await
+
+- **Branch:** `fix/not-a-function-name` (46f4a57)
+- **Ready:** yes
+- **Test:** `test/e2e/classes-in-async-functions.test.ts`
+
+> - regenerator moves variables out of the steps of the function but left class declarations in one step.
+
+### 87. Strings with NUL and lone surrogates
+
+- **Branch:** `fix/not-a-function-name` (46f4a57)
+- **Ready:** yes
+- **Test:** `test/e2e/strings-with-nul-and-lone-surrogates.test.ts`
+
+> - An IL string literal ends at NUL, so `"a\0b"` was `"a"`. Such strings are written as bytes. Iteration goes by code point.
+
+### 88. A typed numeric function returned garbage
+
+- **Branch:** `fix/not-a-function-name` (4155aca)
+- **Ready:** yes
+- **Test:** `test/e2e/typed-numeric-functions.test.ts`
+
+> - A module function whose parameters and body are all numbers has a second version that keeps everything as a float64. It was also made for bodies with negation, bitwise operators, `?:` or a module variable, for which there is no such code, so `function neg(a: number): number { return -a; }` returned a value like 6.1e-310. A parameter named like a module variable crashed. `<=` and `>=` were true for `NaN`.
+> - LangChain's published JavaScript has no type annotations and does not reach this; typed TypeScript does.
+
+### 89. The `arguments` object is made only for a function that can read it
+
+- **Branch:** `fix/not-a-function-name` (6e9d5cd)
+- **Ready:** yes
+- **Test:** `test/e2e/arguments-object.test.ts`
+
+> - It was built on every call of every ordinary function, which took over half the time of a small LangGraph run. The time from `invoke` to the first node went from about 11 ms to 7 ms, warmed up.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
@@ -692,8 +797,11 @@ Each section has the title and description for its pull request.
 - Missing: `String.prototype.substr`, `toLocaleLowerCase`, `toLocaleUpperCase`, `Number.prototype.toPrecision`,
   `toExponential`, and `toLocaleString` on arrays and numbers.
 
-- A function with `number` parameters that passes them through nested calls can produce invalid IL in the
-  numeric fast path. Found while writing the test for #21; nothing in the SDK is known to hit it.
+- Compiled without `lowerAsync`, an async arrow function inside an async static method that reads `arguments` fails with
+  "arguments is not defined". Iterators of a `Map` or `Set` still walk over a copy, and `Object.prototype.toString` does not know
+  `arguments` or an `ArrayBuffer`.
+
+- `TextEncoderStream` is missing.
 
 ## Sent upstream
 

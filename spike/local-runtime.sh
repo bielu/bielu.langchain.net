@@ -6,6 +6,7 @@ for project in TsClr.Runtime TsClr.Node; do
     changed=1
   fi
 done
-if [ -n "$changed" ]; then
+# Also when nothing changed but the image has no Debug build yet: the test workers would each start one, and they collide
+if [ -n "$changed" ] || [ ! -f src/TsClr.Extensions.PackageShims/bin/Debug/net10.0/TsClr.Extensions.PackageShims.dll ]; then
   dotnet build src/TsClr.Extensions.PackageShims/TsClr.Extensions.PackageShims.csproj -c Debug -v q || exit 1
 fi

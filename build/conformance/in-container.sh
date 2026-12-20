@@ -1,9 +1,9 @@
-# $1 = a test file of @langchain/core, relative to its src directory. Output: Node's and .NET's lines and their difference.
+# $1 = a test file of a package (PACKAGE, default core), relative to its src directory. Output: Node's and .NET's lines and their difference.
 set -e
 mkdir -p /tmp/sdk /tmp/app
 cp /build/report/package.json /build/report/package-lock.json /tmp/sdk/
 (cd /tmp/sdk && npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
-node /conformance/convert.mjs /work/tsclr/node_modules/typescript /work/langchainjs/libs/langchain-core/src "$1" /tmp/sdk || { echo "NOT RUN: an import has no published file"; exit 2; }
+node /conformance/convert.mjs /work/tsclr/node_modules/typescript ${PACKAGE:-core} /tmp/sdk "$1" || { echo "NOT RUN: an import has no published file"; exit 2; }
 APP=/tmp/sdk/node_modules/_app/main.mjs
 node --experimental-import-meta-resolve /build/report/graph.mjs /tmp/sdk /work/tsclr/node_modules/typescript /tmp/graph.md /tmp/graph.json $APP
 cd /work/tsclr
