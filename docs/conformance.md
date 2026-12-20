@@ -107,6 +107,20 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Thirtieth measurement: all three packages complete
+
+Compiler ce370e7, 20 December 2026:
+
+| Package | Pass in Node and compiled |
+| --- | --- |
+| `@langchain/core` | **1,495 of 1,495 (100%)** |
+| `@langchain/langgraph` | **1,681 of 1,681 (100%)** |
+| `@langchain/langgraph-checkpoint` | **148 of 148 (100%)** |
+
+- **The last LangGraph tests failed because of one bug, not because of slow code.** With limits 10 times longer they failed as well. `AbortSignal.timeout` called its listeners on a thread-pool thread, at the same time as the script, so the outer graph often gave up before the inner node heard of it (item 99).
+- The "external abort" tests failed because a listener that the failed timeout test before them left behind changed their variables.
+- The 46 tests of the two files passed in six runs out of six with the original limits of 5 to 10 ms.
+
 ## Twenty-ninth measurement: compiled once, and core complete
 
 Compiler e5bae7a, 19 December 2026:
@@ -122,7 +136,7 @@ Compiler e5bae7a, 19 December 2026:
 - **A test gets the 30 s its package gives it**, not 5 s. The two retry tests of core wait 3 to 6 s at random, so they failed about one time in four.
 - **The process that was "killed" in the two sections below** was ended by the harness itself: the process stays alive after the last test, and the harness stopped it after 20 quiet seconds. It stops it right after the total now.
 - **Sharing one assembly found bugs.** A core test loads another build of the streams polyfill, a single function with one-letter names, and `pipeThrough` hung in it (items 95 to 97).
-- **LangGraph, what is left (9 tests; 8 in a second run):** all but one in `pregel.cancellation`, and "cancel inner node task on external timeout", all with limits of 5 to 10 ms. The compiled code is probably too slow for them.
+- **LangGraph, what is left (9 tests; 8 in a second run):** cancellation and timeouts. First put down to slow code, because the limits are 5 to 10 ms. That was wrong, see the thirtieth measurement.
 
 ## Twenty-eighth measurement: methods inside async functions
 

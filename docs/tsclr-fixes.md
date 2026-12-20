@@ -850,7 +850,38 @@ Each section has the title and description for its pull request.
 
 > - It defined a property of that name.
 
+### 99. Timeout signals and timers run on the script's thread, in order
+
+- **Branch:** `fix/not-a-function-name` (ce370e7)
+- **Ready:** yes
+- **Test:** `test/e2e/timers-on-the-script-thread.test.ts`
+
+> - `AbortSignal.timeout` called its listeners on a thread-pool thread, at the same time as the script. It looked for the event loop of that thread, which has none.
+> - Timers due at the same millisecond fired in any order.
+> - A cleared timer kept the process alive until it was due. A timeout signal keeps no process alive, as in Node.
+
+### 100. `AbortSignal` is an `EventTarget`, and `EventTarget` follows its options
+
+- **Branch:** `fix/not-a-function-name` (ce370e7)
+- **Ready:** yes
+- **Tests:** `test/e2e/event-target.test.ts`, `test/e2e/abort-signal-events.test.ts`
+
+> - `once`, `signal`, `capture`, objects with `handleEvent`, `onabort` and the target of an abort event were missing.
+> - All signals that follow an aborted one are marked as aborted before any listener runs.
+> - The prototype of a built-in class was built twice when a class that extends it came first, so `instanceof` failed.
+
+### 101. `fetch` follows its signal, and `fs/promises` settles
+
+- **Branch:** `fix/not-a-function-name` (ce370e7)
+- **Ready:** yes
+- **Test:** `test/e2e/fetch-abort-and-file-promises.test.ts`
+
+> - `fetch` looked for its signal in a place that is never set, so an aborted request went on. It failed with a string and not with `TypeError: fetch failed`, and the process could end before the answer.
+> - `mkdir`, `readdir`, `rm`, `unlink`, `access`, `appendFile`, `copyFile`, `rename`, `mkdtemp` and `realpath` of `fs/promises`, and `dns.reverse`, never settled: same cause as item 99.
+
 ### Seen, not fixed
+
+- A class that extends `EventTarget` does not run its listeners.
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
 
