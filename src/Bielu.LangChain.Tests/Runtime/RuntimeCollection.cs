@@ -1,6 +1,6 @@
 ﻿namespace Bielu.LangChain.Tests;
 
-/// <summary>Only one runtime can exist per process, so every test class shares one.</summary>
+/// <summary>Starting a runtime takes a while, so every test class shares one.</summary>
 [CollectionDefinition(Name)]
 public sealed class RuntimeCollection : ICollectionFixture<LangChainRuntimeTests.Fixture>
 {

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The only C# that names types of the JavaScript runtime. Bielu.LangChain loads it once per JavaScript thread, each time in a context
+       with its own copy of the runtime and the compiled LangChain, and talks to it in types of .NET only. -->
+  <ItemGroup>
+    <Reference Include="TsClr.Runtime" HintPath="$(MSBuildThisFileDirectory)../../artifacts/langchain/TsClr.Runtime.dll" Private="false" />
+  </ItemGroup>
+
+</Project>

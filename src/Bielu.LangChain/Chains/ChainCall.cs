@@ -1,6 +1,5 @@
 ﻿using System.Collections.Concurrent;
 using System.Text.Json;
-using TsClr.Runtime.CilBinding;
 
 namespace Bielu.LangChain;
 
@@ -14,16 +13,13 @@ internal sealed class ChainCall : IDisposable
     private readonly ConcurrentDictionary<string, Exception> _errors = new();
     private readonly CancellationTokenSource _cancellation;
 
-    public ChainCall(LangChainRuntime runtime, IReadOnlyList<Step> steps, CancellationToken cancellationToken)
+    public ChainCall(IReadOnlyList<Step> steps, CancellationToken cancellationToken)
     {
-        Runtime = runtime;
         var root = new SequenceStep(steps);
         root.Collect(_registry);
         Spec = root.ToJson(_registry).ToJsonString();
         _cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
     }
-
-    public LangChainRuntime Runtime { get; }
 
     public string Spec { get; }
 
@@ -39,15 +35,28 @@ internal sealed class ChainCall : IDisposable
         _cancellation.Dispose();
     }
 
-    /// <summary>A (one answer, a stream) pair of functions for each chat model, then one function for each tool. Call on the JavaScript thread.</summary>
-    public JSValue[] Functions() =>
+    /// <summary>A (one answer, a stream) pair of functions for each chat model, then one function for each tool.</summary>
+    public object[] Functions() =>
     [
         .. _registry.Models.SelectMany(model => model.Functions(this)),
         .. _registry.Tools.Select(tool => ToolHost.Create(this, tool)),
     ];
 
+    /// <summary>Runs a C# function for JavaScript, which gets to see only the id of an exception.</summary>
+    public async Task<T> RunAsync<T>(Func<Task<T>> function)
+    {
+        try
+        {
+            return await function().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException(Remember(ex)); // JavaScript is given the message
+        }
+    }
+
     /// <summary>Keeps the exception and returns the id that travels through JavaScript in its place.</summary>
-    public string Remember(Exception exception)
+    private string Remember(Exception exception)
     {
         var id = Guid.NewGuid().ToString("N");
         _errors[id] = exception;
