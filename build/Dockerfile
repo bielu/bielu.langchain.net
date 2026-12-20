@@ -14,7 +14,7 @@ RUN git init -q langchainjs  && git -C langchainjs fetch -q --depth 1 https://gi
 # The LangGraph tests (build/conformance): the commit tagged @langchain/langgraph@1.7.7, the version in build/report/package-lock.json
 ARG LANGGRAPH_COMMIT=2143e1d58a7ff5de754d6c4944e66e64f92e100d
 RUN git init -q langgraphjs  && git -C langgraphjs fetch -q --depth 1 https://github.com/langchain-ai/langgraphjs $LANGGRAPH_COMMIT  && git -C langgraphjs checkout -q FETCH_HEAD
-ARG TSCLR_COMMIT=3ba4e906c40b9e30ad81dbfe1ab932e8474d80b4
+ARG TSCLR_COMMIT=014fa010160a0c626ddd18f7edb15fb06560f361
 RUN git init -q tsclr  && git -C tsclr fetch -q --depth 1 https://github.com/bielu/TsClr $TSCLR_COMMIT  && git -C tsclr checkout -q FETCH_HEAD  && cd tsclr && npm install --ignore-scripts --no-audit --no-fund  && dotnet build src/TsClr.Extensions.PackageShims/TsClr.Extensions.PackageShims.csproj -c Release -v q
 # A volume mounted here keeps the files Babel has rewritten (build/build-langchain.sh); it takes its owner from this folder
 RUN mkdir -p /home/build/.cache/tsclr

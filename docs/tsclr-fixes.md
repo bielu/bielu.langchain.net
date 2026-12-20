@@ -1006,12 +1006,36 @@ Each section has the title and description for its pull request.
 >
 > The first one is a pass over the source, `src/TsClr/compiler/early-access.ts`. It looks for uses that can run before the declaration, and only those get a check. In the 480 JavaScript files of LangChain's packages it finds 19 of them, in 11 files, and takes 0.3 to 0.4 seconds for all 480 files. Babel's own option for this (`tdz`) adds about 10,000 checks to the same packages and makes the text that the compiler gets 20% longer.
 
+### 113. Iterator steps, property names and method calls cost less
+
+- **Branch:** `feat/hot-paths`, on top of `fix/known-gaps`
+- **Ready:** no. It builds on item 107
+- **Test:** `test/e2e/hot-paths.test.ts`
+
+> - What `next()` of a built-in iterator or generator returns keeps `value` and `done` in fields. It gets properties only when something treats it as another object.
+> - An object with 9 to 100 properties finds a name with a table of bytes instead of a `Dictionary`, and spread copies from a plain object without a list of its keys.
+> - A property read remembers the place of a name on a prototype too, and `obj.name()` reads its function that way. `"text".split(",")` calls the function of the prototype; before, each such call made a function bound to the string.
+> - `crypto.getRandomValues` takes small amounts from a buffer of 4 KB.
+
+Median of three runs of 4 seconds per case, the two builds in turn, on 8 logical processors with 6 GB, while other work ran on the machine. Both are without items 111 and 112:
+
+| Case | Before | After | Node 24 | Allocated before | After |
+|---|---|---|---|---|---|
+| Spread an object | 0.29 µs | 0.17 µs | 0.08 µs | 0.8 KB | 0.7 KB |
+| Await a promise | 0.43 µs | 0.43 µs | 0.09 µs | 1.9 KB | 1.9 KB |
+| Create a message | 1.23 µs | 1.09 µs | 0.13 µs | 3.0 KB | 2.3 KB |
+| Format a prompt | 25.6 µs | 21.9 µs | 4.1 µs | 54 KB | 39 KB |
+| Chain of three | 134 µs | 112 µs | 21 µs | 170 KB | 135 KB |
+| Stream the chain | 330 µs | 293 µs | 47 µs | 299 KB | 252 KB |
+| Graph, 10 steps | 11.1 ms | 9.5 ms | 1.3 ms | 10.2 MB | 7.5 MB |
+
 ### Seen, not fixed
 
 - A function in a default value that reads a later parameter before it has a value gets undefined; it should throw a ReferenceError. The same goes for a
   variable of a `switch`, for a variable of a pattern whose default value is not a literal, and, with `lowerAsync`, for a variable at the top level of a module.
 - `({ a: { b } = {} } = value)`, an assignment (not a declaration) to a nested object pattern with a default value, gives an invalid program, and `({ a: { b = 1 } } = value)` ignores the default.
 - `Object.prototype.toString` gives `[object Object]` for a `Map`, a `Set` and an instance of a class that extends `Error`.
+- `{ ..."hi" }` is empty, `true.toString()` gives `[object Boolean]`, `"x".concat.call("y")` uses `"x"`, and an object made with `Object.create(proxy)` does not ask the proxy.
 - `map` and the other methods of a class that extends `Array` return a plain array.
 - A getter in a class that extends `Array` gets the prototype as `this` and not the array, so `get last() { return this[this.length - 1]; }` gives undefined.
 - A constructor that returns another plain object: in a subclass its properties are copied, and `this` stays the object that `new` made.
