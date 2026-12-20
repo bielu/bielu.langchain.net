@@ -1038,8 +1038,36 @@ Median of three runs of 4 seconds per case, the two builds in turn, on 8 logical
 > - Where 40 files or more are not in the cache, up to three worker threads help to rewrite the async functions. A file that a thread fails on is done again by the main thread, so the result does not depend on who did it. See [build speed](build-speed.md#nothing-is-downloaded-during-a-build).
 > - A getter in a class that extends `Array` got the prototype as `this` and not the array.
 
+### 115. One object for `import * as ns`
+
+- **Branch:** `feat/agent-cost`, on top of `feat/build-time`
+- **Ready:** yes
+- **Test:** `test/e2e/namespace-import.test.ts`
+
+> Every use of `ns` made a new object with a property for each export, so `ns === ns` was false, and zod, which is written with such imports, had much of its time in it. There is now one object per module, whose properties read the exports: a later change of an export is seen, and an assignment throws as in the language. `ns.name` reads the export without the object.
+
+### 116. The read cache works for built-ins
+
+- **Branch:** `feat/agent-cost`
+- **Ready:** yes
+- **Test:** `test/e2e/loops-over-iterators.test.ts`
+
+> The cache of item 113 and earlier compares a name with the one in the object by reference. The names of the built-ins (`push`, `map`, `Math`) are made by reflection at the start, so they are equal but other strings: the cache missed every time and looked for the name. The object now keeps the string of the compiled code once it has been found. The value `undefined` is also no longer looked up in the global object where the compiler puts it in itself.
+
+### 117. Loops take the values of built-in iterators directly
+
+- **Branch:** `feat/agent-cost`
+- **Ready:** yes
+- **Test:** `test/e2e/loops-over-iterators.test.ts`
+
+> Each step of `for...of` over an array, a `Map` or a `Set` called `next()`, made a result object, and read `done` and `value` from it by name. Where the iterator and its `next` are the runtime's own, the loop takes the value itself. A `next` that a program has replaced is still called.
+
+Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 and allocated 5.6 MB instead of 6.7. See [why it takes longer than in Node](agent-cost.md).
+
 ### Seen, not fixed
 
+- TypeScript with a syntax error is compiled without a message: `interface Step {` without its `}` went through. Node refused the file.
+- `function f(this: T, x)`, a declaration with the type of `this`: a call `o.f(1)` gets a number as `this`. Methods and function expressions are right. JavaScript has no such declaration, so npm packages are not affected.
 - A function in a default value that reads a later parameter before it has a value gets undefined; it should throw a ReferenceError. The same goes for a
   variable of a `switch`, for a variable of a pattern whose default value is not a literal, and, with `lowerAsync`, for a variable at the top level of a module.
 - `({ a: { b } = {} } = value)`, an assignment (not a declaration) to a nested object pattern with a default value, gives an invalid program, and `({ a: { b = 1 } } = value)` ignores the default.

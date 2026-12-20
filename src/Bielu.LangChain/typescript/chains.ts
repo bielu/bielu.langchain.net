@@ -12,6 +12,7 @@ export interface Step {
   model?: number;
   steps?: Step[];
   tools?: { name: string; description: string; host: number }[];
+}
 
 export function build(step: Step, hosts: any[]): any {
   switch (step.kind) {
