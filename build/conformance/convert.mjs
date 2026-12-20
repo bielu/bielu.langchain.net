@@ -5,12 +5,12 @@
 // Helper files of the tests, which are not published, are converted too, to _app/h.
 import fs from "node:fs";
 import path from "node:path";
-import { createRequire } from "node:module";
+import { loadTypeScript } from "/build/typescript.mjs";
 import { packages } from "./packages.mjs";
 import { exportRestorer } from "./restore-exports.mjs";
 
 const [typescriptDir, packageName, project, ...named] = process.argv.slice(2);
-const ts = createRequire(import.meta.url)(typescriptDir);
+const ts = loadTypeScript(typescriptDir);
 const suite = packages[packageName];
 if (!suite) throw new Error(`unknown package ${packageName}; known: ${Object.keys(packages).join(", ")}`);
 const srcDir = path.join(process.env.SOURCES || "/work", suite.src);
@@ -42,7 +42,7 @@ const exportsOf = exportRestorer(ts, srcDir, dist);
 /** TypeScript to JavaScript, with its imports pointed at the published files; what has none is added to `unmapped` */
 function convert(file, outDir, unmapped) {
   const source = fs.readFileSync(path.join(srcDir, file), "utf-8");
-  const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+  const js = ts.toJavaScript(file, source, ts.ScriptTarget.ES2022);
   unmapped.push(...exportsOf.restore(path.join(srcDir, file), js));
   const relative = target => { const r = path.relative(path.join(app, outDir), target).split(path.sep).join("/"); return r.startsWith(".") ? r : "./" + r; };
   return js.replace(/(from\s+|import\s*\(\s*|import\s+)(["'])([^"']+)\2/g, (whole, lead, quote, specifier) => {

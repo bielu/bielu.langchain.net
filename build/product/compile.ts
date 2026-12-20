@@ -1,5 +1,5 @@
 // Compiles the linked dependency graph and the facade as a library. Run inside /work/tsclr:
-//   ts-node compile.ts <npm project dir> <graph.json> <out dir>
+//   node -r ./src/TsClr/register.cjs compile.ts <npm project dir> <graph.json> <out dir>
 import * as fs from "fs";
 import * as path from "path";
 import { compile, writeIl } from "./src/TsClr/compiler";

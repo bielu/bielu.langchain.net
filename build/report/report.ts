@@ -1,7 +1,7 @@
 // Compiles every JavaScript file of the LangChain SDK, then every package as a
 // whole, and writes a report of what failed and why.
 // Runs inside the TsClr checkout:
-//   node -r ts-node/register/transpile-only report.ts <npm project dir> <ilasm> <report.md>
+//   node -r ./src/TsClr/register.cjs report.ts <npm project dir> <ilasm> <report.md>
 import { execFileSync, fork } from "child_process";
 import * as fs from "fs";
 import * as os from "os";

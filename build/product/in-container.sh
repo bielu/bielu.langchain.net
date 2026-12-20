@@ -27,7 +27,7 @@ cp /build/product/compile.ts .
 step "compile to IL (TsClr)"
 PROFILE_FLAGS=
 [ -n "$PROFILE" ] && PROFILE_FLAGS="--cpu-prof --cpu-prof-dir=/out/profile"
-node --max-old-space-size=6000 --stack-size=4000 $PROFILE_FLAGS -r ts-node/register/transpile-only compile.ts /tmp/sdk /tmp/graph.json /tmp/app
+node --max-old-space-size=6000 --stack-size=4000 $PROFILE_FLAGS -r ./src/TsClr/register.cjs compile.ts /tmp/sdk /tmp/graph.json /tmp/app
 cd /tmp/app
 step "assemble the IL (ilasm)"
 echo "   $(wc -l < LangChain.Core.Compiled.il) lines of IL"

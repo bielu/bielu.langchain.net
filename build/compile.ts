@@ -1,24 +1,38 @@
 // Compiles an entry module together with the @langchain/core files it needs,
 // dependencies first, and writes an IL project.
-// Runs inside the TsClr checkout:  ts-node compile.ts <entry.ts> <out dir> <assembly> <Library|Exe>
+// Runs inside the TsClr checkout:  node -r ./src/TsClr/register.cjs compile.ts <entry.ts> <out dir> <assembly> <Library|Exe>
 import * as fs from "fs";
 import * as path from "path";
-import * as ts from "typescript";
 import { compile } from "./src/TsClr/compiler";
+import * as ts from "./src/TsClr/syntax";
 
 const [entry, outDir, assemblyName, outputType] = process.argv.slice(2);
 const ordered: string[] = [];
 const seen = new Set<string>();
 const external = new Set<string>();
 
+/** What a module imports: `import`, `export from`, `import()` and `require()` */
+function requests(tree: ts.Node): string[] {
+  const found: string[] = [];
+  const read = (node: ts.Node): void => {
+    const asked = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
+      : ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
+        || (ts.isIdentifier(node.expression) && node.expression.text === "require")) ? node.arguments[0] : undefined;
+    if (asked && ts.isStringLiteralLike(asked)) found.push(asked.text);
+    node.forEachChild(read);
+  };
+  read(tree);
+  return found;
+}
+
 function visit(file: string): void {
   if (seen.has(file)) return; // also breaks import cycles
   seen.add(file);
   // Transpiling drops type-only imports, leaving the ones needed at run time
-  const js = ts.transpileModule(fs.readFileSync(file, "utf-8"), {
-    compilerOptions: { target: ts.ScriptTarget.Latest, module: ts.ModuleKind.ESNext },
+  const js = ts.nativeApi().transpileModule(fs.readFileSync(file, "utf-8"), {
+    fileName: path.basename(file), compilerOptions: { target: ts.ScriptTarget.Latest, module: 99 /* ESNext */ },
   }).outputText;
-  for (const { fileName: specifier } of ts.preProcessFile(js, true, true).importedFiles) {
+  for (const specifier of ts.parsed(file.replace(/\.ts$/, ".js"), js, requests)) {
     if (!specifier.startsWith(".")) { external.add(specifier); continue; }
     const base = path.resolve(path.dirname(file), specifier.replace(/\.js$/, ""));
     // LangChain vendors a few plain JavaScript modules

@@ -1,7 +1,7 @@
 // Compiles the dependency graph as one assembly with imports linked across packages,
 // and appends what did and did not link to the graph report.
 // Runs inside the TsClr checkout:
-//   node -r ts-node/register/transpile-only link.ts <npm project dir> <ilasm> <graph.json> <report.md>
+//   node -r ./src/TsClr/register.cjs link.ts <npm project dir> <ilasm> <graph.json> <report.md>
 import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as os from "os";

@@ -6,9 +6,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire, isBuiltin } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { loadTypeScript } from "../typescript.mjs";
 
 const [project, typescriptDir, reportFile, jsonFile, program] = process.argv.slice(2);
-const ts = createRequire(import.meta.url)(typescriptDir);
+const ts = loadTypeScript(typescriptDir);
 const modules = path.join(project, "node_modules");
 const relative = file => path.relative(modules, file).split(path.sep).join("/");
 
@@ -24,9 +25,9 @@ const leftOut = [];
 /** What a file asks for: `import` and `export from`, `require()`, and `import()` */
 function requests(file) {
   const found = [];
-  const source = ts.createSourceFile(file, fs.readFileSync(file, "utf-8"), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
-  const add = (kind, node) => found.push({ kind, specifier: node && ts.isStringLiteralLike(node) ? node.text : null });
-  (function visit(node) {
+  const isText = node => ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
+  const add = (kind, node) => found.push({ kind, specifier: node && isText(node) ? node.text : null });
+  const visit = node => {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
       add("import", node.moduleSpecifier);
     } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
@@ -34,8 +35,9 @@ function requests(file) {
     } else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "require") {
       add("require", node.arguments[0]);
     }
-    ts.forEachChild(node, visit);
-  })(source);
+    node.forEachChild(visit);
+  };
+  ts.parsed(file, fs.readFileSync(file, "utf-8"), visit);
   return found;
 }
 

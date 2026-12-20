@@ -13,7 +13,7 @@ if [ -d /local/src ]; then
   dotnet build src/TsClr.Extensions.PackageShims/TsClr.Extensions.PackageShims.csproj -c Release -v q >/tmp/rt.txt 2>&1 || { grep error /tmp/rt.txt | head; exit 1; }
 fi
 cp /load/load.ts .
-node --max-old-space-size=6000 --stack-size=4000 -r ts-node/register/transpile-only load.ts /tmp/sdk /tmp/graph.json /tmp/app
+node --max-old-space-size=6000 --stack-size=4000 -r ./src/TsClr/register.cjs load.ts /tmp/sdk /tmp/graph.json /tmp/app
 cd /tmp/app
 dotnet build Sdk.ilproj -c Release -v q > build.txt 2>&1 || { grep error build.txt | head; exit 1; }
 cp tsclr.imports.json /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net11.0/*.dll bin/Release/net11.0/
