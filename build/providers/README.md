@@ -18,7 +18,7 @@ Six of the seven MCP tests that differ come from the validator of JSON Schema. T
 
 ## Cost
 
-Linux x64, 8 logical processors, one run while other work ran on the machine. Start-up of the DLLs of their own is one run; that of the rows in the core DLL is the median of five.
+Linux x64, 8 logical processors, one run of the build. Start-up is the median of seven, with the pin 9a60cde; the sizes with a provider in the core DLL are from the pin 94dd965.
 
 | | Core alone | OpenAI | Anthropic | MCP |
 |---|---|---|---|---|
@@ -27,16 +27,14 @@ Linux x64, 8 logical processors, one run while other work ran on the machine. St
 | Whole build: graph, compile, assemble, native code | 13.1 s | 8.9 s | 8.3 s | 7.4 s |
 | DLL | 9.0 MB | 2.9 MB | 2.3 MB | 1.5 MB |
 | With native code | 31.0 MB | 10.2 MB | 8.0 MB | 5.6 MB |
-| Start-up on top | 0.60 s | 0.15 s | 0.21 s | 1.7 s |
-| with native code | 0.22 s | 0.03 s | 0.06 s | 0.7 to 1.3 s |
+| Start-up; for a provider, on top of the core | 0.46 s | 0.10 s | 0.13 s | 0.17 s |
+| with native code | 0.15 s | 0.02 s | 0.03 s | 0.06 s |
 | In the core DLL instead: its size | 9.0 MB | 11.8 MB | 11.2 MB | 10.4 MB |
 | its size with native code | 31.0 MB | 41.2 MB | 39.0 MB | 36.6 MB |
-| start-up | 0.60 s | 0.75 s | 0.81 s | 2.3 s |
-| with native code | 0.22 s | 0.25 s | 0.28 s | 0.99 s |
 
-All three in the core DLL: 15.5 MB (54.6 MB with native code), 11.4 s to compile, 2.4 s to start (1.0 s with native code). Every program would pay that, also one that uses none of them.
+All three in the core DLL: 15.5 MB (54.6 MB with native code) and 11.4 s to compile. Every program would pay that, also one that uses none of them.
 
-Most of the compile time of a provider goes into reading the core modules again. MCP starts slowly because it makes about 700 zod schemas when it loads.
+Most of the compile time of a provider goes into reading the core modules again. MCP makes about 700 zod schemas when it loads. That took 1.7 s before the compiler kept one object for each `import * as ns` (item 115 of [tsclr-fixes](../../docs/tsclr-fixes.md)).
 
 ## Recommendation
 

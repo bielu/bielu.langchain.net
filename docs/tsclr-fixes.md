@@ -1098,7 +1098,7 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 - TypeScript with a syntax error is compiled without a message: `interface Step {` without its `}` went through. Node refused the file.
 - `function f(this: T, x)`, a declaration with the type of `this`: a call `o.f(1)` gets a number as `this`. Methods and function expressions are right. JavaScript has no such declaration, so npm packages are not affected.
-- Building many zod schemas is slow: the 700 of the MCP packages take 0.5 s and allocate 790 MB (37 ms in Node). `for…in` with `hasOwnProperty` over an object of 60 members takes 47 µs (1.2 µs in Node), `Object.defineProperty` 1.2 µs (0.1 µs).
+- Measured before items 115 to 117: `for…in` with `hasOwnProperty` over an object of 60 members takes 47 µs (1.2 µs in Node), `Object.defineProperty` 1.2 µs (0.1 µs).
 - `resize` and `transfer` of an `ArrayBuffer`, `blob` and `formData` of a `Response`, `getSetCookie` of `Headers`, `setTime` and most UTC setters of a `Date` are missing.
 - A private name is stored by its name alone, so a class and its parent that both have `#x` share it.
 - `FormData` as the body of `fetch`, `tracingChannel`, `MessageChannel`, `WebSocket`, `DOMException`, `URLPattern`, `BroadcastChannel` and `Intl` are missing.
