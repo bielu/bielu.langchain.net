@@ -39,6 +39,18 @@ The key covers the file, the rewriting code and the installed packages, so a cha
 
 `docker volume rm bielu-langchain-cache` empties it.
 
+## Async calls
+
+20 December 2026. Async functions are still rewritten by Babel, but the part that runs them is now C# and not Babel's compiled JavaScript (item 103 of the fork).
+Measured in a container while other work ran, so these are rough:
+
+| | Before | Now | Node |
+| --- | --- | --- | --- |
+| One async call | 19.6 µs | **4.1 µs** | 0.04 µs |
+| A loop with two nested async calls, per iteration | 49 µs | **9 to 12 µs** | 0.1 µs |
+| IL of the whole library | 477 MB | **410 MB** | |
+| Methods in it | 36,132 | **30,618** | |
+
 ## Native code per platform
 
 20 December 2026. The build also precompiles the DLL (ReadyToRun) for `win-x64` and `linux-x64`, into `artifacts/langchain/runtimes/<platform>/`.

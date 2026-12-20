@@ -887,9 +887,22 @@ Each section has the title and description for its pull request.
 
 > - With `TSCLR_CACHE=<folder>` the compiler reuses the result for a file it has seen. Without the variable nothing changes.
 
+### 103. Lowered async functions run on a C# helper
+
+- **Branch:** `fix/not-a-function-name` (33bb28d)
+- **Ready:** yes
+- **Test:** `test/e2e/lowered-async-edge-cases.test.ts`
+
+> - Babel put a copy of its generator helper into every module. Compiled, starting one async call took about 20 µs, most of it in that helper. `Async/Regenerator.cs` does the same work in C#.
+> - The IL of the whole library went from 477 to 410 MB.
+
 ### Seen, not fixed
 
 - A class that extends `EventTarget` does not run its listeners.
+
+- A class that extends `Promise` without a constructor that names its executor never settles, and one that extends `Map` is not a map: the arguments do not reach the built-in class.
+
+- `process.on("unhandledRejection")` is never called.
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
 
