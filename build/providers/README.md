@@ -34,7 +34,7 @@ Linux x64, 8 logical processors, one run of the build. Start-up is the median of
 
 All three in the core DLL: 15.5 MB (54.6 MB with native code) and 11.4 s to compile. Every program would pay that, also one that uses none of them.
 
-Most of the compile time of a provider goes into reading the core modules again. MCP makes about 700 zod schemas when it loads. That took 1.7 s before the compiler kept one object for each `import * as ns` (item 115 of [tsclr-fixes](../../docs/tsclr-fixes.md)).
+Most of the compile time of a provider goes into reading the core modules again. MCP makes about 700 zod schemas when it loads. With the pin 94dd965 its start-up was 1.7 s (one run, on a busy machine); the likely reason for the difference is item 115 of [tsclr-fixes](../../docs/tsclr-fixes.md), one object for each `import * as ns`.
 
 ## Recommendation
 
