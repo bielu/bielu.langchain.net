@@ -5,13 +5,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The only assembly C# code names types from -->
-    <Reference Include="TsClr.Runtime" HintPath="$(CompiledLangChain)/TsClr.Runtime.dll" />
+    <!-- The only assembly C# code names types from. It must not be next to the program: .NET would find it there
+         by itself and never ask RuntimeAssemblyResolver, which picks the one with native code for the platform -->
+    <Reference Include="TsClr.Runtime" HintPath="$(CompiledLangChain)/TsClr.Runtime.dll" Private="false" />
+    <Content Include="$(CompiledLangChain)/TsClr.Runtime.dll"
+             Link="runtimes/any/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <!-- The compiled code has type names C# cannot express, so it is loaded by path -->
     <Content Include="$(CompiledLangChain)/LangChain.Core.Compiled.dll;$(CompiledLangChain)/TsClr.Node.dll;$(CompiledLangChain)/TsClr.Extensions.PackageShims.dll"
              Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
-    <!-- The same assembly with native code, one per platform. LangChainRuntime picks one when it starts -->
-    <Content Include="$(CompiledLangChain)/runtimes/**/LangChain.Core.Compiled.dll"
+    <!-- The same assemblies with native code, one set per platform. CompiledAssembly picks one at run time -->
+    <Content Include="$(CompiledLangChain)/runtimes/**/LangChain.Core.Compiled.dll;$(CompiledLangChain)/runtimes/**/TsClr.Runtime.dll"
              Link="runtimes/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 

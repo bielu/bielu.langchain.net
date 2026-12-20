@@ -30,11 +30,10 @@ internal static class ChatClientAdapter
     private static JSValue Stream(ChainCall call, ChatModel model) =>
         JSValue.FromObject(new JSNativeFunction((thisArg, args) =>
         {
-            // The JavaScript side passes (input, onChunk, done, fail)
+            // The JavaScript side passes (input, onChunk, done, fail). Lambdas keep the functions as an array,
+            // see RuntimeAssemblyResolver
             var input = args[0].ToStringJS();
-            var onChunk = args[1];
-            var done = args[2];
-            var fail = args[3];
+            var callbacks = args[1..];
             var work = call.Runtime._work;
             _ = Task.Run(async () =>
             {
@@ -44,15 +43,15 @@ internal static class ChatClientAdapter
                     {
                         var piece = Piece(update);
                         if (piece is not null)
-                            work.Add(() => onChunk.Call(JSValue.Undefined, [JSValue.FromString(piece)]));
+                            work.Add(() => callbacks[0].Call(JSValue.Undefined, [JSValue.FromString(piece)]));
                     }
 
-                    work.Add(() => done.Call(JSValue.Undefined, []));
+                    work.Add(() => callbacks[1].Call(JSValue.Undefined, []));
                 }
                 catch (Exception ex)
                 {
                     var id = call.Remember(ex);
-                    work.Add(() => fail.Call(JSValue.Undefined, [JSValue.FromString(id)]));
+                    work.Add(() => callbacks[2].Call(JSValue.Undefined, [JSValue.FromString(id)]));
                 }
             });
             return JSValue.Undefined;

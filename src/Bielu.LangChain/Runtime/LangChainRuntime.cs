@@ -53,9 +53,9 @@ public sealed partial class LangChainRuntime : IDisposable
     internal JSValue WrapHost(Func<string, Task<string>> host, Func<Exception, string>? describeError = null) =>
         JSValue.FromObject(new JSNativeFunction((_, args) =>
         {
-            // The JavaScript side passes (value, resolve, reject) and builds the promise itself
-            var resolve = args[1];
-            var reject = args[2];
+            // The JavaScript side passes (value, resolve, reject) and builds the promise itself.
+            // Lambdas keep them as an array, see RuntimeAssemblyResolver
+            var settle = args[1..];
             Task<string> task;
             try
             {
@@ -70,9 +70,9 @@ public sealed partial class LangChainRuntime : IDisposable
             task.ContinueWith(finished => _work.Add(() =>
             {
                 if (finished.IsCompletedSuccessfully)
-                    resolve.Call(JSValue.Undefined, [JSValue.FromString(finished.Result)]);
+                    settle[0].Call(JSValue.Undefined, [JSValue.FromString(finished.Result)]);
                 else
-                    reject.Call(JSValue.Undefined, [JSValue.FromString(describeError is null
+                    settle[1].Call(JSValue.Undefined, [JSValue.FromString(describeError is null
                         ? Failure(finished).Message
                         : describeError(Failure(finished)))]);
             }), TaskScheduler.Default);
@@ -150,7 +150,7 @@ public sealed partial class LangChainRuntime : IDisposable
             {
                 try
                 {
-                    _assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(CompiledAssembly.Path);
+                    _assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(CompiledAssembly.PathOf(CompiledAssembly.LangChain));
                     _assembly.GetType("TsClr.EntryPoint", throwOnError: true)!
                         .GetMethod("$InitializeAll", BindingFlags.NonPublic | BindingFlags.Static)!
                         .Invoke(null, null);
