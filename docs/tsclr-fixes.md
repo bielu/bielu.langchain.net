@@ -879,6 +879,14 @@ Each section has the title and description for its pull request.
 > - `fetch` looked for its signal in a place that is never set, so an aborted request went on. It failed with a string and not with `TypeError: fetch failed`, and the process could end before the answer.
 > - `mkdir`, `readdir`, `rm`, `unlink`, `access`, `appendFile`, `copyFile`, `rename`, `mkdtemp` and `realpath` of `fs/promises`, and `dns.reverse`, never settled: same cause as item 99.
 
+### 102. The files Babel has rewritten are kept on disk
+
+- **Branch:** `fix/not-a-function-name` (8010463)
+- **Ready:** yes
+- **Test:** `test/e2e/lower-async-cache.test.ts`
+
+> - With `TSCLR_CACHE=<folder>` the compiler reuses the result for a file it has seen. Without the variable nothing changes.
+
 ### Seen, not fixed
 
 - A class that extends `EventTarget` does not run its listeners.
