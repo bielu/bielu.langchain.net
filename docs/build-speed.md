@@ -216,3 +216,22 @@ Measured on one machine, with the image cached:
 | .NET tests | 3 s | no |
 | Image rebuild on a pin change | 13 s | no |
 | Conformance run | 280 s with `JOBS=2` (394 s with 1) | shard 2 is the critical path (134 s, mostly the 7 tests that still time out and the work of the rest); each shard compiles the SDK once (22 s) |
+
+## Numbers
+
+20 December 2026 (item 111 of the fork). A number is kept in the value itself and no longer as an object on the heap.
+Median of five rounds after 1.5 s of warm-up, the better of two runs, on eight cores while other work ran on the others:
+
+| | Before | Now | Node |
+| --- | --- | --- | --- |
+| Sum of 1,000 numbers | 42 µs | **6.2 µs** | 0.6 µs |
+| Cosine of two vectors of 1,000 numbers | 60 µs | **9.5 µs** | 0.6 µs |
+| SHA-256 of 900 characters | 767 µs | **291 µs** | 9.5 µs |
+| JSON of 1,000 numbers | 88 µs | **83 µs** | 30 µs |
+| Create a message | 1.3 µs | 1.2 µs | 0.1 µs |
+| Format a prompt | 22 µs | 21 µs | 3.9 µs |
+| A chain of three | 101 µs | 97 µs | 22 µs |
+| Stream that chain | 227 µs | 222 µs | 38 µs |
+| A graph of 10 steps | 7,300 µs | **6,550 µs** | 1,117 µs |
+
+Differences of a few percent are within the noise. Earlier numbers for short loops were taken before .NET had finished optimising them and were too high.

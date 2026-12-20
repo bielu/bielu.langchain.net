@@ -978,6 +978,18 @@ Each section has the title and description for its pull request.
 >
 > Three routines renamed the variables of blocks, and only one of them followed the rules of inner scopes. There is one now, in `src/TsClr/lowering/scopes.ts`.
 
+### 111. Numbers are kept in the value itself
+
+- **Branch:** `feat/unboxed-numbers`, on top of `fix/variable-scopes`
+- **Ready:** yes, but it touches the layout of every value, so upstream should want it first
+- **Test:** `test/e2e/number-values.test.ts` (Node's output at the edges: NaN, -0, infinities, mixed types, BigInt), and the whole suite
+
+> - Every number outside -128..1000 was an object on the heap. A `JSValue` is still 16 bytes, but holds the number in its own 64 bits. The measurements are in [build speed](build-speed.md#numbers).
+> - The operators and comparisons first look whether both sides are numbers; before, they first looked for a BigInt and converted both sides.
+> - `array[i]` and `array.length` are read without a property lookup.
+>
+> Two wrong answers fixed on the way: `[NaN].includes(NaN)` was false, and `Map` and `Set` took two equal BigInts for different keys.
+
 ### Seen, not fixed
 
 - A function that reads a `let`, `const` or parameter before it has a value gets undefined; it should throw a ReferenceError. Assigning to a `const` from a function inside does not throw either.
@@ -985,6 +997,8 @@ Each section has the title and description for its pull request.
 - An error has an own property `name`, which in Node is only on the prototype.
 
 - A class that extends `EventTarget` does not run its listeners.
+
+- A class that extends `Array` is not an array: `push` on it fails with "Array.prototype method called on non-array".
 
 - A class that extends `Promise` without a constructor that names its executor never settles, and one that extends `Map` is not a map: the arguments do not reach the built-in class.
 
