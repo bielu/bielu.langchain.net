@@ -1125,6 +1125,8 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 ### Seen, not fixed
 
+- `shift`, `push`, `pop`, `unshift` and `sort` change a frozen or sealed array; they should throw a TypeError.
+- A comparison function of `sort` that sorts again without end ends the program with a stack overflow instead of a RangeError. Eleven other ways to recurse give the RangeError, with `lowerAsync`; without it, generators that start themselves with `yield*` fail too.
 - TypeScript with a syntax error is compiled without a message: `interface Step {` without its `}` went through. Node refused the file.
 - `function f(this: T, x)`, a declaration with the type of `this`: a call `o.f(1)` gets a number as `this`. Methods and function expressions are right. JavaScript has no such declaration, so npm packages are not affected.
 - Measured before items 115 to 117: `for…in` with `hasOwnProperty` over an object of 60 members takes 47 µs (1.2 µs in Node), `Object.defineProperty` 1.2 µs (0.1 µs).
