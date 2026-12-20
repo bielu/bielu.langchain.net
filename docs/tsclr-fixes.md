@@ -768,6 +768,42 @@ Each section has the title and description for its pull request.
 
 > - It was built on every call of every ordinary function, which took over half the time of a small LangGraph run. The time from `invoke` to the first node went from about 11 ms to 7 ms, warmed up.
 
+### 90. Methods in an async function keep their variables to themselves
+
+- **Branch:** `fix/not-a-function-name` (77868dc and 26cf0d8)
+- **Ready:** yes
+- **Tests:** `test/e2e/methods-nested-in-async-functions.test.ts`, `test/e2e/methods-in-awaited-and-yielded-objects.test.ts`
+
+> - Regenerator expects classes and object methods to be compiled away before it runs. In an async or generator function it moved the variables of nested methods, and the `_this` Babel adds to async ones, out to that function. Concurrent and recursive calls of such a method shared them, without an error.
+> - `lowerAsync` puts a marker in place of each nested method body while regenerator rewrites the function, and puts the bodies back by marker. By marker and not by node, because regenerator copies some nodes; the first commit did not, and emptied the methods of an awaited object. A body that does not come back stops the compilation.
+
+### 91. Every built-in prototype has a `constructor`
+
+- **Branch:** `fix/not-a-function-name` (c253ba5)
+- **Ready:** yes
+- **Test:** `test/e2e/builtin-constructors.test.ts`
+
+> - `new Set().constructor` was `Object`, so code that goes by `value.constructor.name` took a set for a plain object.
+> - The realm links each built-in constructor to its prototype. `Symbol.prototype.constructor` is still missing.
+
+### 92. Errors thrown by the runtime have no enumerable properties
+
+- **Branch:** `fix/not-a-function-name` (c253ba5)
+- **Ready:** yes
+- **Test:** `test/e2e/runtime-error-properties.test.ts`
+
+> - `name`, `message`, `stack` and `constructor` of such an error showed up in `Object.keys` and in a spread.
+> - They are defined as not enumerable.
+
+### 93. Typed arrays, functions and small objects cost less
+
+- **Branch:** `fix/not-a-function-name` (c253ba5)
+- **Ready:** yes
+- **Test:** `test/e2e/typed-array-objects.test.ts`
+
+> - A typed array stored every element as a property, every function got its prototype object at once, and every object a hash table.
+> - Elements are read from the buffer, the prototype is made when it is first read, and an object gets a hash table from its ninth property. The first node of a small LangGraph graph starts after about 5 ms once warm, 7 ms before.
+
 ### Seen, not fixed
 
 - `static x = super.method()`, `super` in a static field initialiser, fails with "super is not defined", in a class at module level and in one made by a function.
@@ -802,6 +838,10 @@ Each section has the title and description for its pull request.
   `arguments` or an `ArrayBuffer`.
 
 - `TextEncoderStream` is missing.
+
+- `static { … }` blocks of a class are ignored, without an error. None were found in the files of `@langchain/core` and LangGraph.
+
+- `structuredClone(new Set())` returns a plain object, and `for…in` over a `Set` or `Map` lists `size`.
 
 ## Sent upstream
 
