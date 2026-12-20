@@ -4,5 +4,7 @@
   <Project Path="Bielu.LangChain.Web/Bielu.LangChain.Web.csproj" />
   <Project Path="Bielu.LangChain.ServiceDefaults/Bielu.LangChain.ServiceDefaults.csproj" />
   <Project Path="Bielu.LangChain.Tests/Bielu.LangChain.Tests.csproj" />
+  <Project Path="Bielu.LangChain.Extensions.AI.Tests/Bielu.LangChain.Extensions.AI.Tests.csproj" />
+  <Project Path="Bielu.LangChain.Extensions.AI/Bielu.LangChain.Extensions.AI.csproj" />
   <Project Path="Bielu.LangChain/Bielu.LangChain.csproj" />
 </Solution>

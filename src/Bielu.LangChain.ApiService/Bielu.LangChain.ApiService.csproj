@@ -2,7 +2,7 @@
 
   <ItemGroup>
     <PackageReference Include="OllamaSharp" />
-    <ProjectReference Include="..\Bielu.LangChain\Bielu.LangChain.csproj" />
+    <ProjectReference Include="..\Bielu.LangChain.Extensions.AI\Bielu.LangChain.Extensions.AI.csproj" />
     <ProjectReference Include="..\Bielu.LangChain.ServiceDefaults\Bielu.LangChain.ServiceDefaults.csproj" />
   </ItemGroup>
 

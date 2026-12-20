@@ -2,7 +2,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Channels;
-using Microsoft.Extensions.AI;
 using TsClr.Runtime.CilBinding;
 
 namespace Bielu.LangChain;
@@ -11,7 +10,7 @@ public sealed partial class LangChainRuntime
 {
     /// <summary>Runs a chain once and returns what its last step produced.</summary>
     /// <exception cref="LangChainException">LangChain raised an error.</exception>
-    /// <remarks>An exception from an <see cref="IChatClient"/> is thrown as it was, including cancellation.</remarks>
+    /// <remarks>An exception from an <see cref="IModelClient"/> is thrown as it was, including cancellation.</remarks>
     public async Task<TOut> InvokeAsync<TIn, TOut>(Runnable<TIn, TOut> chain, TIn input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(chain);
@@ -37,7 +36,7 @@ public sealed partial class LangChainRuntime
     /// <summary>
     /// Runs a chain through its own <c>stream</c> and yields what arrives. Each item is a chunk of what the
     /// last step streams, not the final value: for a chain that ends in a model, partial messages, and for
-    /// one that ends in <see cref="StringParser"/>, pieces of text. Stopping early cancels the chat client.
+    /// one that ends in <see cref="StringParser"/>, pieces of text. Stopping early cancels the call to the model.
     /// </summary>
     public IAsyncEnumerable<TOut> StreamAsync<TIn, TOut>(Runnable<TIn, TOut> chain, TIn input, CancellationToken cancellationToken = default) =>
         StreamChunksAsync<TIn, TOut, TOut>(chain, input, cancellationToken);

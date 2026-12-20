@@ -30,11 +30,29 @@ Then open `/messages/human?content=hi` on the `apiservice` resource (`http://loc
 {"type":"human","content":"hi","text":"hi"}
 ```
 
+## Models and tools
+
+The library has its own small types for both: an `IModelClient` answers a conversation, and a `Tool` is something the model may ask for.
+
+```csharp
+var agent = new Agent(new MyModel(), [Tool.Create("time", "Tells the time", (_, _) => Task.FromResult(DateTime.Now.ToString("t")))]);
+var result = await runtime.InvokeAsync(agent, new PromptValue("What time is it?"));
+```
+
+To use Microsoft.Extensions.AI instead, add `Bielu.LangChain.Extensions.AI`. Without it, nothing of Microsoft.Extensions.AI is installed.
+
+```csharp
+using Bielu.LangChain.Extensions.AI;
+
+var agent = chatClient.AsAgent([AIFunctionFactory.Create(() => DateTime.Now.ToString("t"), "time", "Tells the time")]);
+```
+
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `src/Bielu.LangChain` | C# wrapper over the compiled code, and its [TypeScript facade](src/Bielu.LangChain/typescript/dotnet_exports.ts) |
+| `src/Bielu.LangChain.Extensions.AI` | Optional: any `IChatClient` of Microsoft.Extensions.AI as the model, and any `AIFunction` as a tool |
 | `src/Bielu.LangChain.ApiService` | Minimal API using the wrapper |
 | `src/Bielu.LangChain.AppHost`, `...ServiceDefaults` | .NET Aspire host and shared defaults |
 | `build/` | Docker build of the compiled DLL |

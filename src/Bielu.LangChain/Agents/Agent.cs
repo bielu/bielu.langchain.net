@@ -1,5 +1,4 @@
 ﻿using System.Text.Json.Nodes;
-using Microsoft.Extensions.AI;
 
 namespace Bielu.LangChain;
 
@@ -12,19 +11,18 @@ public sealed record AgentResult(IReadOnlyList<Message> Messages)
 
 /// <summary>
 /// An agent made by LangChain's <c>createAgent</c>: it asks the model, runs the tools the model calls, and asks again
-/// until the model answers without a call. The model is an <see cref="IChatClient"/> and the tools are C# functions.
+/// until the model answers without a call. The model is an <see cref="IModelClient"/> and the tools run in C#.
 /// </summary>
 public sealed class Agent : Runnable<PromptValue, AgentResult>
 {
     /// <summary>Creates an agent.</summary>
     /// <param name="client">Answers each request.</param>
-    /// <param name="tools">What the agent may call. The client is sent their declarations only.</param>
-    /// <param name="options">Passed with every request to the client.</param>
-    public Agent(IChatClient client, IEnumerable<AIFunction> tools, ChatOptions? options = null)
+    /// <param name="tools">What the agent may call. The client never runs them itself.</param>
+    public Agent(IModelClient client, IEnumerable<Tool> tools)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(tools);
-        Model = new ChatModel(client, options, tools);
+        Model = new ChatModel(client, tools);
     }
 
     internal ChatModel Model { get; }

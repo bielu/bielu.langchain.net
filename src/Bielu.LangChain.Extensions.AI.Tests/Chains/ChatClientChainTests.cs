@@ -2,11 +2,11 @@
 using Microsoft.Extensions.AI;
 using Shouldly;
 
-namespace Bielu.LangChain.Tests;
+namespace Bielu.LangChain.Extensions.AI.Tests;
 
 /// <summary>Chains built from C#, with the model answered by an <see cref="IChatClient"/>, on the product DLL.</summary>
 [Collection(RuntimeCollection.Name)]
-public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
+public sealed class ChatClientChainTests(RuntimeFixture fixture)
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
 
@@ -21,7 +21,7 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
     public async Task Chain_SendsTheFormattedPromptToTheClient_AndReturnsItsAnswer()
     {
         var client = new FakeChatClient { Answer = _ => "Hello there" };
-        var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
+        var chain = TopicPrompt.Pipe(client.AsChatModel()).Pipe(new StringParser());
 
         var answer = await Runtime.InvokeAsync(chain, Topic("chains")).WaitAsync(Limit);
 
@@ -35,7 +35,7 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
     public async Task Chain_PassesTheModelsOptionsToTheClient()
     {
         var client = new FakeChatClient { Answer = _ => "ok" };
-        var model = new ChatModel(client, new ChatOptions { ModelId = "some-model", Temperature = 0.25f });
+        var model = client.AsChatModel(new ChatOptions { ModelId = "some-model", Temperature = 0.25f });
 
         await Runtime.InvokeAsync(TopicPrompt.Pipe(model).Pipe(new StringParser()), Topic("x")).WaitAsync(Limit);
 
@@ -45,20 +45,11 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
     }
 
     [Fact]
-    public async Task Prompt_OnItsOwn_ProducesItsTextAndMessages()
-    {
-        var value = await Runtime.InvokeAsync(TopicPrompt, Topic("chains")).WaitAsync(Limit);
-
-        value.Text.ShouldBe("Tell me about chains.");
-        value.Messages.ShouldNotBeNull().ShouldHaveSingleItem().Type.ShouldBe("human");
-    }
-
-    [Fact]
     public async Task PromptAndModel_WithoutAParser_ProduceTheModelsMessage()
     {
         var client = new FakeChatClient { Answer = _ => "Hello there" };
 
-        var message = await Runtime.InvokeAsync(TopicPrompt.Pipe(new ChatModel(client)), Topic("chains")).WaitAsync(Limit);
+        var message = await Runtime.InvokeAsync(TopicPrompt.Pipe(client.AsChatModel()), Topic("chains")).WaitAsync(Limit);
 
         message.Type.ShouldBe("ai");
         message.Content.ShouldBe("Hello there");
@@ -68,7 +59,7 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
     public async Task Batch_AnswersEveryTopic_InOrder()
     {
         var client = new FakeChatClient { Answer = messages => "answer to: " + messages[^1].Text };
-        var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
+        var chain = TopicPrompt.Pipe(client.AsChatModel()).Pipe(new StringParser());
         var topics = Enumerable.Range(0, 5).Select(i => $"topic {i}").ToArray();
 
         var answers = await Runtime.BatchAsync(chain, topics.Select(Topic)).WaitAsync(Limit);
@@ -81,7 +72,7 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
     public async Task Stream_YieldsEachPieceTheClientStreams_InOrder()
     {
         var client = new FakeChatClient { Pieces = ["Hel", "lo", " there"] };
-        var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
+        var chain = TopicPrompt.Pipe(client.AsChatModel()).Pipe(new StringParser());
 
         var chunks = await CollectAsync(Runtime.StreamAsync(chain, Topic("chains")));
 
@@ -94,7 +85,7 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
     {
         var client = new FakeChatClient { Pieces = ["Hel", "lo"] };
 
-        var chunks = await CollectAsync(Runtime.StreamAsync(TopicPrompt.Pipe(new ChatModel(client)), Topic("chains")));
+        var chunks = await CollectAsync(Runtime.StreamAsync(TopicPrompt.Pipe(client.AsChatModel()), Topic("chains")));
 
         chunks.Select(c => c.Content).ShouldBe(["Hel", "lo"]);
         chunks.ShouldAllBe(c => c.Type == "ai");
@@ -105,7 +96,7 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
     {
         var failure = new HttpRequestException("stream broke");
         var client = new FakeChatClient { Pieces = ["Hel"], FailWith = failure };
-        var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
+        var chain = TopicPrompt.Pipe(client.AsChatModel()).Pipe(new StringParser());
         var chunks = new List<string>();
 
         var error = await Should.ThrowAsync<HttpRequestException>(async () =>
@@ -122,7 +113,7 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
     public async Task Stream_StoppedEarly_CancelsTheClient()
     {
         var client = new FakeChatClient { Pieces = ["one", "two", "three"], HoldAfterPieces = true };
-        var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
+        var chain = TopicPrompt.Pipe(client.AsChatModel()).Pipe(new StringParser());
 
         await foreach (var chunk in Runtime.StreamAsync(chain, Topic("chains")))
         {
@@ -138,7 +129,7 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
     {
         var failure = new HttpRequestException("model is down");
         var client = new FakeChatClient { Answer = _ => throw failure };
-        var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
+        var chain = TopicPrompt.Pipe(client.AsChatModel()).Pipe(new StringParser());
 
         var error = await Should.ThrowAsync<HttpRequestException>(() => Runtime.InvokeAsync(chain, Topic("x")).WaitAsync(Limit));
 
@@ -149,7 +140,7 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
     public async Task Invoke_WhenTheTokenIsCancelled_StopsTheClientAndThrowsCancellation()
     {
         var client = new FakeChatClient { Answer = _ => "never", HoldAnswer = true };
-        var chain = TopicPrompt.Pipe(new ChatModel(client)).Pipe(new StringParser());
+        var chain = TopicPrompt.Pipe(client.AsChatModel()).Pipe(new StringParser());
         using var source = new CancellationTokenSource();
 
         var call = Runtime.InvokeAsync(chain, Topic("x"), source.Token);
@@ -159,17 +150,6 @@ public sealed class ChatClientChainTests(LangChainRuntimeTests.Fixture fixture)
         var error = await Record.ExceptionAsync(() => call.WaitAsync(Limit));
         error.ShouldBeAssignableTo<OperationCanceledException>();
         await client.Cancelled.Task.WaitAsync(Limit);
-    }
-
-    [Fact]
-    public async Task Invoke_WhenLangChainRaisesAnError_ThrowsLangChainException()
-    {
-        var chain = Prompt.FromTemplate("Hello {name}.");
-
-        var error = await Should.ThrowAsync<LangChainException>(
-            () => Runtime.InvokeAsync(chain, new Dictionary<string, object?>()).WaitAsync(Limit));
-
-        error.Message.ShouldContain("name");
     }
 
     private static async Task<List<T>> CollectAsync<T>(IAsyncEnumerable<T> source)
