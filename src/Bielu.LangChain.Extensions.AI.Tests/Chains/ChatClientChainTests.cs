@@ -199,8 +199,15 @@ public sealed class ChatClientChainTests(RuntimeFixture fixture)
             Started.TrySetResult();
             if (HoldAnswer)
             {
-                using var _ = cancellationToken.Register(() => Cancelled.TrySetResult());
-                await Task.Delay(Timeout.Infinite, cancellationToken);
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    Cancelled.TrySetResult(); // not in a callback of the token: the end of the wait can remove that before it runs
+                    throw;
+                }
             }
 
             return new ChatResponse(new ChatMessage(ChatRole.Assistant, Answer(list)));
@@ -219,8 +226,15 @@ public sealed class ChatClientChainTests(RuntimeFixture fixture)
             if (FailWith is not null) throw FailWith;
             if (HoldAfterPieces)
             {
-                using var _ = cancellationToken.Register(() => Cancelled.TrySetResult());
-                await Task.Delay(Timeout.Infinite, cancellationToken);
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    Cancelled.TrySetResult(); // not in a callback of the token: the end of the wait can remove that before it runs
+                    throw;
+                }
             }
         }
 
