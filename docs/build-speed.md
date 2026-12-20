@@ -66,10 +66,25 @@ The same program in Node and compiled, on the same four cores, after warming up,
 | IL of this program | | 408 MB | **191 MB** |
 | Its DLL, not precompiled | | 21.2 MB | **10.9 MB** |
 
-So the compiled library is 7 to 10 times slower than Node. What is left is mostly the cost of making functions and objects and of calls.
+So the compiled library was 7 to 10 times slower than Node. What was left was mostly the cost of making functions and objects and of calls.
 
 The library itself: 11.0 MB instead of 21.3 MB, precompiled 39 MB (Windows) and 42 MB (Linux) instead of 62 and 66 MB.
 The first call on Windows ends 352 to 372 ms after the start of the process, not counting the first run of a new build.
+
+## Functions, objects and calls
+
+20 December 2026, after the step above (item 107 of the fork). The same program, the median of three runs on a quiet machine:
+
+| | Node | Before | After | After / Node |
+| --- | --- | --- | --- | --- |
+| Create a message | 0.2 µs | 1.4 µs | **1.1 µs** | 5 |
+| Format a prompt | 4.0 µs | 31 µs | **23 µs** | 6 |
+| A chain of three steps | 22 µs | 139 µs | **101 µs** | 5 |
+| Stream that chain | 44 µs | 459 µs | **239 µs** | 5 |
+| A graph, 10 steps | 1.2 ms | 9.7 ms | **6.7 ms** | 6 |
+| IL of this program | | 191 MB | **140 MB** | |
+
+The library: 8.7 MB instead of 11.0 MB, precompiled 31 MB (Windows) and 33 MB (Linux) instead of 39 and 42 MB.
 
 ## Native code per platform
 
