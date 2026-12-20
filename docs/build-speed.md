@@ -97,6 +97,11 @@ A program published as a single file does not work, and did not before: the DLLs
 A project that itself names types of `TsClr.Runtime` needs its own reference, also with `Private="false"`.
 No type of the library may have a field or a captured variable of the struct `JSValue`: a program that lists the types of its assemblies would fail, because that does not run the module initializer. A test checks this.
 
+## .NET 11
+
+20 December 2026. Everything targets .NET 11 now. The DLLs must be precompiled for the version that runs them: .NET 11 ignores native code made for .NET 10.
+On Windows the first call ends 356 to 388 ms after the start of the process, not counting the first run of a new build. Before, with the larger code and .NET 10, it was 480 ms; the two were not measured side by side.
+
 ## The image
 
 Moving the compiler pin rebuilt the whole image: 82 s, of which 56 s was cloning LangChain.js with its history, which
