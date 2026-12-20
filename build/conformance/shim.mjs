@@ -106,6 +106,26 @@ const show = v => {
   try { return typeof v === "string" ? JSON.stringify(v) : typeof v === "function" ? "[function]" : JSON.stringify(v) ?? String(v); } catch { return String(v); }
 };
 
+/** How vitest writes a value in a snapshot, for what data holds */
+function snapshot(value, indent = "") {
+  const inner = indent + "  ";
+  const list = (open, items, close) => (items.length === 0 ? open + close : open + "\n" + items.map(i => inner + i + ",\n").join("") + indent + close);
+  if (typeof value === "string") return '"' + value.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+  if (typeof value === "function") return "[Function" + (value.mock ? " mock" : value.name ? " " + value.name : "") + "]";
+  if (Array.isArray(value)) return list("[", value.map(v => snapshot(v, inner)), "]");
+  if (!isObject(value)) return String(value);
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) throw new Gap("snapshot of a " + (prototype.constructor && prototype.constructor.name));
+  return list("{", Object.keys(value).sort().map(k => snapshot(k) + ": " + snapshot(value[k], inner)), "}");
+}
+/** An inline snapshot is indented like the code around it */
+function unindented(text) {
+  const lines = text.split("\n");
+  if (lines.length < 2) return text;
+  const [margin] = /^ */.exec(lines[1]);
+  return lines.slice(1, -1).map(l => (l.startsWith(margin) ? l.slice(margin.length) : l)).join("\n");
+}
+
 // --- expect -----------------------------------------------------------------------------------
 
 function fail(message) { throw new Error(message); }
@@ -169,6 +189,10 @@ function matchersFor(actual, negate, how) {
     toBeLessThan: n => check(actual < n, `expected ${show(actual)} < ${n}`),
     toBeLessThanOrEqual: n => check(actual <= n, `expected ${show(actual)} <= ${n}`),
     toBeCloseTo: (n, digits = 2) => check(Math.abs(actual - n) < Math.pow(10, -digits) / 2, `expected ${actual} close to ${n}`),
+    toMatchInlineSnapshot: text => {
+      if (text === undefined) throw new Gap("an inline snapshot without text");
+      check(snapshot(actual) === unindented(text), `expected ${snapshot(actual)} to match the snapshot`);
+    },
     toThrow: e => { const { error } = thrown(); check(error !== undefined && errorMatches(error, e), `expected a throw${error ? ", got " + show(error.message) : ""}`); },
     toThrowError: e => { const { error } = thrown(); check(error !== undefined && errorMatches(error, e), `expected a throw${error ? ", got " + show(error.message) : ""}`); },
   };
@@ -248,10 +272,11 @@ const mocks = [];
 function makeMock(implementation) {
   let base = implementation;
   let once = [];
-  const state = { calls: [], results: [], instances: [], invocationCallOrder: [] };
+  const state = { calls: [], results: [], instances: [], contexts: [], invocationCallOrder: [] };
   const mock = function (...args) {
     state.calls.push(args);
     state.instances.push(this);
+    state.contexts.push(this);
     state.invocationCallOrder.push(++makeMock.order);
     const run = once.length > 0 ? once.shift() : base;
     const result = { type: "incomplete", value: undefined };
@@ -286,6 +311,7 @@ function makeMock(implementation) {
 makeMock.order = 0;
 
 const savedEnv = new Map();
+const savedGlobals = new Map();
 const viMembers = {
   fn: implementation => makeMock(implementation),
   mocked: x => x,
@@ -310,6 +336,24 @@ const viMembers = {
     if (value === undefined) delete process.env[name]; else process.env[name] = String(value);
     return vi;
   },
+  stubGlobal: (name, value) => {
+    if (!savedGlobals.has(name)) savedGlobals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: true });
+    return vi;
+  },
+  unstubAllGlobals: () => {
+    for (const [name, property] of savedGlobals) { if (property) Object.defineProperty(globalThis, name, property); else delete globalThis[name]; }
+    savedGlobals.clear();
+    return vi;
+  },
+  waitFor: async (check, options = {}) => {
+    const { timeout = 1000, interval = 50 } = typeof options === "number" ? { timeout: options } : options;
+    const until = Date.now() + timeout;
+    for (;;) {
+      try { return await check(); } catch (e) { if (Date.now() > until) throw e; }
+      await new Promise(resolve => setTimeout(resolve, interval));
+    }
+  },
   unstubAllEnvs: () => {
     for (const [name, value] of savedEnv) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
     savedEnv.clear();
@@ -317,11 +361,16 @@ const viMembers = {
   },
 };
 // Anything else (fake timers, module mocks) is a gap
-export const vi = new Proxy({}, { get: (_, name) => { if (viMembers[name]) return viMembers[name]; throw new Gap("vi." + String(name)); } });
+export const vi = new Proxy({}, { get: (_, name) => { 
+  if (viMembers[name]) return viMembers[name];
+  if (name === "then") return undefined; // a hook may return vi, and a promise asks what it resolves with for this
+  throw new Gap("vi." + String(name)); } });
 
 // --- run --------------------------------------------------------------------------------------
 
 export async function run() {
+  // The tests start Node programs with process.execPath, which in a compiled program is not Node
+  if (process.env.NODE_BINARY) process.execPath = process.env.NODE_BINARY;
   // CONFORMANCE_PART=1/4: the second of four processes that share the files between them
   const [part, parts] = ((typeof process !== "undefined" && process.env.CONFORMANCE_PART) || "0/1").split("/").map(Number);
   const files = [...new Set(registered.map(t => t.file))];

@@ -23,12 +23,24 @@ function find(dir) {
     return e.isDirectory() ? find(full) : /\.test\.ts$/.test(e.name) && !/\.int\.test\.ts$/.test(e.name) ? [full] : [];
   });
 }
+// The files of a package are published under the same names: those of the package itself, and of core, whose test helpers others use
+const folders = [[srcDir, dist], [path.join(process.env.SOURCES || "/work", packages.core.src), path.join(project, "node_modules", ...packages.core.name.split("/"), "dist")]];
+function publishedFile(source, packageDir) {
+  const [from, to] = folders.find(([dir]) => source.startsWith(dir + path.sep)) ?? folders[0];
+  return path.join(from === srcDir ? packageDir : to, path.relative(from, source)).replace(/\.(ts|js)$/, ".js");
+}
+// Where the tests look for their fixtures: next to the packages, so that a fixture that runs as a program finds those
+const fixtures = path.join(project, "test-sources");
+fs.rmSync(fixtures, { recursive: true, force: true });
+fs.cpSync(srcDir, fixtures, { recursive: true });
+fs.writeFileSync(path.join(fixtures, "package.json"), '{ "type": "module" }');
 const files = (named.length > 0 ? named : find(srcDir).map(f => path.relative(srcDir, f).split(path.sep).join("/"))).sort();
 
 fs.mkdirSync(path.join(app, "t"), { recursive: true });
 fs.mkdirSync(path.join(app, "h"), { recursive: true });
 fs.writeFileSync(path.join(app, "package.json"), '{ "name": "_app", "version": "0.0.0", "type": "module" }');
 fs.copyFileSync(new URL("./shim.mjs", import.meta.url), path.join(app, "shim.mjs"));
+fs.copyFileSync(new URL("./node-server.mjs", import.meta.url), path.join(app, "node-server.mjs"));
 
 // Packages that only the tests use and that cannot be compiled (native code): constructing one is a gap
 const absent = { "@langchain/langgraph-checkpoint-sqlite": ["SqliteSaver"] };
@@ -39,22 +51,63 @@ for (const [name, exported] of Object.entries(absent)) {
 
 const exportsOf = exportRestorer(ts, srcDir, dist);
 
+const workspace = new Map(Object.entries(suite.workspace ?? {}).map(([name, file]) => [name, path.join(process.env.SOURCES || "/work", file)]));
+const inWorkspace = file => [...workspace.values()].some(entry => file.startsWith(path.dirname(entry) + path.sep));
+
+/**
+ * vi.mock("name", () => import("./stand-in.js")): the test, and the package under test as it sees it, get the stand-in. That
+ * package is copied for it, since other files in the program test the one that uses the real module.
+ */
+function moduleMocks(file, source, unmapped) {
+  const mocks = new Map();
+  const js = source.replace(/vi\.mock\(\s*"([^"]+)",\s*\(\) => import\("(\.[^"]+)"\)\s*\);/g, (_, name, standIn) => {
+    const own = path.relative(srcDir, path.resolve(path.dirname(path.join(srcDir, file)), standIn)).split(path.sep).join("/");
+    const isNew = !helpers.has(own.replace(/\.js$/, ".ts"));
+    const target = helper(own.replace(/\.js$/, ".ts"), unmapped);
+    // vitest complains about what a stand-in lacks when it is used; a module already does when it is linked
+    if (isNew) fs.appendFileSync(target, `\nexport * from "${name}";\n`);
+    mocks.set(name, target);
+    return "";
+  });
+  if (mocks.size === 0) return { js, mocks, packageDir: dist };
+  const packageDir = path.join(app, "mocked", [...mocks.keys()].join("+").replace(/[^\w+]/g, "_"));
+  if (!fs.existsSync(packageDir)) for (const each of fs.readdirSync(dist, { recursive: true })) {
+    if (!each.endsWith(".js")) continue;
+    const target = path.join(packageDir, each);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, withMocks(fs.readFileSync(path.join(dist, each), "utf-8"), mocks, path.dirname(target)));
+  }
+  return { js, mocks, packageDir };
+}
+const importSpecifier = /(from\s+|import\s*\(\s*|import\s+)(["'])([^"']+)\2/g;
+const relativeFrom = (dir, target) => { const r = path.relative(dir, target).split(path.sep).join("/"); return /^\.\.?\//.test(r) ? r : "./" + r; };
+const withMocks = (js, mocks, dir) => js.replace(importSpecifier, (whole, lead, quote, specifier) =>
+  mocks.has(specifier) ? `${lead}${quote}${relativeFrom(dir, mocks.get(specifier))}${quote}` : whole);
+
 /** TypeScript to JavaScript, with its imports pointed at the published files; what has none is added to `unmapped` */
 function convert(file, outDir, unmapped) {
   const source = fs.readFileSync(path.join(srcDir, file), "utf-8");
-  const js = ts.toJavaScript(file, source, ts.ScriptTarget.ES2022);
-  unmapped.push(...exportsOf.restore(path.join(srcDir, file), js));
-  const relative = target => { const r = path.relative(path.join(app, outDir), target).split(path.sep).join("/"); return r.startsWith(".") ? r : "./" + r; };
-  return js.replace(/(from\s+|import\s*\(\s*|import\s+)(["'])([^"']+)\2/g, (whole, lead, quote, specifier) => {
+  const written = ts.toJavaScript(file, source, ts.ScriptTarget.ES2022)
+    // the module as it is, for a stand-in of it
+    .replace(/const (\w+) = await vi\.importActual\(("[^"]+")\);/g, "import * as $1 from $2;");
+  const fromSource = suite.fromSource ?? [];
+  unmapped.push(...exportsOf.restore(path.join(srcDir, file), written).filter(missing => !fromSource.some(f => missing.endsWith(f.replace(/\.ts$/, ".js")))));
+  const { js, mocks, packageDir } = moduleMocks(file, written, unmapped);
+  const relative = target => relativeFrom(path.join(app, outDir), target);
+  const folder = /\b__dirname\b/.test(js) ? `const __dirname = ${JSON.stringify(path.join(fixtures, path.dirname(file)))};\n` : "";
+  return folder + js.replace(importSpecifier, (whole, lead, quote, specifier) => {
     if (specifier === "vitest") return `${lead}${quote}../shim.mjs${quote}`;
     if (absent[specifier]) return `${lead}${quote}../${path.basename(specifier)}.mjs${quote}`;
+    if (mocks.has(specifier)) return `${lead}${quote}${relative(mocks.get(specifier))}${quote}`;
+    if (workspace.has(specifier)) return `${lead}${quote}${relative(helper(path.relative(srcDir, workspace.get(specifier)), unmapped))}${quote}`;
     if (!specifier.startsWith(".")) return whole;
     const wanted = path.resolve(path.dirname(path.join(srcDir, file)), specifier);
-    const published = path.join(dist, path.relative(srcDir, wanted)).replace(/\.(ts|js)$/, ".js");
-    if (fs.existsSync(published)) return `${lead}${quote}${relative(published)}${quote}`;
     const own = path.relative(srcDir, wanted).split(path.sep).join("/").replace(/\.(ts|js)$/, ".ts");
+    const useSource = outDir === "t" && fromSource.includes(own);
+    const published = publishedFile(wanted, packageDir);
+    if (!useSource && fs.existsSync(published)) return `${lead}${quote}${relative(published)}${quote}`;
     // only files of the test suite: a copy of a source module would have state of its own
-    if (/(^|\/)(tests|testing)\/|test-utils/.test(own) && fs.existsSync(path.join(srcDir, own))) return `${lead}${quote}${relative(helper(own, unmapped))}${quote}`;
+    if ((/(^|\/)(tests|testing)\/|test-utils/.test(own) || inWorkspace(wanted) || useSource) && fs.existsSync(path.join(srcDir, own))) return `${lead}${quote}${relative(helper(own, unmapped))}${quote}`;
     unmapped.push(specifier);
     return whole;
   });
@@ -63,9 +116,12 @@ function convert(file, outDir, unmapped) {
 const helpers = new Map();
 function helper(file, unmapped) {
   if (!helpers.has(file)) {
-    const target = path.join(app, "h", file.replace(/\.ts$/, "").replace(/\//g, "__") + ".mjs");
+    const target = path.join(app, "h", file.replace(/\.ts$/, "").replace(/^(\.\.\/)+/, "").replace(/\//g, "__") + ".mjs");
     helpers.set(file, { target, missing: [] });
-    fs.writeFileSync(target, convert(file, "h", helpers.get(file).missing));
+    const server = suite.nodeServers?.[file];
+    const own = server ? target.replace(/\.mjs$/, ".server.mjs") : target;
+    fs.writeFileSync(own, convert(file, "h", helpers.get(file).missing));
+    if (server) fs.writeFileSync(target, `import { remoteServer } from "../node-server.mjs";\nexport const ${server} = remoteServer(${JSON.stringify(own)}, "${server}");\n`);
   }
   const { target, missing } = helpers.get(file);
   unmapped.push(...missing);

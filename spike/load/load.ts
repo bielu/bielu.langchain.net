@@ -7,10 +7,17 @@ const [project, graphFile, out] = process.argv.slice(2);
 const modules = path.join(project, "node_modules");
 const relative = (file: string) => path.relative(modules, file).split(path.sep).join("/");
 const graph = JSON.parse(fs.readFileSync(graphFile, "utf-8"));
-const files: string[] = graph.order.filter((f: string) => /\.(js|mjs|cjs)$/.test(f)).map((f: string) => path.join(modules, f));
+/** A JSON file that a module requires (those of test tools do): compiled as a module that parses it */
+const source = (file: string) => {
+  const full = path.join(modules, file);
+  if (!file.endsWith(".json")) return full;
+  fs.writeFileSync(`${full}.cjs`, `module.exports = JSON.parse(${JSON.stringify(JSON.stringify(JSON.parse(fs.readFileSync(full, "utf-8"))))});`);
+  return `${full}.cjs`;
+};
+const files: string[] = graph.order.filter((f: string) => /\.(js|mjs|cjs|json)$/.test(f)).map(source);
 const key = (kind: string, from: string, specifier: string) => [kind, from, specifier].join("|");
 const edges = new Map<string, string>(graph.edges.filter((e: any) => e.to)
-  .map((e: any) => [key(e.kind, e.from, e.specifier), path.join(modules, e.to)]));
+  .map((e: any) => [key(e.kind, e.from, e.specifier), path.join(modules, e.to.endsWith(".json") ? `${e.to}.cjs` : e.to)]));
 
 const result = compile({
   inputFiles: files, assemblyName: "Sdk", outputDir: out, packageName: "sdk", lowerAsync: true, keepModuleOrder: true, skipTypeDiagnostics: true,

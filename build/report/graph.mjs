@@ -14,7 +14,9 @@ const modules = path.join(project, "node_modules");
 const relative = file => path.relative(modules, file).split(path.sep).join("/");
 
 /** The packages whose every export is a root of the graph */
-const ROOTS = ["langchain", "@langchain/core", "@langchain/langgraph", "@langchain/langgraph-checkpoint", "@langchain/langgraph-sdk"];
+const ROOTS = ["langchain", "@langchain/core", "@langchain/langgraph", "@langchain/langgraph-checkpoint", "@langchain/langgraph-sdk",
+  // GRAPH_ROOTS: more of them, as the conformance run of a provider has
+  ...(process.env.GRAPH_ROOTS ?? "").split(",").filter(Boolean)];
 
 /** Exports that are not roots, because what they need is not installed */
 const LEFT_OUT = [
@@ -41,8 +43,21 @@ function requests(file) {
   return found;
 }
 
+/**
+ * The MCP SDK checks JSON schemas with ajv in Node, which generates code at run time. For hosts that do not allow that it has a
+ * validator that interprets the schema; compiled code needs that one.
+ */
+const MCP_SHIMS = /^(@modelcontextprotocol\/\w+)\/_shims$/;
+function mcpShims(name) {
+  const file = path.join(modules, "_prelude", `${name.replace(/\W+/g, "-").slice(1)}-shims.mjs`);
+  fs.writeFileSync(file, `export { CfWorkerJsonSchemaValidator as DefaultJsonSchemaValidator } from "${name}/validators/cf-worker";\nexport const CORS_IS_POSSIBLE = false;\nexport { default as process } from "node:process";\n`);
+  return file;
+}
+
 /** The file or built-in that Node would load, or the reason it would not */
 function resolve(kind, specifier, parent) {
+  const shims = MCP_SHIMS.exec(specifier);
+  if (shims) return { file: mcpShims(shims[1]) };
   if (isBuiltin(specifier)) return { builtin: specifier.replace(/^node:/, "") };
   try {
     const target = kind === "require"

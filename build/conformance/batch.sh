@@ -3,8 +3,11 @@ T_LAST=$(date +%s)
 lap() { NOW=$(date +%s); echo "   [$((NOW - T_LAST))s] $1"; T_LAST=$NOW; }
 set -e
 mkdir -p /tmp/app
-sh /build/report/install-sdk.sh
+LOCK=$(node --input-type=module -e 'import { packages } from "/conformance/packages.mjs"; console.log(packages[process.env.PACKAGE || "core"]?.lock ?? "report")')
+sh /build/report/install-sdk.sh /build/$LOCK
 lap "npm ci"
+# The servers of the MCP tests use express, whose depd reads the call sites of V8. Its browser build does not.
+[ -f /tmp/sdk/node_modules/depd/index.js ] && cp /tmp/sdk/node_modules/depd/lib/browser/index.js /tmp/sdk/node_modules/depd/index.js
 node /conformance/convert.mjs /work/tsclr/node_modules/typescript ${PACKAGE:-core} /tmp/sdk
 A=/tmp/sdk/node_modules/_app
 cd $A
@@ -34,12 +37,14 @@ cp /load/load.ts .
 PARTS=${PARTS:-4}
 JOBS=${JOBS:-2}
 # The packages give a test 30 s, see testTimeout in their vitest.config
+export NODE_BINARY=$(command -v node)
 export TEST_MS=${TEST_MS:-30000}
 # A test that blocks the thread ends no run by its own timeout: a run that prints nothing for this long is stopped
 IDLE_SEC=${IDLE_SEC:-$((TEST_MS / 1000 + 15))}
 : > /tmp/node.txt; : > /tmp/net.txt; : > /tmp/failures.txt
 OUT=/tmp/s; APP=$OUT/app
 rm -rf $OUT; mkdir -p $APP
+ln -s /tmp/sdk/node_modules $APP/node_modules # for the Node programs that tests start
 # FILES=<regex>: run only the files whose path matches (to look at one file, or at a few that may interact)
 [ -n "$FILES" ] && node /conformance/filter.mjs $A/index.json
 
