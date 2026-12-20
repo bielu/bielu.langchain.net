@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.IL/11.0.1">
+
+  <!-- Only restored, never built: the image then has the IL assembler (it comes with this SDK), the ReadyToRun compiler, and the framework
+       of each platform to precompile for. Another platform: dotnet restore tools.ilproj -p:Rid=<platform> -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Version>11.0.1</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Platform Include="win-x64;linux-x64" Condition="'$(Rid)' == ''" />
+    <Platform Include="$(Rid)" Condition="'$(Rid)' != ''" />
+    <PackageDownload Include="Microsoft.NETCore.App.Crossgen2.$(NETCoreSdkPortableRuntimeIdentifier)" Version="[$(Version)]" />
+    <PackageDownload Include="@(Platform->'Microsoft.NETCore.App.Runtime.%(Identity)')" Version="[$(Version)]" />
+  </ItemGroup>
+
+</Project>

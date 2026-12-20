@@ -1,7 +1,6 @@
 set -e
-mkdir -p /tmp/sdk /tmp/app
-cp /build/report/package.json /build/report/package-lock.json /tmp/sdk/
-(cd /tmp/sdk && npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
+mkdir -p /tmp/app
+sh /build/report/install-sdk.sh
 APP=
 if [ -f /app.mjs ]; then
   # A package of its own, so that its imports resolve like an application's

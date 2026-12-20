@@ -1029,6 +1029,15 @@ Median of three runs of 4 seconds per case, the two builds in turn, on 8 logical
 | Stream the chain | 330 µs | 293 µs | 47 µs | 299 KB | 252 KB |
 | Graph, 10 steps | 11.1 ms | 9.5 ms | 1.3 ms | 10.2 MB | 7.5 MB |
 
+### 114. Babel on worker threads, and getters of array classes
+
+- **Branch:** `feat/build-time`, on top of `feat/hot-paths`
+- **Ready:** the getter, yes. The threads build on the cache of item 102
+- **Test:** `test/e2e/lower-all.test.ts`, `built-in-subclasses.test.ts`
+
+> - Where 40 files or more are not in the cache, up to three worker threads help to rewrite the async functions. A file that a thread fails on is done again by the main thread, so the result does not depend on who did it. See [build speed](build-speed.md#nothing-is-downloaded-during-a-build).
+> - A getter in a class that extends `Array` got the prototype as `this` and not the array.
+
 ### Seen, not fixed
 
 - A function in a default value that reads a later parameter before it has a value gets undefined; it should throw a ReferenceError. The same goes for a
@@ -1037,7 +1046,6 @@ Median of three runs of 4 seconds per case, the two builds in turn, on 8 logical
 - `Object.prototype.toString` gives `[object Object]` for a `Map`, a `Set` and an instance of a class that extends `Error`.
 - `{ ..."hi" }` is empty, `true.toString()` gives `[object Boolean]`, `"x".concat.call("y")` uses `"x"`, and an object made with `Object.create(proxy)` does not ask the proxy.
 - `map` and the other methods of a class that extends `Array` return a plain array.
-- A getter in a class that extends `Array` gets the prototype as `this` and not the array, so `get last() { return this[this.length - 1]; }` gives undefined.
 - A constructor that returns another plain object: in a subclass its properties are copied, and `this` stays the object that `new` made.
 - Without a listener for `unhandledRejection`, a rejection nobody handles is still silent; Node ends the process. A host that calls `EventLoop.PumpOnce` itself, as
   `LangChainRuntime` does, gets no event either: only `RunUntilComplete` reports them.
