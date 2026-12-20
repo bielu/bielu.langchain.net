@@ -1,5 +1,6 @@
 ﻿using Bielu.LangChain;
 using Bielu.LangChain.ApiService;
+using Bielu.LangChain.Extensions.AI;
 using Microsoft.Extensions.AI;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,7 +17,7 @@ app.MapGet("/messages/human", (string? content, LangChainRuntime langChain) =>
 // prompt -> chat model -> string parser, the model answered by whichever IChatClient is registered
 static Runnable<IReadOnlyDictionary<string, object?>, string> TopicChain(IChatClient client) =>
     Prompt.FromTemplate("Tell me about {topic}.")
-        .Pipe(new ChatModel(client))
+        .Pipe(client.AsChatModel())
         .Pipe(new StringParser());
 
 static IReadOnlyDictionary<string, object?> Topic(string? topic) =>
@@ -32,7 +33,7 @@ app.MapGet("/chains/topic/stream", (string? topic, LangChainRuntime langChain, I
 // answer, the tool calls, and each tool's result
 app.MapPost("/chat", (ChatRequest request, LangChainRuntime langChain, IChatClient client, CancellationToken cancellationToken) =>
     request.IsAnswerable
-        ? Results.Ok(langChain.StreamAgentAsync(new Agent(client, ChatTools.All), request.ToPrompt(), cancellationToken))
+        ? Results.Ok(langChain.StreamAgentAsync(client.AsAgent(ChatTools.All), request.ToPrompt(), cancellationToken))
         : Results.BadRequest("The last message must be a question from the user."));
 
 app.Run();

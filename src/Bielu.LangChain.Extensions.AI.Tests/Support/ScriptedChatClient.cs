@@ -1,7 +1,7 @@
 ﻿using System.Runtime.CompilerServices;
 using Microsoft.Extensions.AI;
 
-namespace Bielu.LangChain.Tests;
+namespace Bielu.LangChain.Extensions.AI.Tests;
 
 /// <summary>Answers each call with the next function of the script, and records what it was sent.</summary>
 internal sealed class ScriptedChatClient(params Func<IList<ChatMessage>, ChatMessage>[] script) : IChatClient

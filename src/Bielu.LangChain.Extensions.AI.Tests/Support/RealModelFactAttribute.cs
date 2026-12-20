@@ -1,6 +1,6 @@
 ﻿using Xunit;
 
-namespace Bielu.LangChain.Tests.Support;
+namespace Bielu.LangChain.Extensions.AI.Tests;
 
 /// <summary>
 /// A test that needs a running Ollama server. It runs when BIELU_OLLAMA_ENDPOINT is set
