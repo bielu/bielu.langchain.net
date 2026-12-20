@@ -26,6 +26,19 @@ any compile.
 What is left is spread over parsing, Babel and emit. Babel could be cached by file hash or run in worker threads, and
 emit looks worth profiling next; neither is done.
 
+## Babel results are kept
+
+20 December 2026. The compiler keeps the files Babel has rewritten (`TSCLR_CACHE`, item 102 of the fork), in the Docker volume `bielu-langchain-cache` (7.7 MB).
+The key covers the file, the rewriting code and the installed packages, so a change of any of them is a new entry. The IL is the same with and without the cache.
+
+| | Before | Now |
+| --- | --- | --- |
+| Compile to IL, the files seen before | 22 s | **15 s** |
+| Precompile for two platforms, now at the same time | 16 s | **13 s** |
+| The whole product build | 54 s | **44 s** |
+
+`docker volume rm bielu-langchain-cache` empties it.
+
 ## Native code per platform
 
 20 December 2026. The build also precompiles the DLL (ReadyToRun) for `win-x64` and `linux-x64`, into `artifacts/langchain/runtimes/<platform>/`.
@@ -39,7 +52,7 @@ Time from the start of the process to the end of the first call (`spike/startup`
 | Linux (container) | 1,194 ms | **543 ms** |
 | Size | 24.9 MB | 72.1 MB (Windows), 77.6 MB (Linux) |
 
-Later calls take the same time with both. The build takes 8 s more per platform.
+Later calls take the same time with both. The build takes 13 s more for the two platforms.
 `PLATFORMS="linux-x64" sh build/build-langchain.sh` precompiles for one platform only, `PLATFORMS=""` for none.
 A DLL of another platform does not load (`BadImageFormatException`), so `CompiledAssembly` never offers one.
 
