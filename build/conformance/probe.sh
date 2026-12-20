@@ -17,7 +17,7 @@ if [ -d /local/src ]; then
   for p in TsClr.Runtime TsClr.Node; do (cd /local/src/$p && tar --exclude=bin --exclude=obj -cf - .) | tar -xf - -C src/$p; done
   dotnet build src/TsClr.Extensions.PackageShims/TsClr.Extensions.PackageShims.csproj -c Release -v q >/tmp/rt.txt 2>&1 || { grep error /tmp/rt.txt | head; exit 1; }
 fi
-node --max-old-space-size=6000 --stack-size=4000 -r ts-node/register/transpile-only load.ts /tmp/sdk /tmp/graph.json /tmp/app >/dev/null
+node --max-old-space-size=6000 --stack-size=4000 -r ./src/TsClr/register.cjs load.ts /tmp/sdk /tmp/graph.json /tmp/app >/dev/null
 if [ -n "$SHOW_IL" ]; then ls /tmp/app/*.il | head -3; grep -h -A${IL_LINES:-40} "$SHOW_IL" /tmp/app/Sdk.il | head -${IL_LINES:-40}; exit 0; fi
 cd /tmp/app; dotnet build Sdk.ilproj -c Release -v q > build.txt 2>&1 || { grep error build.txt | head; exit 1; }
 cp tsclr.imports.json /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net11.0/*.dll bin/Release/net11.0/

@@ -947,6 +947,17 @@ Each section has the title and description for its pull request.
 > - A property of an object literal called a setter of the prototype; it has to make a property.
 > - `array["01"] = x` set element 1.
 
+### 109. TypeScript 7.1
+
+- **Branch:** `feat/typescript-7`, on top of `feat/call-arguments`
+- **Ready:** no. It changes how the compiler is started and what it depends on, which is upstream's choice
+- **Test:** the whole suite; the IL of the library is the same as with 5.9 but for one function (see [build speed](build-speed.md#typescript-71))
+
+> - TypeScript 7 parses the files and answers the questions about types, in a process of its own. `src/TsClr/syntax.ts` gives its syntax trees under the names the compiler used before.
+> - Questions about types are collected and sent together, because each message to the other process costs time.
+> - `ts-node` needs the old API, so `node -r ./src/TsClr/register.cjs` runs the compiler from its sources now.
+> - TypeScript 7.1.2 drops a U+FEFF at the start of a string literal. The workaround replaces a private field of its API, and stops with a message when the field is not there.
+
 ### Seen, not fixed
 
 - An arrow function in a default value does not see the other parameters: in `(x, y = [1].map((z) => z * x)) => y`, `x` is undefined in the arrow.

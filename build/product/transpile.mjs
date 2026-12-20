@@ -4,14 +4,12 @@
 // and the relative imports ("./name.js") are pointed at those.
 import fs from "node:fs";
 import path from "node:path";
-import { createRequire } from "node:module";
+import { loadTypeScript } from "../typescript.mjs";
 const [typescriptDir, entry, output] = process.argv.slice(2);
-const ts = createRequire(import.meta.url)(typescriptDir);
+const ts = loadTypeScript(typescriptDir);
 const sourceDir = path.dirname(entry);
 for (const name of fs.readdirSync(sourceDir).filter(n => n.endsWith(".ts"))) {
-  const { outputText } = ts.transpileModule(fs.readFileSync(path.join(sourceDir, name), "utf-8"), {
-    compilerOptions: { target: ts.ScriptTarget.Latest, module: ts.ModuleKind.ESNext },
-  });
+  const outputText = ts.toJavaScript(name, fs.readFileSync(path.join(sourceDir, name), "utf-8"));
   const target = path.join(path.dirname(output), path.join(sourceDir, name) === entry ? path.basename(output) : name.replace(/\.ts$/, ".mjs"));
   fs.writeFileSync(target, outputText.replace(/((?:from|import)\s+")(\.\/[\w-]+)\.js(")/g, "$1$2.mjs$3"));
 }

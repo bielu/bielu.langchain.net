@@ -39,6 +39,21 @@ The key covers the file, the rewriting code and the installed packages, so a cha
 
 `docker volume rm bielu-langchain-cache` empties it.
 
+## TypeScript 7.1
+
+20 December 2026 (item 109 of the fork). The compiler and the build scripts use TypeScript 7.1.2 in place of 5.9.3; nothing uses 5.9 any more.
+Compile to IL, two runs each on eight cores, without the Babel cache:
+
+| | TypeScript 5.9 | TypeScript 7.1 |
+| --- | --- | --- |
+| Compile to IL | 11.5 to 12.0 s | **8.9 s** |
+
+With the cache it takes 6 s, and the whole product build 22 to 23 s (25 s before).
+
+The IL differs in two places. A polyfill gets a `"use strict"`, which a module is anyway.
+In the rounds of SHA-256 (`js-sha256` in LangChain core), TypeScript 7 does not know that some variables are numbers; the hashes are the same, and hashing 900 characters takes 730 µs instead of 820 µs.
+Node needs 10 µs for that: arithmetic on numbers is the slowest thing measured so far.
+
 ## Async calls
 
 20 December 2026. Async functions are still rewritten by Babel, but the part that runs them is now C# and not Babel's compiled JavaScript (item 103 of the fork).

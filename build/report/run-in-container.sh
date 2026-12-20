@@ -18,5 +18,5 @@ chmod +x "$ILASM"
 
 cd /work/tsclr
 cp /build/report/report.ts /build/report/link.ts ./
-node --max-old-space-size=6000 --stack-size=4000 -r ts-node/register/transpile-only link.ts /tmp/sdk "$ILASM" /tmp/graph.json /out/dependency-graph.md
-PLAN_FILE=/plan/PLAN.md TSCLR_COMMIT=$(git rev-parse HEAD) node -r ts-node/register/transpile-only report.ts /tmp/sdk "$ILASM" /out/build-report.md
+node --max-old-space-size=6000 --stack-size=4000 -r ./src/TsClr/register.cjs link.ts /tmp/sdk "$ILASM" /tmp/graph.json /out/dependency-graph.md
+PLAN_FILE=/plan/PLAN.md TSCLR_COMMIT=$(git rev-parse HEAD) node -r ./src/TsClr/register.cjs report.ts /tmp/sdk "$ILASM" /out/build-report.md

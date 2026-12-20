@@ -46,7 +46,7 @@ rm -rf $OUT; mkdir -p $APP
 
 { echo 'import "./setup.mjs";'; for n in $(cat /tmp/included.txt); do echo "import \"./t/$n.mjs\";"; done; echo 'import { run } from "./shim.mjs"; run();'; } > $A/main.mjs
 node --experimental-import-meta-resolve /build/report/graph.mjs /tmp/sdk /work/tsclr/node_modules/typescript $OUT/graph.md $OUT/graph.json $A/main.mjs
-node --max-old-space-size=${MEM_MB:-5500} --stack-size=4000 -r ts-node/register/transpile-only load.ts /tmp/sdk $OUT/graph.json $APP > $OUT/compile.txt 2>&1 || { echo "COMPILE FAILED: $(grep -m1 -E 'Error' $OUT/compile.txt)"; exit 1; }
+node --max-old-space-size=${MEM_MB:-5500} --stack-size=4000 -r ./src/TsClr/register.cjs load.ts /tmp/sdk $OUT/graph.json $APP > $OUT/compile.txt 2>&1 || { echo "COMPILE FAILED: $(grep -m1 -E 'Error' $OUT/compile.txt)"; exit 1; }
 lap "compile to IL"
 (cd $APP && dotnet build Sdk.ilproj -c Release -v q > build.txt 2>&1) || { echo "ASSEMBLY FAILED: $(grep -m1 error $APP/build.txt | cut -c1-200)"; exit 1; }
 cp $APP/tsclr.imports.json /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net11.0/*.dll $APP/bin/Release/net11.0/
