@@ -1139,6 +1139,14 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 > `const [a, b] = value` called `next()` for each element and read `done` and `value` from what it returned. A cursor of the runtime now keeps the iterator, its `next` (read once, as the language says; it was read at each step) and whether it is done. It makes no result objects, and reads an array whose iterator nobody has replaced without an iterator. A nested object pattern (`[{ k }]`) evaluated its value twice; it now reads the temporary, which also checks for null as the outer pattern does.
 
+### 124. A host that runs the event loop can be woken
+
+- **Branch:** `feat/single-thread-3`
+- **Ready:** yes, an addition to the runtime's API
+- **Test:** none in TsClr, which has no tests of the runtime in C#; the provider tests of bielu.langchain.net use it
+
+> A host that runs the loop with `PumpOnce` and waits for work of its own in between could not know when another thread queued a microtask: a network reply, or a .NET continuation. bielu.langchain.net waited 1 ms at a time, which Windows makes 15.6 ms, so each request that JavaScript made took two of those: an agent answer through `ChatOpenAI` took 62 ms against a local server. `EventLoop.Wake` is now called when a thread other than the loop's queues a microtask, and `HasMicrotasks` and `MillisecondsToNextTimer` say how long the host may wait.
+
 ### Seen, not fixed
 
 - `shift`, `push`, `pop`, `unshift` and `sort` change a frozen or sealed array; they should throw a TypeError.
