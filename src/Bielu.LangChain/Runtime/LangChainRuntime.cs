@@ -41,7 +41,10 @@ public sealed partial class LangChainRuntime : IDisposable
     /// Calls an export with strings, and functions that C# provides: <see cref="Action{T}"/> of a string, a <c>Func</c> that answers
     /// a string with a string, and a <c>Func</c> that answers one with pieces. They may run on any thread.
     /// </summary>
-    internal Task<string> CallAsync(string export, params object[] arguments) => LeastBusy().CallAsync(export, arguments);
+    internal Task<string> CallAsync(string export, params object[] arguments) => LeastBusy().CallAsync(export, arguments, []);
+
+    /// <summary>Calls an export that needs the DLLs of <paramref name="providers"/>; see <see cref="CallAsync(string, object[])"/>.</summary>
+    internal Task<string> CallAsync(string export, string[] providers, object[] arguments) => LeastBusy().CallAsync(export, arguments, providers);
 
     public void Dispose()
     {

@@ -9,21 +9,24 @@ internal sealed record ChatPayload(string Role, string Content, List<ToolCall>? 
 internal static class ModelHost
 {
     /// <summary>The (one answer, a stream) pair of functions the facade calls for <paramref name="model"/>.</summary>
-    public static object[] Functions(this ChatModel model, ChainCall call) =>
+    public static object[] Functions(this ChatModel model, ChainCall call) => model.Client is null ? [NotCalled, NotCalled] :
     [
         (Func<string, Task<string>>)(payload => call.RunAsync(() => AnswerAsync(model, payload, call.Token))),
         (Func<string, Action<string>, Task>)((payload, onChunk) => call.RunAsync(() => StreamAsync(model, payload, onChunk, call.Token))),
     ];
 
+    /// <summary>Stands in for the functions of a provider's model, which LangChain.js asks itself.</summary>
+    private static readonly Func<string, Task<string>> NotCalled = _ => throw new InvalidOperationException("A provider's model has no C# client");
+
     private static async Task<string> AnswerAsync(ChatModel model, string payload, CancellationToken cancellationToken)
     {
-        var reply = await model.Client.AnswerAsync(ToRequest(payload, model), cancellationToken).ConfigureAwait(false);
+        var reply = await model.Client!.AnswerAsync(ToRequest(payload, model), cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Serialize(reply, LangChainRuntime.Json);
     }
 
     private static async Task<bool> StreamAsync(ChatModel model, string payload, Action<string> onChunk, CancellationToken cancellationToken)
     {
-        await foreach (var piece in model.Client.StreamAsync(ToRequest(payload, model), cancellationToken).ConfigureAwait(false))
+        await foreach (var piece in model.Client!.StreamAsync(ToRequest(payload, model), cancellationToken).ConfigureAwait(false))
         {
             if (piece.Text.Length > 0 || piece.ToolCalls.Count > 0) onChunk(JsonSerializer.Serialize(piece, LangChainRuntime.Json));
         }

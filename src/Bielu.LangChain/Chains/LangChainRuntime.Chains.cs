@@ -15,7 +15,7 @@ public sealed partial class LangChainRuntime
         ArgumentNullException.ThrowIfNull(chain);
         using var call = new ChainCall(chain.Steps(), cancellationToken);
         var json = JsonSerializer.Serialize(input, Json);
-        var result = await CallAsync("invoke", [call.Spec, json, .. call.Functions()])
+        var result = await CallAsync("invoke", call.Providers, [call.Spec, json, .. call.Functions()])
             .WaitAsync(cancellationToken).ConfigureAwait(false);
         return call.Read<TOut>(result);
     }
@@ -27,7 +27,7 @@ public sealed partial class LangChainRuntime
         ArgumentNullException.ThrowIfNull(inputs);
         using var call = new ChainCall(chain.Steps(), cancellationToken);
         var json = JsonSerializer.Serialize(inputs.ToList(), Json);
-        var result = await CallAsync("batch", [call.Spec, json, .. call.Functions()])
+        var result = await CallAsync("batch", call.Providers, [call.Spec, json, .. call.Functions()])
             .WaitAsync(cancellationToken).ConfigureAwait(false);
         return call.Read<List<TOut>>(result);
     }
@@ -59,7 +59,7 @@ public sealed partial class LangChainRuntime
                 chunks.Writer.TryComplete(ex);
             }
         };
-        var run = CallAsync("stream", [call.Spec, json, onChunk, .. call.Functions()]);
+        var run = CallAsync("stream", call.Providers, [call.Spec, json, onChunk, .. call.Functions()]);
         _ = run.ContinueWith(
             finished => chunks.Writer.TryComplete(finished.IsFaulted ? finished.Exception!.GetBaseException() : call.Failure(finished.Result)),
             TaskScheduler.Default);

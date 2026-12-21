@@ -1,5 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using System.Reflection;
+using System.Runtime.Loader;
 using TsClr.Runtime;
 using TsClr.Runtime.Async;
 using TsClr.Runtime.CilBinding;
@@ -21,6 +22,9 @@ internal sealed class JavaScriptThread : IDisposable
     private readonly Thread _thread;
     private readonly Assembly _langChain;
 
+    /// <summary>The DLLs of provider packages that are initialised. Used on the JavaScript thread only.</summary>
+    private readonly HashSet<string> _providers = [];
+
     /// <param name="langChain">The compiled LangChain, loaded in the same context as this class.</param>
     public JavaScriptThread(Assembly langChain)
     {
@@ -36,14 +40,23 @@ internal sealed class JavaScriptThread : IDisposable
     /// Calls an export of the facade; the task has its result as a string. An argument is a string, or a function JavaScript can call:
     /// <c>Action&lt;string&gt;</c> at once, <c>Func&lt;string, Task&lt;string&gt;&gt;</c> as a promise, and
     /// <c>Func&lt;string, Action&lt;string&gt;, Task&gt;</c> as a stream. JavaScript sees the message of an exception, nothing else.
+    /// <paramref name="providers"/> are the DLLs of provider packages the call needs, loaded and initialised the first time.
     /// </summary>
-    public Task<string> CallAsync(string export, object[] arguments)
+    public Task<string> CallAsync(string export, object[] arguments, string[] providers)
     {
         var result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         _work.Add(() =>
         {
             try
             {
+                foreach (var provider in providers)
+                {
+                    if (_providers.Contains(provider)) continue;
+                    // Through the context of the core, which finds the DLL; its modules register the provider with the facade
+                    Initialize(AssemblyLoadContext.GetLoadContext(_langChain)!.LoadFromAssemblyName(new AssemblyName(provider)));
+                    _providers.Add(provider);
+                }
+
                 var getter = _langChain.GetType(FacadeModule, throwOnError: true)!.GetMethod("$GetExport$" + export)!;
                 var function = (JSValue)getter.Invoke(null, null)!;
                 var value = function.Call(JSValue.Undefined, Array.ConvertAll(arguments, ToJavaScript));
@@ -141,9 +154,7 @@ internal sealed class JavaScriptThread : IDisposable
             {
                 try
                 {
-                    _langChain.GetType("TsClr.EntryPoint", throwOnError: true)!
-                        .GetMethod("$InitializeAll", BindingFlags.NonPublic | BindingFlags.Static)!
-                        .Invoke(null, null);
+                    Initialize(_langChain);
                     _started.SetResult();
                 }
                 catch (Exception ex)
@@ -167,6 +178,12 @@ internal sealed class JavaScriptThread : IDisposable
             _started.TrySetException(ex);
         }
     }
+
+    /// <summary>Runs the top level of every module of a compiled assembly.</summary>
+    private static void Initialize(Assembly compiled) =>
+        compiled.GetType("TsClr.EntryPoint", throwOnError: true)!
+            .GetMethod("$InitializeAll", BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, null);
 
     /// <summary>One failing item must not end the loop: every later call would wait for ever.</summary>
     private static void RunWorkItem(Action action)

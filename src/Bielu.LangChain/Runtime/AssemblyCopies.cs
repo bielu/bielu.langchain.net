@@ -30,6 +30,7 @@ internal sealed class AssemblyCopies(string? folder) : IDisposable
         var own = Path.Combine(folder, Path.GetFileName(file));
         try
         {
+            Directory.CreateDirectory(folder); // a provider's DLL comes after the folder was removed
             File.CreateSymbolicLink(own, file);
             return own;
         }

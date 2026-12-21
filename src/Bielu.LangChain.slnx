@@ -1,7 +1,11 @@
 <Solution>
+  <Project Path="Bielu.LangChain.Anthropic.Tests/Bielu.LangChain.Anthropic.Tests.csproj" />
+  <Project Path="Bielu.LangChain.Anthropic/Bielu.LangChain.Anthropic.csproj" />
   <Project Path="Bielu.LangChain.ApiService/Bielu.LangChain.ApiService.csproj" />
   <Project Path="Bielu.LangChain.AppHost/Bielu.LangChain.AppHost.csproj" />
   <Project Path="Bielu.LangChain.Web/Bielu.LangChain.Web.csproj" />
+  <Project Path="Bielu.LangChain.OpenAI.Tests/Bielu.LangChain.OpenAI.Tests.csproj" />
+  <Project Path="Bielu.LangChain.OpenAI/Bielu.LangChain.OpenAI.csproj" />
   <Project Path="Bielu.LangChain.ServiceDefaults/Bielu.LangChain.ServiceDefaults.csproj" />
   <Project Path="Bielu.LangChain.Tests/Bielu.LangChain.Tests.csproj" />
   <Project Path="Bielu.LangChain.Extensions.AI.Tests/Bielu.LangChain.Extensions.AI.Tests.csproj" />

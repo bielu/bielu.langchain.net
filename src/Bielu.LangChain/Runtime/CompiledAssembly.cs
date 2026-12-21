@@ -13,6 +13,11 @@ internal static class CompiledAssembly
 
     public static string PathOf(string fileName) => Find(AppContext.BaseDirectory, Platform, fileName);
 
+    /// <summary>The DLL of a provider package, such as LangChain.OpenAI.Compiled: compiled against <see cref="LangChain"/>.</summary>
+    public static bool IsProvider(string? assemblyName) =>
+        assemblyName is not null && assemblyName.StartsWith("LangChain.", StringComparison.Ordinal) &&
+        assemblyName.EndsWith(".Compiled", StringComparison.Ordinal) && assemblyName != "LangChain.Core.Compiled";
+
     /// <summary>The platform as .NET names it (win-x64), or null where no native code is built for it</summary>
     public static string? Platform
     {

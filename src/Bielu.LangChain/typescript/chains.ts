@@ -3,27 +3,37 @@ import { PromptTemplate } from "@langchain/core/prompts";
 import { StringOutputParser } from "@langchain/core/output_parsers";
 import { HostChatModel } from "./models.js";
 import { buildAgent } from "./agents.js";
-import { buildTools } from "./tools.js";
+import { buildTools, makeTools } from "./tools.js";
+import type { ToolDefinition } from "./tools.js";
+import { providerModel } from "./providers.js";
 
-/** One step of a chain, as C# describes it. hosts holds a (host, streamHost) pair for each model. */
+/**
+ * One step of a chain, as C# describes it. hosts holds a (host, streamHost) pair for each model. A model of a provider package
+ * names the provider and its options instead, and LangChain itself asks the service; its tools are declared with their schemas.
+ */
 export interface Step {
   kind: string;
   template?: string;
   model?: number;
+  provider?: string;
+  options?: any;
   steps?: Step[];
-  tools?: { name: string; description: string; host: number }[];
+  tools?: ToolDefinition[];
 }
 
 export function build(step: Step, hosts: any[]): any {
   switch (step.kind) {
     case "prompt":
       return PromptTemplate.fromTemplate(step.template as string);
-    case "model":
-      return new HostChatModel(hosts[(step.model as number) * 2], hosts[(step.model as number) * 2 + 1]);
+    case "model": {
+      if (step.provider == null) return new HostChatModel(hosts[(step.model as number) * 2], hosts[(step.model as number) * 2 + 1]);
+      const model = providerModel(step.provider, step.options);
+      return step.tools && step.tools.length > 0 ? model.bindTools(makeTools(step.tools, hosts, true)) : model;
+    }
     case "agent":
-      return buildAgent(build({ kind: "model", model: step.model }, hosts), step.tools as any[], hosts);
+      return buildAgent(build({ kind: "model", model: step.model, provider: step.provider, options: step.options }, hosts), step.tools as ToolDefinition[], hosts, step.provider != null);
     case "tools":
-      return buildTools(step.tools as { name: string; description: string; host: number }[], hosts);
+      return buildTools(step.tools as ToolDefinition[], hosts);
     case "stringParser":
       return new StringOutputParser();
     case "sequence": {

@@ -47,12 +47,21 @@ using Bielu.LangChain.Extensions.AI;
 var agent = chatClient.AsAgent([AIFunctionFactory.Create(() => DateTime.Now.ToString("t"), "time", "Tells the time")]);
 ```
 
+Or let LangChain.js ask the service itself, with the model class of its own provider package: add `Bielu.LangChain.OpenAI` for `ChatOpenAI` of `@langchain/openai` (OpenAI, and services with the same API), or `Bielu.LangChain.Anthropic` for `ChatAnthropic` of `@langchain/anthropic`. Each brings a DLL of its own, compiled against the core one, and loaded the first time a chain uses it. The service is told about the tools with their `ArgumentsSchema`; they still run in C#.
+
+```csharp
+using Bielu.LangChain.OpenAI;
+
+var agent = new Agent(new OpenAIModel("gpt-4o-mini") { ApiKey = key }, [time]);
+```
+
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `src/Bielu.LangChain` | C# wrapper over the compiled code, and its [TypeScript facade](src/Bielu.LangChain/typescript/dotnet_exports.ts) |
 | `src/Bielu.LangChain.Extensions.AI` | Optional: any `IChatClient` of Microsoft.Extensions.AI as the model, and any `AIFunction` as a tool |
+| `src/Bielu.LangChain.OpenAI`, `.Anthropic` | Optional: the chat model of `@langchain/openai` or `@langchain/anthropic`, compiled ([build/providers](build/providers/README.md)) |
 | `src/Bielu.LangChain.ApiService` | Minimal API using the wrapper |
 | `src/Bielu.LangChain.AppHost`, `...ServiceDefaults` | .NET Aspire host and shared defaults |
 | `build/` | Docker build of the compiled DLL |

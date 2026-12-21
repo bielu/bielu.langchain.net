@@ -6,15 +6,19 @@ import { hostError } from "./host.js";
 import type { Host } from "./host.js";
 
 
-/** The tools of C#, as LangChain tools. C# binds and checks the arguments, so the schema here accepts any. definition.host is the position of the tool function in hosts, after the pair of each model. */
-export type ToolDefinition = { name: string; description: string; host: number };
+/**
+ * The tools of C#, as LangChain tools. definition.host is the position of the tool function in hosts, after the pair of each model.
+ * C# binds and checks the arguments, so for a model in C# the schema accepts any. A model of a provider package sends the schema to
+ * its service, so it gets the one of the C# tool (JSON Schema), or an object with no properties when the tool has none.
+ */
+export type ToolDefinition = { name: string; description: string; host: number; schema?: any };
 
-export function makeTools(definitions: ToolDefinition[], hosts: any[]): any[] {
+export function makeTools(definitions: ToolDefinition[], hosts: any[], schemas = false): any[] {
   return definitions.map(definition => {
     const host: Host = hosts[definition.host];
     return tool(
       (input: any) => new Promise<string>((resolve, reject) => host(JSON.stringify(input), resolve, id => reject(hostError(id)))),
-      { name: definition.name, description: definition.description, schema: z.any() } as any,
+      { name: definition.name, description: definition.description, schema: schemas ? definition.schema ?? { type: "object", properties: {} } : z.any() } as any,
     );
   });
 }

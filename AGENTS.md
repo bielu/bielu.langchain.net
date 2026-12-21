@@ -12,8 +12,9 @@ An attempt to compile the LangChain.js SDK to .NET with TsClr and offer it as a 
 |------|---------|
 | `src/Bielu.LangChain` | C# wrapper, one folder per feature (`Runtime`, `Messages`, `Chains`, `Prompts`, `Models`, `Parsers`, `Tools`); `typescript/` is the facade, split the same way, compiled with the SDK from npm |
 | `src/Bielu.LangChain.Extensions.AI` | Optional package for Microsoft.Extensions.AI (`IChatClient`, `AIFunction`); `src/Bielu.LangChain` must not reference that |
+| `src/Bielu.LangChain.OpenAI`, `.Anthropic` | Optional packages: a `CompiledModel` for `ChatOpenAI` or `ChatAnthropic`, and `typescript/`, the entry of its DLL (`LangChain.<name>.Compiled.dll`), compiled against the core DLL in the same build |
 | `src/Bielu.LangChain.Engine` | The JavaScript thread; loaded once per thread, with its own copy of the compiled DLLs |
-| `src/Bielu.LangChain.Tests`, `.Extensions.AI.Tests` | xUnit and Shouldly tests |
+| `src/Bielu.LangChain.Tests`, `.Extensions.AI.Tests`, `.OpenAI.Tests`, `.Anthropic.Tests` | xUnit and Shouldly tests; a provider's run against a stand-in server for its service |
 | `src/Bielu.LangChain.ApiService`, `.Web`, `.AppHost`, `.ServiceDefaults` | Example application on .NET Aspire: an API service that runs an agent, a Blazor chat page, and Ollama for the model |
 | `build/` | Docker build of the compiled DLL; `build/Dockerfile` pins the TsClr and LangChain commits |
 | `build/report/` | `sh build/report/run.sh` regenerates `docs/build-report.md` |

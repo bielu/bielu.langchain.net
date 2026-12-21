@@ -20,10 +20,13 @@ function conversation(input: any): any[] {
 class AgentRunnable extends Runnable<any, any> {
   lc_namespace = ["bielu", "agent"];
   agent: any;
+  /** A model of a provider package, which streams only when a handler prefers it */
+  provider: boolean;
 
-  constructor(agent: any) {
+  constructor(agent: any, provider: boolean) {
     super();
     this.agent = agent;
+    this.provider = provider;
   }
 
   async invoke(input: any): Promise<any> {
@@ -46,7 +49,13 @@ class AgentRunnable extends Runnable<any, any> {
     const handler = {
       // Tells the model to hand over its tokens as they come; see HostChatModel
       bielu_stream: true,
-      handleLLMNewToken: (token: string) => push({ type: "ai", content: token }),
+      // Tells a model of a provider package the same. Not the model in C#, which then would put its message together from chunks
+      lc_prefer_streaming: this.provider,
+      handleLLMNewToken: (token: string, _index?: unknown, _runId?: unknown, _parentRunId?: unknown, _tags?: unknown, fields?: any) => {
+        // A provider may report the pieces of a tool call's arguments as tokens (Anthropic does); the call comes whole at the end
+        if (fields?.chunk?.message?.tool_call_chunks?.length > 0) return;
+        push({ type: "ai", content: token });
+      },
       // The text of a turn was streamed already, so a message that asks for tools carries only its calls
       handleLLMEnd: (output: any) => {
         const message = output.generations?.[0]?.[0]?.message;
@@ -67,6 +76,6 @@ class AgentRunnable extends Runnable<any, any> {
   }
 }
 
-export function buildAgent(model: HostChatModel, definitions: ToolDefinition[], hosts: any[]): any {
-  return new AgentRunnable(createAgent({ model: model as any, tools: makeTools(definitions, hosts) }));
+export function buildAgent(model: HostChatModel, definitions: ToolDefinition[], hosts: any[], provider = false): any {
+  return new AgentRunnable(createAgent({ model: model as any, tools: makeTools(definitions, hosts, provider) }), provider);
 }
