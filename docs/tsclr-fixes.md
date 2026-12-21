@@ -1123,6 +1123,22 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 > - `[...array]` took no notice of an iterator that a program has put on the array or on a class that extends `Array`.
 > - A variable at the top level called `flags` gave an invalid program.
 
+### 122. Hashes take bytes
+
+- **Branch:** `feat/single-thread-2`, on top of `feat/single-thread`
+- **Ready:** yes
+- **Test:** `test/e2e/crypto-hash-bytes.test.ts`
+
+> `update()` of `createHash` and `createHmac`, and `crypto.hash`, took only text and read it as UTF-8, so the hash of bytes above 127 was wrong. They take a `Buffer`, any typed array or `DataView`, or text in an encoding, as in Node. A digest is one call of .NET instead of an object of the platform for each. The product uses it for the SHA-1 of version 5 UUIDs (`build/product/replace`).
+
+### 123. Array patterns without result objects
+
+- **Branch:** `feat/single-thread-2`
+- **Ready:** yes
+- **Test:** `test/e2e/array-pattern-cursor.test.ts`
+
+> `const [a, b] = value` called `next()` for each element and read `done` and `value` from what it returned. A cursor of the runtime now keeps the iterator, its `next` (read once, as the language says; it was read at each step) and whether it is done. It makes no result objects, and reads an array whose iterator nobody has replaced without an iterator. A nested object pattern (`[{ k }]`) evaluated its value twice; it now reads the temporary, which also checks for null as the outer pattern does.
+
 ### Seen, not fixed
 
 - `shift`, `push`, `pop`, `unshift` and `sort` change a frozen or sealed array; they should throw a TypeError.

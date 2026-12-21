@@ -107,6 +107,10 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Thirty-third measurement: hashes of bytes and array patterns
+
+Compiler 313407b, 21 December 2026, after items 122 and 123 of [tsclr-fixes](tsclr-fixes.md). Nothing changed: core 1,496 of 1,496, LangGraph 1,681 of 1,681, checkpoint 148 of 148, OpenAI 472 of 472, Anthropic 374 of 374, MCP 469 of 476.
+
 ## Thirty-second measurement: the faster runtime
 
 Compiler bdee843, 20 December 2026, after items 120 and 121 of [tsclr-fixes](tsclr-fixes.md). Nothing changed: core 1,496 of 1,496, LangGraph 1,681 of 1,681, checkpoint 148 of 148, OpenAI 472 of 472, Anthropic 374 of 374, MCP 469 of 476.
