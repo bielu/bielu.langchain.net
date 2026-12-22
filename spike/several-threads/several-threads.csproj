@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- -p:Library=<path to Bielu.LangChain.csproj> measures another version of the library -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ServerGarbageCollector>$(ServerGC)</ServerGarbageCollector>
+    <Library Condition="'$(Library)' == ''">../../src/Bielu.LangChain/Bielu.LangChain.csproj</Library>
+    <DefineConstants Condition="'$(OneThread)' == ''">$(DefineConstants);SEVERAL</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(Library)" />
+  </ItemGroup>
+
+</Project>

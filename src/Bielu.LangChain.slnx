@@ -6,5 +6,6 @@
   <Project Path="Bielu.LangChain.Tests/Bielu.LangChain.Tests.csproj" />
   <Project Path="Bielu.LangChain.Extensions.AI.Tests/Bielu.LangChain.Extensions.AI.Tests.csproj" />
   <Project Path="Bielu.LangChain.Extensions.AI/Bielu.LangChain.Extensions.AI.csproj" />
+  <Project Path="Bielu.LangChain.Engine/Bielu.LangChain.Engine.csproj" />
   <Project Path="Bielu.LangChain/Bielu.LangChain.csproj" />
 </Solution>

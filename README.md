@@ -65,7 +65,7 @@ var agent = chatClient.AsAgent([AIFunctionFactory.Create(() => DateTime.Now.ToSt
 ## Limits
 
 - The wrapper exposes one function. Each new LangChain feature needs a function in the facade and a C# method, and values cross the boundary as strings.
-- Calls run one at a time on a single thread, one runtime per process.
+- One copy of LangChain runs its JavaScript on one thread. `new LangChainRuntime(threads: 4)` runs four independent copies and gives each call to the least busy one, see [docs/several-threads.md](docs/several-threads.md).
 - npm dependencies of LangChain (`zod`, `p-queue` and others) have not been compiled.
 - The build uses a [TsClr fork](https://github.com/bielu/TsClr/tree/feature/lower-async) with fixes that are not merged upstream.
 

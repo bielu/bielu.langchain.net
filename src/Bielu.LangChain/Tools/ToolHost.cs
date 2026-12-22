@@ -1,5 +1,4 @@
 ﻿using System.Text.Json;
-using TsClr.Runtime.CilBinding;
 
 namespace Bielu.LangChain;
 
@@ -7,6 +6,6 @@ namespace Bielu.LangChain;
 internal static class ToolHost
 {
     /// <summary>Runs the tool with the arguments LangChain parsed, and answers with what it produced.</summary>
-    public static JSValue Create(ChainCall call, Tool tool) =>
-        call.Runtime.WrapHost(argumentsJson => tool.InvokeAsync(JsonElement.Parse(argumentsJson), call.Token), call.Remember);
+    public static Func<string, Task<string>> Create(ChainCall call, Tool tool) =>
+        argumentsJson => call.RunAsync(() => tool.InvokeAsync(JsonElement.Parse(argumentsJson), call.Token));
 }

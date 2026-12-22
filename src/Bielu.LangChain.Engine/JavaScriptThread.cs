@@ -1,0 +1,183 @@
+﻿using System.Collections.Concurrent;
+using System.Reflection;
+using TsClr.Runtime;
+using TsClr.Runtime.Async;
+using TsClr.Runtime.CilBinding;
+
+namespace Bielu.LangChain.Engine;
+
+/// <summary>
+/// The thread that runs one copy of the compiled LangChain.js. Everything that is static in the compiled code and in the
+/// JavaScript runtime belongs to this thread, because both are loaded in the context this class is in.
+/// </summary>
+/// <remarks>Made and called through reflection: the library must not load this assembly, or the runtime, in its own context.</remarks>
+internal sealed class JavaScriptThread : IDisposable
+{
+    /// <summary>The compiled facade, as the compiler names the module of build/product facade.</summary>
+    private const string FacadeModule = "sdk._app.main.mjs";
+
+    private readonly BlockingCollection<Action> _work = new();
+    private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Thread _thread;
+    private readonly Assembly _langChain;
+
+    /// <param name="langChain">The compiled LangChain, loaded in the same context as this class.</param>
+    public JavaScriptThread(Assembly langChain)
+    {
+        _langChain = langChain;
+        _thread = new Thread(Run) { IsBackground = true, Name = "LangChain JavaScript" };
+        _thread.Start();
+    }
+
+    /// <summary>Done once every module of LangChain is initialised.</summary>
+    public Task Started => _started.Task;
+
+    /// <summary>
+    /// Calls an export of the facade; the task has its result as a string. An argument is a string, or a function JavaScript can call:
+    /// <c>Action&lt;string&gt;</c> at once, <c>Func&lt;string, Task&lt;string&gt;&gt;</c> as a promise, and
+    /// <c>Func&lt;string, Action&lt;string&gt;, Task&gt;</c> as a stream. JavaScript sees the message of an exception, nothing else.
+    /// </summary>
+    public Task<string> CallAsync(string export, object[] arguments)
+    {
+        var result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _work.Add(() =>
+        {
+            try
+            {
+                var getter = _langChain.GetType(FacadeModule, throwOnError: true)!.GetMethod("$GetExport$" + export)!;
+                var function = (JSValue)getter.Invoke(null, null)!;
+                var value = function.Call(JSValue.Undefined, Array.ConvertAll(arguments, ToJavaScript));
+                if (value.Type == JSType.Object && value.AsObject() is JSPromise promise)
+                {
+                    // The worker loop keeps running the event loop, so the promise settles later
+                    promise.Then(
+                        JSValue.FromObject(new JSFunction((_, args) =>
+                        {
+                            result.SetResult(args.Length > 0 ? args[0].ToStringJS() : "undefined");
+                            return JSValue.Undefined;
+                        })),
+                        JSValue.FromObject(new JSFunction((_, args) =>
+                        {
+                            result.SetException(new InvalidOperationException(
+                                args.Length > 0 ? args[0].ToStringJS() : "The promise was rejected"));
+                            return JSValue.Undefined;
+                        })));
+                }
+                else
+                {
+                    result.SetResult(value.ToStringJS());
+                }
+            }
+            catch (Exception ex)
+            {
+                result.SetException(ex);
+            }
+        });
+        return result.Task;
+    }
+
+    public void Dispose()
+    {
+        _work.CompleteAdding();
+        _thread.Join(TimeSpan.FromSeconds(5));
+    }
+
+    private JSValue ToJavaScript(object argument) => argument switch
+    {
+        string text => JSValue.FromString(text),
+        Action<string> action => JSValue.FromObject(new JSNativeFunction((_, args) =>
+        {
+            action(args[0].ToStringJS());
+            return JSValue.Undefined;
+        }, "callback", 1)),
+        Func<string, Task<string>> answer => JSValue.FromObject(new JSNativeFunction((_, args) =>
+        {
+            // The JavaScript side passes (value, resolve, reject) and builds the promise itself
+            Settle(() => answer(args[0].ToStringJS()), task => ((Task<string>)task).Result, args[1], args[2]);
+            return JSValue.Undefined;
+        }, "host", 3)),
+        Func<string, Action<string>, Task> stream => JSValue.FromObject(new JSNativeFunction((_, args) =>
+        {
+            // The JavaScript side passes (input, onChunk, done, fail)
+            var input = args[0].ToStringJS();
+            Action<string> onChunk = piece => _work.Add(() => args[1].Call(JSValue.Undefined, [JSValue.FromString(piece)]));
+            Settle(() => Task.Run(() => stream(input, onChunk)), _ => null, args[2], args[3]);
+            return JSValue.Undefined;
+        }, "streamHost", 4)),
+        _ => throw new ArgumentException($"JavaScript cannot be given a {argument.GetType()}", nameof(argument)),
+    };
+
+    /// <summary>Whatever thread finishes the task, the JavaScript functions are called on this one.</summary>
+    private void Settle(Func<Task> start, Func<Task, string?> resultOf, JSValue resolve, JSValue reject)
+    {
+        Task task;
+        try
+        {
+            task = start();
+        }
+        catch (Exception ex)
+        {
+            task = Task.FromException(ex);
+        }
+
+        task.ContinueWith(finished => _work.Add(() =>
+        {
+            if (!finished.IsCompletedSuccessfully)
+                reject.Call(JSValue.Undefined, [JSValue.FromString((finished.Exception?.GetBaseException() ?? new TaskCanceledException(finished)).Message)]);
+            else if (resultOf(finished) is { } text)
+                resolve.Call(JSValue.Undefined, [JSValue.FromString(text)]);
+            else
+                resolve.Call(JSValue.Undefined, []);
+        }), TaskScheduler.Default);
+    }
+
+    private void Run()
+    {
+        try
+        {
+            // The bootstrapper sets up the JavaScript globals, then calls back.
+            // The work loop runs inside that callback, on the thread that owns them.
+            new Bootstrapper().Main([], () =>
+            {
+                try
+                {
+                    _langChain.GetType("TsClr.EntryPoint", throwOnError: true)!
+                        .GetMethod("$InitializeAll", BindingFlags.NonPublic | BindingFlags.Static)!
+                        .Invoke(null, null);
+                    _started.SetResult();
+                }
+                catch (Exception ex)
+                {
+                    _started.SetException(ex);
+                    return;
+                }
+
+                // One loop for both kinds of work: calls from C#, then the JavaScript event loop
+                // (microtasks and timers), so that a promise returned by an export can settle.
+                var loop = EventLoop.Current!;
+                while (!_work.IsCompleted)
+                {
+                    if (_work.TryTake(out var action, 1)) RunWorkItem(action);
+                    loop.PumpOnce();
+                }
+            }, new TsClrConfig());
+        }
+        catch (Exception ex)
+        {
+            _started.TrySetException(ex);
+        }
+    }
+
+    /// <summary>One failing item must not end the loop: every later call would wait for ever.</summary>
+    private static void RunWorkItem(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"A JavaScript work item failed: {ex}");
+        }
+    }
+}

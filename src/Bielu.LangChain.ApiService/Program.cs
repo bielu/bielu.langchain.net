@@ -5,7 +5,8 @@ using Microsoft.Extensions.AI;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
-builder.Services.AddSingleton<LangChainRuntime>();
+// Each thread is a copy of LangChain with its own core, for servers with many users at once
+builder.Services.AddSingleton(_ => new LangChainRuntime(builder.Configuration.GetValue("LangChain:Threads", 1)));
 builder.Services.AddChatClient(builder.Configuration);
 
 var app = builder.Build();

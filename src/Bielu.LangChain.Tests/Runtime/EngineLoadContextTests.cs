@@ -4,7 +4,7 @@ using Shouldly;
 
 namespace Bielu.LangChain.Tests.Runtime;
 
-public sealed class RuntimeAssemblyResolverTests
+public sealed class EngineLoadContextTests
 {
     /// <summary>A program may scan its assemblies before it calls the library, when TsClr.Runtime cannot be found yet.</summary>
     [Fact]

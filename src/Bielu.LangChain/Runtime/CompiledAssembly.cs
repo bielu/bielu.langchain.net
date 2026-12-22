@@ -34,7 +34,7 @@ internal static class CompiledAssembly
             if (File.Exists(precompiled)) return precompiled;
         }
 
-        // The ordinary runtime is kept out of the program's own folder, see RuntimeAssemblyResolver
+        // The ordinary runtime is kept out of the program's own folder, so that a debugger or a scan cannot pick it up by accident
         var ordinary = Path.Combine(directory, "runtimes", "any", fileName);
         return File.Exists(ordinary) ? ordinary : Path.Combine(directory, fileName);
     }

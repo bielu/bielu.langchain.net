@@ -53,6 +53,7 @@ Every answer used the tool. With four users they wait for the model, not for Lan
 
 - For an application with tens of users at once, faster calls would change nothing that people see.
 - For a busy server the limit is the one thread: several runtimes in one process matter more than a faster runtime.
+  That works now, see [several-threads.md](several-threads.md#in-the-api-service).
 - Start-up is under a second, so Native AOT is not urgent.
 
 ## How it was measured

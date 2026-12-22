@@ -2,7 +2,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Channels;
-using TsClr.Runtime.CilBinding;
 
 namespace Bielu.LangChain;
 
@@ -14,9 +13,9 @@ public sealed partial class LangChainRuntime
     public async Task<TOut> InvokeAsync<TIn, TOut>(Runnable<TIn, TOut> chain, TIn input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(chain);
-        using var call = new ChainCall(this, chain.Steps(), cancellationToken);
+        using var call = new ChainCall(chain.Steps(), cancellationToken);
         var json = JsonSerializer.Serialize(input, Json);
-        var result = await CallAsync("invoke", () => [JSValue.FromString(call.Spec), JSValue.FromString(json), .. call.Functions()])
+        var result = await CallAsync("invoke", [call.Spec, json, .. call.Functions()])
             .WaitAsync(cancellationToken).ConfigureAwait(false);
         return call.Read<TOut>(result);
     }
@@ -26,9 +25,9 @@ public sealed partial class LangChainRuntime
     {
         ArgumentNullException.ThrowIfNull(chain);
         ArgumentNullException.ThrowIfNull(inputs);
-        using var call = new ChainCall(this, chain.Steps(), cancellationToken);
+        using var call = new ChainCall(chain.Steps(), cancellationToken);
         var json = JsonSerializer.Serialize(inputs.ToList(), Json);
-        var result = await CallAsync("batch", () => [JSValue.FromString(call.Spec), JSValue.FromString(json), .. call.Functions()])
+        var result = await CallAsync("batch", [call.Spec, json, .. call.Functions()])
             .WaitAsync(cancellationToken).ConfigureAwait(false);
         return call.Read<List<TOut>>(result);
     }
@@ -46,28 +45,21 @@ public sealed partial class LangChainRuntime
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(chain);
-        using var call = new ChainCall(this, chain.Steps(), cancellationToken);
+        using var call = new ChainCall(chain.Steps(), cancellationToken);
         var json = JsonSerializer.Serialize(input, Json);
         var chunks = Channel.CreateUnbounded<TChunk>();
-        var run = CallAsync("stream", () =>
-        [
-            JSValue.FromString(call.Spec),
-            JSValue.FromString(json),
-            JSValue.FromObject(new JSNativeFunction((thisArg, args) =>
+        Action<string> onChunk = chunk =>
+        {
+            try
             {
-                try
-                {
-                    chunks.Writer.TryWrite(JsonSerializer.Deserialize<TChunk>(args[0].ToStringJS(), Json)!);
-                }
-                catch (Exception ex)
-                {
-                    chunks.Writer.TryComplete(ex);
-                }
-
-                return JSValue.Undefined;
-            }, "onChunk", 1)),
-            .. call.Functions(),
-        ]);
+                chunks.Writer.TryWrite(JsonSerializer.Deserialize<TChunk>(chunk, Json)!);
+            }
+            catch (Exception ex)
+            {
+                chunks.Writer.TryComplete(ex);
+            }
+        };
+        var run = CallAsync("stream", [call.Spec, json, onChunk, .. call.Functions()]);
         _ = run.ContinueWith(
             finished => chunks.Writer.TryComplete(finished.IsFaulted ? finished.Exception!.GetBaseException() : call.Failure(finished.Result)),
             TaskScheduler.Default);

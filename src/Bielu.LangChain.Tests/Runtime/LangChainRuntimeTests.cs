@@ -2,7 +2,7 @@
 
 namespace Bielu.LangChain.Tests;
 
-/// <summary>Only one runtime can exist per process, so the tests share it.</summary>
+/// <summary>Starting a runtime takes a while, so the tests share one.</summary>
 [Collection(RuntimeCollection.Name)]
 public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
 {
@@ -28,14 +28,15 @@ public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
     [Theory]
     [InlineData(CompiledAssembly.LangChain)]
     [InlineData(CompiledAssembly.Runtime)]
-    public async Task Loads_one_copy_of_each_assembly_the_one_for_this_platform(string fileName)
+    public async Task Loads_one_copy_of_each_assembly_for_the_thread_and_none_for_the_program(string fileName)
     {
         await fixture.Runtime.CreateHumanMessageAsync("load everything");
 
-        AppDomain.CurrentDomain.GetAssemblies()
+        fixture.Runtime.Engines[0].Context.Assemblies
             .Where(a => a.GetName().Name == Path.GetFileNameWithoutExtension(fileName))
-            .ShouldHaveSingleItem()
-            .Location.ShouldBe(CompiledAssembly.PathOf(fileName));
+            .ShouldHaveSingleItem();
+        System.Runtime.Loader.AssemblyLoadContext.Default.Assemblies
+            .ShouldNotContain(a => a.GetName().Name == Path.GetFileNameWithoutExtension(fileName));
     }
 
     [Fact]
@@ -70,12 +71,12 @@ public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
     {
         string? calledOn = null;
 
-        var result = await fixture.Runtime.CallAsync("callHost", async input =>
+        var result = await fixture.Runtime.CallAsync("callHost", (Func<string, Task<string>>)(async input =>
         {
             calledOn = Thread.CurrentThread.Name;
             await Task.Delay(20);
             return input.ToUpperInvariant();
-        }, "abc").WaitAsync(TimeSpan.FromSeconds(30));
+        }), "abc").WaitAsync(TimeSpan.FromSeconds(30));
 
         result.ShouldBe("host said: ABC");
         calledOn.ShouldBe("LangChain JavaScript");
@@ -85,7 +86,7 @@ public sealed class LangChainRuntimeTests(LangChainRuntimeTests.Fixture fixture)
     public async Task JavaScriptAwaitingAHostTask_ThatFails_SeesARejection()
     {
         var call = fixture.Runtime.CallAsync("callHost",
-            _ => Task.FromException<string>(new InvalidOperationException("host failed")), "x")
+            (Func<string, Task<string>>)(_ => Task.FromException<string>(new InvalidOperationException("host failed"))), "x")
             .WaitAsync(TimeSpan.FromSeconds(30));
 
         var error = await Should.ThrowAsync<InvalidOperationException>(() => call);
