@@ -1179,6 +1179,14 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 > When the object and all its prototypes were ordinary objects and none had the property, the inline cache said "not found" and the read as usual looked through all of them again before it gave `undefined`. Counted over the agent benchmark, about one cached lookup in seven ended that way (optional fields of LangChain's configs and options). The cache now gives `undefined` itself, and a method looked for on a prototype likewise. A global that does not exist is still a `ReferenceError`: the global object is an ordinary object, so an `undefined` from the cache is checked against it. About 1% less time for an agent's answer.
 
+### 129. A method of an object that surely has no property of its name is looked for on the prototype at once
+
+- **Branch:** `feat/method-on-prototype`
+- **Ready:** yes
+- **Test:** `test/e2e/method-lookup-on-prototype.test.ts`
+
+> A method is nearly always on a prototype, yet a call first looked through the object itself twice (at the cached place, then again in the search) and made one call more before it went on. For an ordinary object whose bits of names show that it never had a property of that name, the search now starts at its prototype. About 1% less time for an agent's answer.
+
 ### Seen, not fixed
 
 - A generator object made in a script that is not a module (outside strict mode) does not get the `prototype` of its function: `Object.getPrototypeOf(gen()) === gen.prototype` is false. Found while testing item 126; it was so before it too.

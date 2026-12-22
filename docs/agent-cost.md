@@ -160,6 +160,13 @@ Item 128 (pin 3529c84): a cached read of a property that neither the object nor 
 | Item 127 (pin 132f676), two copies | 4.90, 4.87 ms |
 | Item 128, two copies | 4.84, 4.81 ms |
 
+Item 129 (pin 957b963): a method of an ordinary object that, by the bits of the names it has had, surely has no property of that name is looked for on its prototype at once. Twenty rounds, two copies of each build, alternating:
+
+| | Per answer |
+| --- | --- |
+| Item 128 (pin 3529c84), two copies | 4.885, 4.89 ms |
+| Item 129, two copies | 4.845, 4.82 ms |
+
 Also measured and not kept: `x === "literal"`, `x === null` and `x === undefined` compiled as a test of the one value instead of the general comparison (4.87 ms against 4.88 and 4.88 ms).
 
 For throughput, several JavaScript threads in one process (`new LangChainRuntime(threads: N)`, [several-threads.md](several-threads.md)) scale where one thread does not.
