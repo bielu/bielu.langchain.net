@@ -92,15 +92,31 @@ Two of the items that were left, in the same way: before and after each, the who
 
 Together 6% less time and memory, and 15% fewer instructions. SHA-1 had been 9% of the time in the profile of the second round; the faster bitwise operators of that round had already taken part of it.
 
+## Fourth round
+
+Each change against the same build of LangChain with the compiler before it, five rounds each, taking turns; two copies of that build differed by up to 2%.
+
+| | Per answer | Allocated | Instructions |
+| --- | --- | --- | --- |
+| Pin c4e6301 | 5.06 to 5.14 ms | 4.39 MB | 23.4 million |
+| `Error.stackTraceLimit`, item 125 | 4.93 to 4.97 ms | 4.35 MB | 23.0 million |
+| Errors without any stack, only to see the limit | 4.90 ms | 4.32 MB | 22.9 million |
+
+Making an error had cost 3% of an answer, nearly all of it the walk over the .NET stack. LangGraph makes an `EmptyChannelError` for each read of an empty channel and sets `Error.stackTraceLimit` to 0 around it, so that Node skips the stack; TsClr had no `stackTraceLimit`. With it, those errors walk no stack. Errors made otherwise keep theirs, now at most 10 frames as in Node.
+
+Objects with a fixed layout were tried in the fork and not kept: objects of the same names in the same order sharing one list of names, a cache of methods found on prototypes, and object literals that get their layout once. They pass the suite and conformance, but an answer took as long as before (5.05 to 5.29 ms against 5.08 to 5.15 ms) with 5% less allocated, as making and finding the shared layouts cost what the reads saved. The layouts are also kept for the life of the process, which needs limits that were not worked out.
+
+The JavaScript thread is busy all the time and does about one instruction per cycle, with a cache miss every 35 instructions: memory more than work. A smaller first generation of the garbage collector (`DOTNET_GCgen0size`, `DOTNET_GCgen0MaxBudget`) changed nothing, and the time the collector stopped did not change either, so .NET 11 seems to ignore both.
+
 ## What would help more
 
 Not done; each is a larger change. The shares are of the profile after the second round, and limits, not expected gains.
 
 | | What it can save at most |
 | --- | --- |
-| Objects with a fixed layout: the place of a property is known after a comparison of one pointer. Now each method is looked for in the object first, then in its prototype | finding properties, about 15% |
+| Objects with a fixed layout: the place of a property is known after a comparison of one pointer. Now each method is looked for in the object first, then in its prototype. Tried in the fourth round: no faster | finding properties, about 15% |
 | Arguments of a call without an array; the compiler has to make other code for it | about 0.9 MB of the 4.7 MB |
 | Waking a .NET thread once for several tokens instead of once for each (measured before the second round, in the HTTP service) | about 6% of the time |
-| Errors that collect their stack only when it is read; .NET has no setting for it | about 2.4% |
+| Errors that collect their stack only when it is read; .NET has no setting for it. The errors LangGraph makes for control flow skip it since the fourth round | about 1.4% left, from the stream polyfill's `TypeError`s |
 
 All of them together would still leave it slower than Node.

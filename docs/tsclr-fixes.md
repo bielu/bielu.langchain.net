@@ -1147,6 +1147,14 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 > A host that runs the loop with `PumpOnce` and waits for work of its own in between could not know when another thread queued a microtask: a network reply, or a .NET continuation. bielu.langchain.net waited 1 ms at a time, which Windows makes 15.6 ms, so each request that JavaScript made took two of those: an agent answer through `ChatOpenAI` took 62 ms against a local server. `EventLoop.Wake` is now called when a thread other than the loop's queues a microtask, and `HasMicrotasks` and `MillisecondsToNextTimer` say how long the host may wait.
 
+### 125. Error.stackTraceLimit as in V8
+
+- **Branch:** `feat/stack-trace-limit`
+- **Ready:** yes
+- **Test:** `test/e2e/error-stack-trace-limit.test.ts`
+
+> Each new error walked the whole .NET stack, which was 3% of an agent's answer. LangGraph's `EmptyChannelError`, made for each read of an empty channel, sets `Error.stackTraceLimit` to 0 around its construction so that V8 skips the stack, but TsClr had no such property. The `Error` constructor now has `stackTraceLimit`, 10 as in Node; a new error walks the stack only when it is a number above 0 and shows at most that many frames. A value that is not a number leaves the stack with its first line only, where V8 leaves `stack` undefined.
+
 ### Seen, not fixed
 
 - `shift`, `push`, `pop`, `unshift` and `sort` change a frozen or sealed array; they should throw a TypeError.
