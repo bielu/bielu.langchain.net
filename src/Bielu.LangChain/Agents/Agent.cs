@@ -11,7 +11,8 @@ public sealed record AgentResult(IReadOnlyList<Message> Messages)
 
 /// <summary>
 /// An agent made by LangChain's <c>createAgent</c>: it asks the model, runs the tools the model calls, and asks again
-/// until the model answers without a call. The model is an <see cref="IModelClient"/> and the tools run in C#.
+/// until the model answers without a call. The model is an <see cref="IModelClient"/> or a provider's <see cref="CompiledModel"/>,
+/// and the tools run in C#.
 /// </summary>
 public sealed class Agent : Runnable<PromptValue, AgentResult>
 {
@@ -23,6 +24,16 @@ public sealed class Agent : Runnable<PromptValue, AgentResult>
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(tools);
         Model = new ChatModel(client, tools);
+    }
+
+    /// <summary>Creates an agent over a provider's model: LangChain.js asks the service itself.</summary>
+    /// <param name="model">The provider's model and its options.</param>
+    /// <param name="tools">What the agent may call. The service is told about them, with their <see cref="Tool.ArgumentsSchema"/>.</param>
+    public Agent(CompiledModel model, IEnumerable<Tool> tools)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(tools);
+        Model = new ChatModel(model, tools);
     }
 
     internal ChatModel Model { get; }
@@ -38,10 +49,10 @@ internal sealed class AgentStep(ChatModel model) : Step
         foreach (var tool in model.Tools) registry.Add(tool);
     }
 
-    internal override JsonObject ToJson(StepRegistry registry) => new()
+    internal override JsonObject ToJson(StepRegistry registry)
     {
-        ["kind"] = "agent",
-        ["model"] = registry.IndexOf(model),
-        ["tools"] = ToolDescriptions.ToJson(model.Tools, registry),
-    };
+        var json = ModelStep.Describe(model, registry, "agent");
+        json["tools"] = ToolDescriptions.ToJson(model.Tools, registry);
+        return json;
+    }
 }

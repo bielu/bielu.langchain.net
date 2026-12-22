@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Optional: the chat model of @langchain/openai, compiled into LangChain.OpenAI.Compiled.dll against the
+       compiled LangChain of Bielu.LangChain. Bielu.LangChain itself must not reference this -->
+  <PropertyGroup>
+    <CompiledLangChain>$(MSBuildThisFileDirectory)../../artifacts/langchain</CompiledLangChain>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Loaded by path into each copy of LangChain, the first time a chain uses the model -->
+    <Content Include="$(CompiledLangChain)/LangChain.OpenAI.Compiled.dll"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <Content Include="$(CompiledLangChain)/runtimes/**/LangChain.OpenAI.Compiled.dll"
+             Link="runtimes/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Bielu.LangChain\Bielu.LangChain.csproj" />
+  </ItemGroup>
+
+  <Target Name="RequireCompiledOpenAI" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(CompiledLangChain)/LangChain.OpenAI.Compiled.dll')"
+           Text="LangChain.OpenAI.Compiled.dll is missing. Run: sh build/build-langchain.sh (needs Docker)." />
+  </Target>
+
+</Project>

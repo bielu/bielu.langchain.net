@@ -1,10 +1,14 @@
 {
   "name": "bielu-langchain-build-report",
   "private": true,
-  "description": "The packages measured by the build report",
+  "description": "The packages the product compiles: LangChain, and the providers of build/providers at the same versions",
   "dependencies": {
+    "@anthropic-ai/sdk": "1.7.0",
+    "@langchain/anthropic": "1.6.7",
     "@langchain/core": "1.5.1",
+    "@langchain/openai": "1.8.6",
     "langchain": "1.6.9",
+    "openai": "7.48.0",
     "web-streams-polyfill": "4.5.1"
   }
 }

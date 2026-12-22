@@ -18,10 +18,14 @@ internal sealed class ChainCall : IDisposable
         var root = new SequenceStep(steps);
         root.Collect(_registry);
         Spec = root.ToJson(_registry).ToJsonString();
+        Providers = _registry.Models.Where(m => m.Compiled is not null).Select(m => m.Compiled!.AssemblyName).Distinct().ToArray();
         _cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
     }
 
     public string Spec { get; }
+
+    /// <summary>The DLLs of the provider packages whose models the chain uses.</summary>
+    public string[] Providers { get; }
 
     /// <summary>Reaches the models and tools of the run.</summary>
     public CancellationToken Token => _cancellation.Token;

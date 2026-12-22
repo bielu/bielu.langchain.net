@@ -1,4 +1,6 @@
 # Runs inside the build image. $1 = the facade (TypeScript). Output: /out
+# PROVIDERS ("OpenAI Anthropic" by default, "" for none): a DLL for each, LangChain.<name>.Compiled.dll, linked against the core.
+# Its entry is /providers/<name>/<name in lower case>.ts, from src/Bielu.LangChain.<name>/typescript.
 # The SDK is the JavaScript published to npm, linked into one assembly with the facade last.
 # Each step prints how long it took. PROFILE=1 also writes a CPU profile of the compiler to /out/profile.
 set -e
@@ -29,6 +31,26 @@ step "compile to IL (TsClr)"
 PROFILE_FLAGS=
 [ -n "$PROFILE" ] && PROFILE_FLAGS="--cpu-prof --cpu-prof-dir=/out/profile"
 node --max-old-space-size=6000 --stack-size=4000 $PROFILE_FLAGS -r ./src/TsClr/register.cjs compile.ts /tmp/sdk /tmp/graph.json /tmp/app
+PROVIDERS=${PROVIDERS-OpenAI Anthropic}
+ASSEMBLIES=LangChain.Core.Compiled
+if [ -n "$PROVIDERS" ]; then
+  step "compile the providers: $PROVIDERS"
+  # Each reads the core modules again for what they export, but does not emit them: the core graph is the one above
+  cp /build/providers/compile.ts compile-provider.ts
+  PIDS=
+  for name in $PROVIDERS; do
+    entry=$(echo "$name" | tr "A-Z" "a-z")
+    ASSEMBLIES="$ASSEMBLIES LangChain.$name.Compiled"
+    node /build/product/transpile.mjs /work/tsclr/node_modules/typescript "/providers/$name/$entry.ts" "$(dirname "$APP")/$entry.mjs"
+    { node --experimental-import-meta-resolve /build/report/graph.mjs /tmp/sdk /work/tsclr/node_modules/typescript /tmp/graph-$entry.md /tmp/graph-$entry.json "$(dirname "$APP")/$entry.mjs" \
+      && node --max-old-space-size=3000 --stack-size=4000 -r ./src/TsClr/register.cjs compile-provider.ts /tmp/sdk /tmp/graph.json /tmp/graph-$entry.json LangChain.$name.Compiled /tmp/app; } \
+      > /tmp/compile-$entry.txt 2>&1 & PIDS="$PIDS $!"
+  done
+  FAILED=
+  for pid in $PIDS; do wait $pid || FAILED=1; done
+  for name in $PROVIDERS; do entry=$(echo "$name" | tr "A-Z" "a-z"); echo "   $name: $(tail -1 /tmp/compile-$entry.txt)"; done
+  [ -z "$FAILED" ] || { for name in $PROVIDERS; do cat /tmp/compile-$(echo "$name" | tr "A-Z" "a-z").txt | tail -20; done; exit 1; }
+fi
 cd /tmp/app
 step "assemble the IL (ilasm)"
 echo "   $(wc -l < LangChain.Core.Compiled.il) lines of IL"
@@ -37,7 +59,10 @@ PACKAGES=$HOME/.nuget/packages
 ILASM=$(ls -d "$PACKAGES"/runtime.*.microsoft.netcore.ilasm/*/runtimes/*/native/ilasm)
 CROSSGEN=$(ls -d "$PACKAGES"/microsoft.netcore.app.crossgen2.*/*/tools/crossgen2)
 mkdir -p dll
-"$ILASM" -quiet -nologo -optimize -dll -output=dll/LangChain.Core.Compiled.dll LangChain.Core.Compiled.il > ilasm.txt 2>&1 || { echo "ASSEMBLY FAILED"; grep -i error ilasm.txt | sort -u | head -20; exit 1; }
+assemble() { "$ILASM" -quiet -nologo -optimize -dll -output=dll/$1.dll $1.il > ilasm-$1.txt 2>&1 || { echo "ASSEMBLY FAILED: $1"; grep -i error ilasm-$1.txt | sort -u | head -20; return 1; }; }
+PIDS=
+for dll in $ASSEMBLIES; do assemble $dll & PIDS="$PIDS $!"; done
+for pid in $PIDS; do wait $pid || exit 1; done
 cp /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net11.0/*.dll dll/
 cp dll/*.dll tsclr.imports.json /out/
 # Native code for the platforms in PLATFORMS ("" for none). The ordinary DLLs stay: they run everywhere, but start slower.
@@ -54,9 +79,9 @@ if [ -n "$PLATFORMS" ]; then
   for rid in $PLATFORMS; do
     [ -n "$(framework $rid)" ] || dotnet restore /work/tools/tools.ilproj -p:Rid=$rid -v q
     mkdir -p /out/runtimes/$rid
-    for dll in LangChain.Core.Compiled TsClr.Runtime; do precompile $rid $dll & PIDS="$PIDS $!"; done
+    for dll in $ASSEMBLIES TsClr.Runtime; do precompile $rid $dll & PIDS="$PIDS $!"; done
   done
-  for pid in $PIDS; do wait $pid; done
+  for pid in $PIDS; do wait $pid || exit 1; done
 fi
 step "done"
 echo "[$(( $(date +%s) - START ))s] total"

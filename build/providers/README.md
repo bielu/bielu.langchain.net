@@ -36,7 +36,21 @@ All three in the core DLL: 15.5 MB (54.6 MB with native code) and 11.4 s to comp
 
 Most of the compile time of a provider goes into reading the core modules again. MCP makes about 700 zod schemas when it loads. With the pin 94dd965 its start-up was 1.7 s (one run, on a busy machine); the likely reason for the difference is item 115 of [tsclr-fixes](../../docs/tsclr-fixes.md), one object for each `import * as ns`.
 
-## Recommendation
+## Packages
+
+OpenAI and Anthropic each have an optional package, as `Bielu.LangChain.Extensions.AI` is for `IChatClient`: `src/Bielu.LangChain.OpenAI` and `src/Bielu.LangChain.Anthropic`. The product build (`build/build-langchain.sh`) makes their DLLs in the same run as the core one, from the same packages (`build/report/package-lock.json`, which has them since), so that they are compiled against the very DLL that is shipped. Each package's `typescript/` has the entry of its DLL: it registers how to make the model with the facade (`providers.ts`), and a chain step that names the provider makes one with the options of C#.
+
+| | OpenAI | Anthropic |
+|---|---|---|
+| DLL | 2.8 MB | 2.3 MB |
+| With native code, Windows x64 | 10.5 MB | 8.5 MB |
+| First answer in a copy of LangChain, which loads it: longer than the next ones, Windows x64, native code | about 140 ms | not measured |
+
+The build takes 25 s instead of 15 s: both providers compile at the same time, after the core, in 8 s. `PROVIDERS=""` leaves them out.
+
+Of the two ways in below, the second was taken: `CompiledModel` in the core library holds the name of the provider, its DLL and the options, and `ChatModel` and `Agent` take one. Nothing is converted twice, and the model is LangChain's own: it binds the tools, with the JSON Schema of each C# tool, and streams. The tools still run in C#.
+
+## Recommendation (before the packages)
 
 A DLL and an optional package for each provider, as `Bielu.LangChain.Extensions.AI` is for `IChatClient`. On the C# side there are two ways in:
 
