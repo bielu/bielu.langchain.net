@@ -126,6 +126,16 @@ The calls without an array took 7% less memory, but made the compiled DLL 13% la
 
 A profile of clock cycles agrees with the profile of instructions above: no method takes a clearly larger share of the time than of the instructions, so there is no single place where the thread waits for memory. The time goes where the instructions are. In the second round 15% fewer instructions gave 14% less time; only a change that removes many of them, such as a compiler that specialises code to the types it sees or inlines small functions, would close more of the gap. That is a project of weeks with an uncertain result.
 
+Item 126, from the same search: a function no longer saves, sets and restores the function that runs at every call, only one whose
+`arguments` object has a `callee` or that is a generator function. Against two identical copies of the build before it, twice, ten rounds each:
+
+| | Per answer | Instructions |
+| --- | --- | --- |
+| Pin 3136913, two copies | 4.93 to 4.95 ms | 23.3 to 23.4 million |
+| Item 126 | 4.86 to 4.90 ms | 22.6 to 22.8 million |
+
+Two more were measured and not kept: a stack check at every eighth call left out altogether (4.89 ms against 4.87 and 4.92 ms), and room in a new instance of a class for as many properties as the last one of its class got (4.92 ms against 4.89 and 4.94 ms, and more memory).
+
 For throughput, several JavaScript threads in one process (`new LangChainRuntime(threads: N)`, [several-threads.md](several-threads.md)) scale where one thread does not.
 
 ## What would help more

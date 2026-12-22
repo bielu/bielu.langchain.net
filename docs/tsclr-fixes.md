@@ -1155,8 +1155,18 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 > Each new error walked the whole .NET stack, which was 3% of an agent's answer. LangGraph's `EmptyChannelError`, made for each read of an empty channel, sets `Error.stackTraceLimit` to 0 around its construction so that V8 skips the stack, but TsClr had no such property. The `Error` constructor now has `stackTraceLimit`, 10 as in Node; a new error walks the stack only when it is a number above 0 and shows at most that many frames. A value that is not a number leaves the stack with its first line only, where V8 leaves `stack` undefined.
 
+### 126. Keep track of the function that runs only where it is read
+
+- **Branch:** `feat/callee-only-where-read`
+- **Ready:** yes
+- **Test:** `test/e2e/callee-tracked-only-where-read.test.ts`
+
+> Every call through `JSFunction.Call` saved, set and restored the function that runs, two writes with a GC barrier each, for `arguments.callee`. Only an `arguments` object outside strict mode (its `callee`) and a generator object (it looks at the `prototype` of its function) read it. The compiler marks a function that makes such an `arguments` object with `NeedsCallee`, a generator function is marked when it becomes one, and other calls skip it: 3% fewer instructions and 1 to 2% less time for an agent's answer.
+
 ### Seen, not fixed
 
+- A generator object made in a script that is not a module (outside strict mode) does not get the `prototype` of its function: `Object.getPrototypeOf(gen()) === gen.prototype` is false. Found while testing item 126; it was so before it too.
+- A method of a class takes `undefined` or `null` as `this` for the global object, as a function outside strict mode does: the body of a class is strict code, so `this` should stay `undefined`.
 - `shift`, `push`, `pop`, `unshift` and `sort` change a frozen or sealed array; they should throw a TypeError.
 - A comparison function of `sort` that sorts again without end ends the program with a stack overflow instead of a RangeError. Eleven other ways to recurse give the RangeError, with `lowerAsync`; without it, generators that start themselves with `yield*` fail too.
 - TypeScript with a syntax error is compiled without a message: `interface Step {` without its `}` went through. Node refused the file.
