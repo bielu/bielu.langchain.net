@@ -80,6 +80,18 @@ What gave it, measured one after the other. Differences below 0.1 ms are within 
 | A plain property is its value, without a descriptor object | 0.1 ms | 0.4 MB |
 | Names that are missing, iterators of arrays, numbers that cannot be NaN | 0.06 ms | |
 
+## Third round
+
+Two of the items that were left, in the same way: before and after each, the whole product, four rounds each, taking turns. The machine was busier than in the second round, so only the differences count.
+
+| | Per answer | Allocated | Instructions |
+| --- | --- | --- | --- |
+| Pin bdee843 | 5.6 ms | 4.7 MB | 28.1 million |
+| SHA-1 of version 5 UUIDs from .NET: `build/product/replace`, item 122 | 5.45 ms | 4.5 MB | 25.3 million |
+| Array patterns through a cursor, item 123 | 5.3 ms | 4.4 MB | 23.9 million |
+
+Together 6% less time and memory, and 15% fewer instructions. SHA-1 had been 9% of the time in the profile of the second round; the faster bitwise operators of that round had already taken part of it.
+
 ## What would help more
 
 Not done; each is a larger change. The shares are of the profile after the second round, and limits, not expected gains.
@@ -88,8 +100,6 @@ Not done; each is a larger change. The shares are of the profile after the secon
 | --- | --- |
 | Objects with a fixed layout: the place of a property is known after a comparison of one pointer. Now each method is looked for in the object first, then in its prototype | finding properties, about 15% |
 | Arguments of a call without an array; the compiler has to make other code for it | about 0.9 MB of the 4.7 MB |
-| SHA-1 for `uuid` from .NET instead of JavaScript | about 8% |
-| `const [a, b] of …` without calling `next()` | about 5% of the memory |
 | Waking a .NET thread once for several tokens instead of once for each (measured before the second round, in the HTTP service) | about 6% of the time |
 | Errors that collect their stack only when it is read; .NET has no setting for it | about 2.4% |
 
