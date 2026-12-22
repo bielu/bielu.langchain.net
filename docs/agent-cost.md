@@ -134,7 +134,19 @@ Item 126, from the same search: a function no longer saves, sets and restores th
 | Pin 3136913, two copies | 4.93 to 4.95 ms | 23.3 to 23.4 million |
 | Item 126 | 4.86 to 4.90 ms | 22.6 to 22.8 million |
 
-Two more were measured and not kept: a stack check at every eighth call left out altogether (4.89 ms against 4.87 and 4.92 ms), and room in a new instance of a class for as many properties as the last one of its class got (4.92 ms against 4.89 and 4.94 ms, and more memory).
+Measured and not kept, each against two copies of the build before it, ten rounds each:
+
+| | Per answer | Baselines | |
+| --- | --- | --- | --- |
+| The stack check at every eighth call left out altogether, only to see the limit | 4.89 ms | 4.87, 4.92 ms | |
+| Room in a new instance of a class for as many properties as the last one of its class got | 4.92 ms | 4.89, 4.94 ms | more memory |
+| One object for each reaction of a promise (then, await) instead of closures, delegates and a list | 4.92 ms | 4.89, 4.93 ms | 3% less memory |
+| The bits of the names an object has had, looked at before its own properties when a method is looked for | 4.90 ms | 4.92, 4.94 ms | |
+| A plain queue for the microtasks of the loop's own thread instead of a concurrent one | 4.90 ms | 4.93, 4.96 ms | |
+| The three before together, twice | 4.85, 4.85 ms | 4.90 to 4.93, 4.88 to 4.89 ms | 0.6 to 1.3%, inside the spread |
+| No thread-static for the call, the event loop and the async context, only to see the limit | 4.90 ms | 4.92, 4.95 ms | |
+
+After item 126 nothing that was tried came out of the spread of the baselines, about 1%. Each saved 1% of the instructions or less; item 126 saved 3%.
 
 For throughput, several JavaScript threads in one process (`new LangChainRuntime(threads: N)`, [several-threads.md](several-threads.md)) scale where one thread does not.
 
