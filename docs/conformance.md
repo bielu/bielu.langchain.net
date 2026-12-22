@@ -107,6 +107,21 @@ The pass rate moved little because the 40 tests that no longer time out fail on 
 - **An error's own `name`, `message` and `stack` are not enumerable** (item 54): `stampRetryable`'s enumeration test and `JSON.stringify(error)`.
 - **Most frequent causes now:** 6 tests that crash or hang the runtime (the `load()` circular references among them), `undefined is not a function` in zod's `finalizeIssue` (4), `reading 'additional_kwargs'` (3), 3 timeouts, `Dynamic import is not supported` (3), `$newTarget is not defined` (2 + 2), `Failed to parse` in the output parsers (6), a lost property when a message is converted to its stored form and back.
 
+## Thirty-first measurement: the packages of providers
+
+Compiler 9a60cde, 20 December 2026. The unit tests of three more packages, without the integration tests (`*.int.test.ts`), which need a key and the network. The names of the services point at the machine itself during a run.
+
+| Package | Files | Pass in Node | Also compiled |
+|---|---|---|---|
+| `@langchain/openai` | 28 | 472 | **472 (100%)** |
+| `@langchain/anthropic` | 21 | 374 | **374 (100%)** |
+| `@langchain/mcp-adapters` | 15 | 476 | **469 (98.5%)** |
+
+- **Not counted:** one MCP test fails in Node as well, since it starts an example from the repository, and two use something the stand-in does not have.
+- **Seven MCP tests differ.** Six are the validator of JSON Schema: `ajv` generates code at run time, so the compiled build takes the other one that the SDK has. The cause of the seventh, in which a server of the older MCP SDK inside the compiled program answers with an error, is not traced.
+- **What these packages needed** is in items 118 and 119 of [tsclr-fixes](tsclr-fixes.md), from `static { }` blocks to streaming `fetch`. The costs are in [build/providers](../build/providers/README.md).
+- **The tests did not find everything.** Typed arrays had no `copyWithin`, and the OpenAI SDK calls it only for some sizes of network chunks. The check against a local server in `build/providers` found it, and now cuts its streams in pieces of different sizes.
+
 ## Thirtieth measurement: all three packages complete
 
 Compiler ce370e7, 20 December 2026:

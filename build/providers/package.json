@@ -1,0 +1,26 @@
+{
+  "name": "bielu-langchain-providers",
+  "private": true,
+  "description": "The provider packages, with the packages of ../report at the same versions. The versions are those of the LangChain.js commit in ../Dockerfile, whose tests are run",
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.7.0",
+    "@langchain/anthropic": "1.6.7",
+    "@langchain/core": "1.5.1",
+    "@langchain/mcp-adapters": "2.0.3",
+    "@langchain/openai": "1.8.6",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/core": "2.4.0",
+    "js-tiktoken": "1.0.21",
+    "langchain": "1.6.9",
+    "openai": "7.48.0",
+    "web-streams-polyfill": "4.5.1"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/server-legacy": "2.4.0",
+    "express": "5.3.0",
+    "tsx": "4.23.15"
+  }
+}

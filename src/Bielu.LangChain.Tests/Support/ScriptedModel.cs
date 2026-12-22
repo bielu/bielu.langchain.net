@@ -53,7 +53,14 @@ internal sealed class ScriptedModel(params Func<ModelRequest, ModelReply>[] scri
 
     private async Task HoldAsync(CancellationToken cancellationToken)
     {
-        using var _ = cancellationToken.Register(() => Cancelled.TrySetResult());
-        await Task.Delay(Timeout.Infinite, cancellationToken);
+        try
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            Cancelled.TrySetResult(); // not in a callback of the token: the end of the wait can remove that before it runs
+            throw;
+        }
     }
 }
