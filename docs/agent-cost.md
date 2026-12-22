@@ -108,6 +108,26 @@ Objects with a fixed layout were tried in the fork and not kept: objects of the 
 
 The JavaScript thread is busy all the time and does about one instruction per cycle, with a cache miss every 35 instructions: memory more than work. A smaller first generation of the garbage collector (`DOTNET_GCgen0size`, `DOTNET_GCgen0MaxBudget`) changed nothing, and the time the collector stopped did not change either, so .NET 11 seems to ignore both.
 
+## Fifth round
+
+22 December 2026, after the fourth round was merged. `sh spike/agent-cost/run.sh` three times with pin 3136913: **5.03 to 5.13 ms per answer, against 1.36 to 1.39 ms in Node**, about 3.7 times. When this file began it was 7.9 against 1.5 ms.
+
+Four more changes were tried in the fork and not kept: none made an answer measurably faster. Each was measured as in the fourth round, ten rounds each against two identical copies of the build before it, which differed by up to 1%.
+
+| | Per answer | Allocated | Instructions |
+| --- | --- | --- | --- |
+| Pin 3136913, two copies | 4.89 to 4.98 ms | 4.35 MB | 23.1 to 23.4 million |
+| `{ ...a }` into an empty object copies all of `a` at once | 4.92 ms | 4.32 MB | |
+| No thread-static for the state of a call, only to see the limit (not correct with several threads) | 4.89 ms | 4.35 MB | |
+| Calls without an array of arguments: a function that never needs the array gets a method that takes its parameters one by one | 4.98 ms | 4.05 MB | 23.2 million |
+| The same, with a path for calls with exactly as many arguments as parameters | 4.99 ms | 4.05 MB | 22.8 million |
+
+The calls without an array took 7% less memory, but made the compiled DLL 13% larger and an answer no faster: making a small array costs a few dozen instructions, and they were about a third of the arrays (async functions, built-ins and calls with an array still make theirs). Counting all of them would not reach 3%.
+
+A profile of clock cycles agrees with the profile of instructions above: no method takes a clearly larger share of the time than of the instructions, so there is no single place where the thread waits for memory. The time goes where the instructions are. In the second round 15% fewer instructions gave 14% less time; only a change that removes many of them, such as a compiler that specialises code to the types it sees or inlines small functions, would close more of the gap. That is a project of weeks with an uncertain result.
+
+For throughput, several JavaScript threads in one process (`new LangChainRuntime(threads: N)`, [several-threads.md](several-threads.md)) scale where one thread does not.
+
 ## What would help more
 
 Not done; each is a larger change. The shares are of the profile after the second round, and limits, not expected gains.
@@ -115,8 +135,8 @@ Not done; each is a larger change. The shares are of the profile after the secon
 | | What it can save at most |
 | --- | --- |
 | Objects with a fixed layout: the place of a property is known after a comparison of one pointer. Now each method is looked for in the object first, then in its prototype. Tried in the fourth round: no faster | finding properties, about 15% |
-| Arguments of a call without an array; the compiler has to make other code for it | about 0.9 MB of the 4.7 MB |
+| Arguments of a call without an array. Tried in the fifth round: 7% less memory, no faster | |
 | Waking a .NET thread once for several tokens instead of once for each (measured before the second round, in the HTTP service) | about 6% of the time |
 | Errors that collect their stack only when it is read; .NET has no setting for it. The errors LangGraph makes for control flow skip it since the fourth round | about 1.4% left, from the stream polyfill's `TypeError`s |
 
-All of them together would still leave it slower than Node.
+All of them together would still leave it slower than Node. A compiler that specialises code to the types it sees, as Node's does, is the one change that could bring it close.
