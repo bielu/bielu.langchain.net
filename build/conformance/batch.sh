@@ -2,9 +2,8 @@
 T_LAST=$(date +%s)
 lap() { NOW=$(date +%s); echo "   [$((NOW - T_LAST))s] $1"; T_LAST=$NOW; }
 set -e
-mkdir -p /tmp/sdk /tmp/app
-cp /build/report/package.json /build/report/package-lock.json /tmp/sdk/
-(cd /tmp/sdk && npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
+mkdir -p /tmp/app
+sh /build/report/install-sdk.sh
 lap "npm ci"
 node /conformance/convert.mjs /work/tsclr/node_modules/typescript ${PACKAGE:-core} /tmp/sdk
 A=/tmp/sdk/node_modules/_app

@@ -11,10 +11,9 @@ step() {
   STEP_START=$NOW
   echo "-> $1"
 }
-mkdir -p /tmp/sdk /tmp/ilasm /tmp/app
-cp /build/report/package.json /build/report/package-lock.json /tmp/sdk/
-step "npm ci"
-(cd /tmp/sdk && npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
+mkdir -p /tmp/app
+step "npm ci, unless the image has the packages"
+sh /build/report/install-sdk.sh
 APP=/tmp/sdk/node_modules/_app/main.mjs
 mkdir -p "$(dirname "$APP")"
 echo '{ "name": "_app", "version": "0.0.0", "type": "module" }' > "$(dirname "$APP")/package.json"
@@ -31,21 +30,30 @@ node --max-old-space-size=6000 --stack-size=4000 $PROFILE_FLAGS -r ./src/TsClr/r
 cd /tmp/app
 step "assemble the IL (ilasm)"
 echo "   $(wc -l < LangChain.Core.Compiled.il) lines of IL"
-dotnet build LangChain.Core.Compiled.ilproj -c Release -v q > build.txt 2>&1 || { echo "ASSEMBLY FAILED"; grep error build.txt | sed 's/\[.*//' | sort -u | head -20; exit 1; }
-cp tsclr.imports.json /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net11.0/*.dll bin/Release/net11.0/
-cp bin/Release/net11.0/*.dll tsclr.imports.json /out/
+# ilasm and crossgen2 are called directly: through MSBuild it is the same result, 1.5 s later
+PACKAGES=$HOME/.nuget/packages
+ILASM=$(ls -d "$PACKAGES"/runtime.*.microsoft.netcore.ilasm/*/runtimes/*/native/ilasm)
+CROSSGEN=$(ls -d "$PACKAGES"/microsoft.netcore.app.crossgen2.*/*/tools/crossgen2)
+mkdir -p dll
+"$ILASM" -quiet -nologo -optimize -dll -output=dll/LangChain.Core.Compiled.dll LangChain.Core.Compiled.il > ilasm.txt 2>&1 || { echo "ASSEMBLY FAILED"; grep -i error ilasm.txt | sort -u | head -20; exit 1; }
+cp /work/tsclr/src/TsClr.Extensions.PackageShims/bin/Release/net11.0/*.dll dll/
+cp dll/*.dll tsclr.imports.json /out/
 # Native code for the platforms in PLATFORMS ("" for none). The ordinary DLLs stay: they run everywhere, but start slower.
-precompile() {
-  cp -r /build/product/precompile /tmp/precompile-$1
-  dotnet publish /tmp/precompile-$1/precompile.csproj -c Release -r $1 -p:Assemblies=/tmp/app/bin/Release/net11.0 -o /tmp/published-$1 -v q > /tmp/precompile-$1.txt 2>&1 || { echo "PRECOMPILE FAILED for $1"; grep error /tmp/precompile-$1.txt | sort -u | head -20; return 1; }
-  mkdir -p /out/runtimes/$1
-  cp /tmp/published-$1/LangChain.Core.Compiled.dll /tmp/published-$1/TsClr.Runtime.dll /out/runtimes/$1/
+precompile() { # <platform> <assembly>
+  case $1 in win-*) OS=windows ;; linux-*) OS=linux ;; *) echo "PRECOMPILE: $1 is not supported"; return 1 ;; esac
+  "$CROSSGEN" --targetos:$OS --targetarch:${1##*-} -O -r "$(framework $1)/*.dll" -r "dll/*.dll" "dll/$2.dll" -o "/out/runtimes/$1/$2.dll" > crossgen-$1-$2.txt 2>&1 \
+    || { echo "PRECOMPILE FAILED for $1"; grep -i error crossgen-$1-$2.txt | sort -u | head -20; return 1; }
 }
+framework() { ls -d "$PACKAGES"/microsoft.netcore.app.runtime.$1/*/runtimes/$1/lib/net11.0 2>/dev/null; }
 PLATFORMS=${PLATFORMS-win-x64 linux-x64}
 if [ -n "$PLATFORMS" ]; then
   step "precompile for $PLATFORMS"
   PIDS=
-  for rid in $PLATFORMS; do precompile $rid & PIDS="$PIDS $!"; done
+  for rid in $PLATFORMS; do
+    [ -n "$(framework $rid)" ] || dotnet restore /work/tools/tools.ilproj -p:Rid=$rid -v q
+    mkdir -p /out/runtimes/$rid
+    for dll in LangChain.Core.Compiled TsClr.Runtime; do precompile $rid $dll & PIDS="$PIDS $!"; done
+  done
   for pid in $PIDS; do wait $pid; done
 fi
 step "done"

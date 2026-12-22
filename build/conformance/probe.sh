@@ -7,8 +7,7 @@ export MSYS_NO_PATHCONV=1
 docker run --rm --memory 8g -v "$ROOT/build:/build:ro" -v "$ROOT/spike/load:/load:ro" -v "$ROOT/build/conformance:/conformance:ro" -v "$ROOT/$1:/probe:ro" ${SHOW_IL:+-e SHOW_IL="$SHOW_IL"} ${IL_LINES:+-e IL_LINES=$IL_LINES} ${TSCLR:+-v "$TSCLR:/local:ro"} \
   bielu-langchain-build bash -c '
 set -e
-mkdir -p /tmp/sdk /tmp/app; cp /build/report/package.json /build/report/package-lock.json /tmp/sdk/
-(cd /tmp/sdk && npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
+mkdir -p /tmp/app; sh /build/report/install-sdk.sh
 A=/tmp/sdk/node_modules/_app; mkdir -p $A; cp /probe/* $A/; cp /conformance/shim.mjs $A/; echo "{\"name\":\"_app\",\"version\":\"0.0.0\",\"type\":\"module\"}" > $A/package.json
 node --experimental-import-meta-resolve /build/report/graph.mjs /tmp/sdk /work/tsclr/node_modules/typescript /tmp/graph.md /tmp/graph.json $A/main.mjs >/dev/null
 cd /work/tsclr; cp /load/load.ts .

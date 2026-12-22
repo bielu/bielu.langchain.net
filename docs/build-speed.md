@@ -4,7 +4,7 @@ Measured on one machine, 8 December 2026, with the compiler pinned in `build/Doc
 
 ## The product build (`sh build/build-langchain.sh`)
 
-It prints how long each step takes. With the image cached it takes about 35 s in the container (it was 52 s before the closure fix below):
+It prints how long each step takes. With the image cached it took about 35 s in the container when this was written (52 s before the closure fix below). It is 15 s now, see [below](#nothing-is-downloaded-during-a-build):
 
 | Step | Time |
 | --- | --- |
@@ -53,6 +53,49 @@ With the cache it takes 6 s, and the whole product build 22 to 23 s (25 s before
 The IL differs in two places. A polyfill gets a `"use strict"`, which a module is anyway.
 In the rounds of SHA-256 (`js-sha256` in LangChain core), TypeScript 7 does not know that some variables are numbers; the hashes are the same, and hashing 900 characters takes 730 µs instead of 820 µs.
 Node needs 10 µs for that: arithmetic on numbers is the slowest thing measured so far.
+
+## Nothing is downloaded during a build
+
+20 December 2026, after the step above. Every build runs in a new container, and until now each one downloaded the npm packages and 434 MB of NuGet
+packages again (the IL SDK, the ReadyToRun compiler, the .NET frameworks to precompile for). The image has them now, each in a stage of its own, so
+Docker's layer cache keeps them until `package-lock.json` or `build/product/tools/tools.ilproj` changes. If the image was made for another lock file, the
+build runs `npm ci` as before. `ilasm` and `crossgen2` are called directly and not through MSBuild.
+
+Average of three builds each, old and new in turn, on eight cores with 8 GB and with the Babel cache:
+
+| Step | Before | Now |
+| --- | --- | --- |
+| `npm ci` | 2.8 s | **0.1 s** |
+| Transpile the facade, link the dependency graph | 1.1 s | 1.1 s |
+| Compile to IL | 6.6 s | 6.5 s |
+| Assemble (`ilasm`) | 4.8 s | **2.6 s** |
+| Precompile for two platforms | 9.8 s | **4.2 s** |
+| In total, with the start of the container | 25.7 s | **14.9 s** |
+
+Without MSBuild and without downloads, `ilasm` itself is 2.4 s. Of the 5.6 s saved in precompiling, 4.7 s were downloads and about 1 s MSBuild.
+
+Without the Babel cache, as on a CI runner, up to three worker threads now help the compiler with Babel (the fork, `lower-all.ts`): 1.9 s instead of 3.9 s,
+and the whole compile 7.7 s instead of 9.7 s. With the cache there is nothing to rewrite and no thread is started. The table does not include this (item 114).
+
+The image is 2.33 GB instead of 1.96 GB, and making it from nothing takes 28 s instead of 26 s, because the stages are built at the same time (39 s one after another).
+A machine that starts with neither image nor Babel cache needs about 46 s for both, instead of about 58 s.
+
+The result is the same: the IL has the same hash, with and without the cache; the disassembled DLL is the same except for the MVID, a random number that `ilasm` writes;
+and `crossgen2` called directly gives the same bytes as `dotnet publish`. The build also works with `--network none`.
+
+What did not help, and was not kept:
+
+| Tried | Result |
+| --- | --- |
+| Emitting the IL on worker threads | 1.3 to 1.5 s with 4 or 7 threads, 1.5 s without: copying the modules to the threads takes as long as it saves. Counters for labels and functions run through all modules, so the IL would change too |
+| Asking for the types in four processes | at best 1 s less: the slowest quarter takes 0.65 s instead of 1.8 s for all, but each process has to start and load the program (0.35 s). Not built |
+| Lowering and closure analysis on worker threads | 1 s in total, and they need the syntax trees, which belong to one thread. Not built |
+| More threads for Babel | 2 threads 2.1 s, 4 threads 1.3 s, 6 and 8 threads the same |
+| Less text for `ilasm` | without indentation, comments and empty lines the file is 10% smaller, and `ilasm` 0.06 s faster |
+| `ilasm` without `-optimize` | the same time, and a DLL of 9.8 instead of 8.7 MB |
+| `crossgen2` with `--parallelism` 4 or 6, the server garbage collector, a larger heap | 3.8 to 4.4 s, against 3.9 s by default |
+| `npm ci` with a warm cache | 2.3 to 2.5 s instead of 2.4 to 2.9 s: it is the unpacking |
+| Finding what the compiler left out with a faster search in the IL | 0.2 s |
 
 ## Async calls
 
@@ -211,10 +254,10 @@ Measured on one machine, with the image cached:
 
 | Phase | Time | Avoidable? |
 | --- | --- | --- |
-| Product build | 35 s (compile 20 s, `ilasm` 12 s) | Babel in worker threads would save about 4 s; `ilasm` is one process over one file |
+| Product build | 15 s (compile 6.5 s, `ilasm` 2.6 s, precompile 4.2 s) | precompiling for one platform only saves 1.4 s; `ilasm` is one thread over one file |
 | Compiler suite | 87 s on 8 workers | memory-bound; 12 workers gain 2 s |
 | .NET tests | 3 s | no |
-| Image rebuild on a pin change | 13 s | no |
+| Image rebuild on a pin change | 15 s | no |
 | Conformance run | 280 s with `JOBS=2` (394 s with 1) | shard 2 is the critical path (134 s, mostly the 7 tests that still time out and the work of the rest); each shard compiles the SDK once (22 s) |
 
 ## Numbers
