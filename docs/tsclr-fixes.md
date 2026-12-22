@@ -1163,10 +1163,19 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 > Every call through `JSFunction.Call` saved, set and restored the function that runs, two writes with a GC barrier each, for `arguments.callee`. Only an `arguments` object outside strict mode (its `callee`) and a generator object (it looks at the `prototype` of its function) read it. The compiler marks a function that makes such an `arguments` object with `NeedsCallee`, a generator function is marked when it becomes one, and other calls skip it: 3% fewer instructions and 1 to 2% less time for an agent's answer.
 
+### 127. One object per promise reaction, own names looked at only when they may be there, a plain queue for local microtasks
+
+- **Branch:** `feat/promise-reactions`
+- **Ready:** yes
+- **Test:** `test/e2e/microtask-order.test.ts`
+
+> Each `then` and `await` made a closure, a delegate for it and a list for the reactions of the promise, and the closure made another delegate when it queued the microtask. Now each is one reaction object, queued as it is, and a promise keeps its first reaction without a list. A method looked for on an object was searched for among the object's own properties first, though it is nearly always on a prototype; the bits of the names the object has had now rule that out first. Microtasks queued on the loop's own thread go into a plain queue instead of a concurrent one; those queued from elsewhere are moved behind the local ones in the order they came, so the order stays the one they were queued in. The new test checks that order against what Node prints, with async functions lowered as LangChain is compiled. Together: 3% less allocation, 1% fewer instructions, and a little less time for an agent's answer.
+
 ### Seen, not fixed
 
 - A generator object made in a script that is not a module (outside strict mode) does not get the `prototype` of its function: `Object.getPrototypeOf(gen()) === gen.prototype` is false. Found while testing item 126; it was so before it too.
 - A method of a class takes `undefined` or `null` as `this` for the global object, as a function outside strict mode does: the body of a class is strict code, so `this` should stay `undefined`.
+- Without `--lower-async`, `await` waits where it is: it runs the event loop until the promise settles, so an async function called from other code runs to its end before that code goes on (`f0,f1,sync` where Node prints `f0,sync,f1`), and microtasks queued before it run first. LangChain is compiled with `--lower-async`, where the order is that of Node. Found while testing item 127; it was so before it too.
 - `shift`, `push`, `pop`, `unshift` and `sort` change a frozen or sealed array; they should throw a TypeError.
 - A comparison function of `sort` that sorts again without end ends the program with a stack overflow instead of a RangeError. Eleven other ways to recurse give the RangeError, with `lowerAsync`; without it, generators that start themselves with `yield*` fail too.
 - TypeScript with a syntax error is compiled without a message: `interface Step {` without its `}` went through. Node refused the file.
