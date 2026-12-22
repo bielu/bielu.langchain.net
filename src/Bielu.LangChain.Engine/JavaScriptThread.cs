@@ -17,6 +17,12 @@ internal sealed class JavaScriptThread : IDisposable
     /// <summary>The compiled facade, as the compiler names the module of build/product facade.</summary>
     private const string FacadeModule = "sdk._app.main.mjs";
 
+    /// <summary>The longest the loop waits without being woken: only a safeguard, as all work wakes it.</summary>
+    private const int LongestWait = 100;
+
+    /// <summary>What <see cref="WakeUp"/> queues: an item ends the wait.</summary>
+    private static readonly Action Nothing = () => { };
+
     private readonly BlockingCollection<Action> _work = new();
     private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Thread _thread;
@@ -166,9 +172,13 @@ internal sealed class JavaScriptThread : IDisposable
                 // One loop for both kinds of work: calls from C#, then the JavaScript event loop
                 // (microtasks and timers), so that a promise returned by an export can settle.
                 var loop = EventLoop.Current!;
+                // A network reply or a .NET continuation that another thread hands to JavaScript ends the wait at once. Without this,
+                // each one waited for the end of a wait of 1 ms, which Windows makes 15.6 ms: an answer of OpenAI took 62 ms, not about 10.
+                loop.Wake = WakeUp;
                 while (!_work.IsCompleted)
                 {
-                    if (_work.TryTake(out var action, 1)) RunWorkItem(action);
+                    var wait = loop.HasMicrotasks ? 0 : Math.Min(loop.MillisecondsToNextTimer ?? LongestWait, LongestWait);
+                    if (_work.TryTake(out var action, wait)) RunWorkItem(action);
                     loop.PumpOnce();
                 }
             }, new TsClrConfig());
@@ -176,6 +186,19 @@ internal sealed class JavaScriptThread : IDisposable
         catch (Exception ex)
         {
             _started.TrySetException(ex);
+        }
+    }
+
+    /// <summary>Ends the wait of the loop; called from any thread.</summary>
+    private void WakeUp()
+    {
+        try
+        {
+            _work.TryAdd(Nothing);
+        }
+        catch (InvalidOperationException)
+        {
+            // The thread is ending
         }
     }
 

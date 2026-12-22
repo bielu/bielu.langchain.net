@@ -46,6 +46,8 @@ OpenAI and Anthropic each have an optional package, as `Bielu.LangChain.Extensio
 | With native code, Windows x64 | 10.5 MB | 8.5 MB |
 | First answer in a copy of LangChain, which loads it: longer than the next ones, Windows x64, native code | about 140 ms | not measured |
 
+An agent answer with one tool call, two requests, against a stand-in server on the same machine (Windows x64, native code, median of 300, several runs): 8 to 11 ms through `OpenAIModel`, and 5 to 7 ms through an `IChatClient` of Microsoft.Extensions.AI.OpenAI on the same server. Before item 124 of [tsclr-fixes](../../docs/tsclr-fixes.md) the first took 62 ms: the JavaScript thread was not woken when a reply came, and waited for the clock.
+
 The build takes 25 s instead of 15 s: both providers compile at the same time, after the core, in 8 s. `PROVIDERS=""` leaves them out.
 
 Of the two ways in below, the second was taken: `CompiledModel` in the core library holds the name of the provider, its DLL and the options, and `ChatModel` and `Agent` take one. Nothing is converted twice, and the model is LangChain's own: it binds the tools, with the JSON Schema of each C# tool, and streams. The tools still run in C#.
