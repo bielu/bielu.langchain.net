@@ -138,6 +138,26 @@ class ReadRequest {
   _error(e) { this._reject(e); }
 }
 
+// ReadableStreamDefaultReaderRead with a read request: chunk steps run at once for a chunk in the queue
+function readInto(reader, request) {
+  const stream = reader._stream;
+  stream._disturbed = true;
+  if (stream._state === "closed") { request._close(); return; }
+  if (stream._state === "errored") { request._error(stream._storedError); return; }
+  const c = stream._controller;
+  if (c._queue.length > 0) {
+    const chunk = c._queue.shift();
+    c._queueSize -= c._queue.shift();
+    if (c._queueSize < 0) c._queueSize = 0;
+    if (c._closeRequested && c._queue.length === 0) { clearAlgorithms(c); streamClose(stream); }
+    else callPullIfNeeded(c);
+    request._chunk(chunk);
+    return;
+  }
+  reader._requests.push(request);
+  callPullIfNeeded(c);
+}
+
 export class ReadableStreamDefaultReader {
   constructor(stream) {
     if (!Function.prototype[Symbol.hasInstance].call(ReadableStream, stream)) throw new TypeError("ReadableStreamDefaultReader constructor can only accept readable streams");
@@ -361,14 +381,14 @@ export class ReadableStream {
 }
 Object.defineProperty(ReadableStream.prototype, Symbol.toStringTag, { value: "ReadableStream", configurable: true });
 
-// ReadableStreamPipeTo with a reader and a writer of the destination
+// ReadableStreamPipeTo with a reader of ours and a writer of the destination. A chunk is given to the writer in the read
+// request's chunk steps, as the standard does, so that a shutdown has only the writes to wait for.
 function pipe(source, destination, preventClose, preventAbort, preventCancel, signal) {
   const reader = source.getReader();
   const writer = destination.getWriter();
   source._disturbed = true;
   let shuttingDown = false;
   let currentWrite = resolved(undefined);
-  let currentRead = resolved(undefined);
   return new Promise((resolve, reject) => {
     let abort;
     const finalize = (isError, error) => {
@@ -377,28 +397,30 @@ function pipe(source, destination, preventClose, preventAbort, preventCancel, si
       if (signal !== undefined) signal.removeEventListener("abort", abort);
       if (isError) reject(error); else resolve(undefined);
     };
-    const waitForWrites = () => { const old = currentWrite; return old.then(() => (old !== currentWrite ? waitForWrites() : undefined)); };
+    const waitForWrites = () => { const old = currentWrite; return old.then(() => (old !== currentWrite ? waitForWrites() : undefined), () => (old !== currentWrite ? waitForWrites() : undefined)); };
     const shutdown = (action, isError, error) => {
       if (shuttingDown) return;
       shuttingDown = true;
-      const finish = () => {
-        if (!action) { finalize(isError, error); return; }
-        action().then(() => finalize(isError, error), e => finalize(true, e));
-      };
-      if (writer.desiredSize !== null) currentRead.then(waitForWrites).then(finish, finish); else finish();
+      waitForWrites().then(() => {
+        if (action === undefined) { finalize(isError, error); return; }
+        let p;
+        try { p = action(); } catch (e) { p = Promise.reject(e); }
+        p.then(() => finalize(isError, error), e => finalize(true, e));
+      });
     };
+    const abortDestination = error => (writer.desiredSize !== null ? writer.abort(error) : resolved(undefined));
+    const cancelSource = error => (source._state === "readable" ? reader.cancel(error) : resolved(undefined));
     if (signal !== undefined) {
       abort = () => {
         const error = signal.reason;
         const actions = [];
-        if (!preventAbort) actions.push(() => (destinationErrored ? resolved(undefined) : writer.abort(error)));
-        if (!preventCancel) actions.push(() => (source._state === "readable" ? reader.cancel(error) : resolved(undefined)));
+        if (!preventAbort) actions.push(() => abortDestination(error));
+        if (!preventCancel) actions.push(() => cancelSource(error));
         shutdown(() => Promise.all(actions.map(a => a())), true, error);
       };
       if (signal.aborted) { abort(); return; }
       signal.addEventListener("abort", abort);
     }
-    let destinationErrored = false;
     reader.closed.then(() => {
       if (!preventClose) shutdown(() => writer.close(), false);
       else shutdown(undefined, false);
@@ -407,22 +429,25 @@ function pipe(source, destination, preventClose, preventAbort, preventCancel, si
       else shutdown(undefined, true, e);
     });
     writer.closed.then(() => {
-      if (shuttingDown) return;
       const e = new TypeError("the destination writable stream closed before all data could be piped to it");
-      if (!preventCancel) shutdown(() => reader.cancel(e), true, e); else shutdown(undefined, true, e);
+      if (!preventCancel) shutdown(() => cancelSource(e), true, e); else shutdown(undefined, true, e);
     }, e => {
-      destinationErrored = true;
-      if (!preventCancel) shutdown(() => reader.cancel(e), true, e); else shutdown(undefined, true, e);
+      if (!preventCancel) shutdown(() => cancelSource(e), true, e); else shutdown(undefined, true, e);
     });
-    const loop = () => {
-      if (shuttingDown) return;
-      currentRead = writer.ready.then(() => (shuttingDown ? { done: true } : reader.read())).then(({ value, done }) => {
-        if (done) return;
-        currentWrite = writer.write(value).catch(noop);
-        if (!shuttingDown) loop();
-      }, noop);
+    const request = {
+      _chunk(chunk) {
+        currentWrite = writer.write(chunk);
+        currentWrite.catch(noop);
+        step();
+      },
+      _close: noop,
+      _error: noop,
     };
-    loop();
+    const step = () => {
+      if (shuttingDown) return;
+      writer.ready.then(() => { if (!shuttingDown) readInto(reader, request); }, noop);
+    };
+    step();
   });
 }
 
