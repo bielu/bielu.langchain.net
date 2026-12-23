@@ -153,6 +153,15 @@ Item 127 (pin 132f676) puts those three together: one object for each reaction o
 
 Both copies are below both baselines, but by only 0.005 ms against the nearer one: the gain that is sure is 3% less allocation and 1% fewer instructions, not time.
 
+Item 128 (pin 3529c84): a cached read of a property that neither the object nor any of its prototypes has, all of them ordinary objects, gives `undefined` at once; before, the read as usual looked through all of them a second time. Counted over the benchmark, about one cached lookup in seven ended that way. Twenty rounds, two copies of each build, alternating:
+
+| | Per answer |
+| --- | --- |
+| Item 127 (pin 132f676), two copies | 4.90, 4.87 ms |
+| Item 128, two copies | 4.84, 4.81 ms |
+
+Also measured and not kept: `x === "literal"`, `x === null` and `x === undefined` compiled as a test of the one value instead of the general comparison (4.87 ms against 4.88 and 4.88 ms).
+
 For throughput, several JavaScript threads in one process (`new LangChainRuntime(threads: N)`, [several-threads.md](several-threads.md)) scale where one thread does not.
 
 ## What would help more
