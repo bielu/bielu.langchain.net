@@ -190,6 +190,19 @@ Also measured and not kept: a cache of the place of a property written at each s
 
 Item 131 (pin bd69691) puts right what item 128 broke: a getter on the global object that gives `undefined` ran twice, since `GetGlobal` read the global again to tell it from one that is not there. It now only asks whether the global object has the name.
 
+### The GC: DATAS
+
+The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
+
+Twenty rounds, two copies of each, alternating, item 130:
+
+| | Per answer | Collections per 1,000 answers | Peak working set |
+| --- | --- | --- | --- |
+| Default (DATAS on) | 4.595, 4.585 ms | 100 gen0, about 50 gen1 | 219 MB |
+| DATAS off | 4.50, 4.46 ms | 27 gen0, 0 gen1 | 502 MB |
+
+About 2.5% less time for more than twice the memory: a choice for the application, not something the library sets. Workstation GC is slower (5.1 to 5.3 ms, more than three times as many collections). `System.GC.Gen0Size` in `runtimeconfig.json` is not read; `DOTNET_GCgen0size` is, but only above the size DATAS chose (256 MB: about the same as DATAS off).
+
 ### Where this round of work ended
 
 `sh spike/agent-cost/run.sh` at pin 0f3dbd6 (item 130), three runs:
