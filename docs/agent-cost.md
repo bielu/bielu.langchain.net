@@ -126,6 +126,24 @@ The calls without an array took 7% less memory, but made the compiled DLL 13% la
 
 A profile of clock cycles agrees with the profile of instructions above: no method takes a clearly larger share of the time than of the instructions, so there is no single place where the thread waits for memory. The time goes where the instructions are. In the second round 15% fewer instructions gave 14% less time; only a change that removes many of them, such as a compiler that specialises code to the types it sees or inlines small functions, would close more of the gap. That is a project of weeks with an uncertain result.
 
+Item 126, from the same search: a function no longer saves, sets and restores the function that runs at every call, only one whose
+`arguments` object has a `callee` or that is a generator function. Against two identical copies of the build before it, twice, ten rounds each:
+
+| | Per answer | Instructions |
+| --- | --- | --- |
+| Pin 3136913, two copies | 4.93 to 4.95 ms | 23.3 to 23.4 million |
+| Item 126 | 4.86 to 4.90 ms | 22.6 to 22.8 million |
+
+Measured and not kept, each against two copies of the build before it, ten rounds each:
+
+| | Per answer | Baselines | |
+| --- | --- | --- | --- |
+| The stack check at every eighth call left out altogether, only to see the limit | 4.89 ms | 4.87, 4.92 ms | between the baselines |
+| Room in a new instance of a class for as many properties as the last one of its class got | 4.92 ms | 4.89, 4.94 ms | between the baselines, more memory |
+| No thread-static for the call, the event loop and the async context, only to see the limit | 4.90 ms | 4.92, 4.95 ms | below both, by under 1% |
+
+Three more changes, each below both baselines by under 1% alone (one object for each reaction of a promise, the bits of the names an object has had looked at first, a plain queue for the microtasks of the loop's own thread), were measured together and became item 127. Where a variant ran in the middle position it tended to come out a little ahead of the baselines on either side of it, so a lead of under 1% from one run is not taken as a gain; item 127 was measured again with two copies of it and two of the baseline, alternating.
+
 For throughput, several JavaScript threads in one process (`new LangChainRuntime(threads: N)`, [several-threads.md](several-threads.md)) scale where one thread does not.
 
 ## What would help more
