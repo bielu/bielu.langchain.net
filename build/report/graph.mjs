@@ -106,6 +106,7 @@ function visit(file) {
 const prelude = path.join(modules, "_prelude", "index.mjs");
 fs.mkdirSync(path.dirname(prelude), { recursive: true });
 fs.copyFileSync(fileURLToPath(new URL("prelude.mjs", import.meta.url)), prelude);
+fs.copyFileSync(fileURLToPath(new URL("streams/readable-stream.mjs", import.meta.url)), path.join(path.dirname(prelude), "readable-stream.mjs"));
 fs.writeFileSync(path.join(path.dirname(prelude), "package.json"), '{ "name": "_prelude", "version": "0.0.0", "type": "module" }');
 visit(prelude);
 
