@@ -98,5 +98,44 @@ export async function behave(RS, WS, TS) {
     log("sub", s instanceof Sub, s instanceof RS, await s.next(), await s.next(), await s.next(), await s.next().catch(e => e.constructor.name));
     await tick(); mark("10");
   }
+  // 11. pipeTo: signals, errors on either side, and the prevent options; each raced against a timeout so a hang is printed
+  {
+    const race = (p, name) => Promise.race([p.then(() => name + " resolved", e => name + " rejected " + (e?.message ?? e)), new Promise(r => setTimeout(() => r(name + " hangs"), 50))]);
+    const idle = (tag) => new RS({ pull() {}, cancel(r) { log(tag, "source cancel", r?.message ?? r); } }, { highWaterMark: 0 });
+    const sink = (tag, extra = {}) => new WS({ write(c) { log(tag, "write", c); }, close() { log(tag, "sink close"); }, abort(r) { log(tag, "sink abort", r?.message ?? r); }, ...extra });
+    const aborted = AbortController ? new AbortController() : undefined; aborted.abort(new Error("early"));
+    log(await race(idle("a").pipeTo(sink("a"), { signal: aborted.signal }), "pre-aborted"));
+    const later = new AbortController();
+    const p = idle("b").pipeTo(sink("b"), { signal: later.signal });
+    setTimeout(() => later.abort(new Error("late")), 5);
+    log(await race(p, "abort while idle"));
+    let ctl;
+    const errs = new RS({ start(c) { ctl = c; c.enqueue("e1"); } });
+    const p2 = errs.pipeTo(sink("c")); setTimeout(() => ctl.error(new Error("source failed")), 5);
+    log(await race(p2, "source errors"));
+    const p3 = new RS({ start(c) { c.enqueue("d1"); c.enqueue("d2"); } , cancel(r) { log("d", "source cancel", r?.message ?? r); } }).pipeTo(sink("d", { write(c) { log("d", "write", c); throw new Error("sink failed"); } }));
+    log(await race(p3, "sink errors"));
+    const p4 = new RS({ start(c) { c.enqueue("e"); c.close(); } }).pipeTo(sink("e"), { preventClose: true });
+    log(await race(p4, "preventClose"));
+    let ctl5; const p5 = new RS({ start(c) { ctl5 = c; } }).pipeTo(sink("f"), { preventAbort: true }); setTimeout(() => ctl5.error(new Error("x")), 5);
+    log(await race(p5, "preventAbort"));
+    const ws6 = sink("g", { write() { throw new Error("w"); } });
+    const p6 = new RS({ start(c) { c.enqueue(1); }, cancel() { log("g", "source cancel"); } }).pipeTo(ws6, { preventCancel: true });
+    log(await race(p6, "preventCancel"));
+    const p7 = idle("h").pipeTo(sink("h")); const s8 = idle("h2"); s8.pipeTo(sink("h2")).catch(() => {});
+    log(await race(p7, "idle source, never ends"));
+    await tick(); mark("11");
+  }
+  // 12. tee: an error reaches both branches; cancelling both cancels the source with both reasons
+  {
+    let ctl; const [a, b] = new RS({ start(c) { ctl = c; } }).tee();
+    const ra = a.getReader(), rb = b.getReader();
+    const pa = ra.read().catch(e => "a " + e), pb = rb.read().catch(e => "b " + e);
+    ctl.error("bad"); log(await pa, await pb);
+    const [c, d] = new RS({ pull() {}, cancel(r) { log("tee source cancel", JSON.stringify(r)); } }, { highWaterMark: 0 }).tee();
+    const pc = c.cancel("one"); log("first cancel pending"); const pd = d.cancel("two");
+    log("cancels", await pc, await pd);
+    await tick(); mark("12");
+  }
   return out.join("\n");
 }
