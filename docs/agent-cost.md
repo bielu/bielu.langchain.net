@@ -167,7 +167,26 @@ Item 129 (pin 957b963): a method of an ordinary object that, by the bits of the 
 | Item 128 (pin 3529c84), two copies | 4.885, 4.89 ms |
 | Item 129, two copies | 4.845, 4.82 ms |
 
-Also measured and not kept: `x === "literal"`, `x === null` and `x === undefined` compiled as a test of the one value instead of the general comparison (4.87 ms against 4.88 and 4.88 ms).
+Item 130 (pin 0f3dbd6): the .NET regex of a pattern and its flags is made once instead of at each evaluation of a regex literal. Twenty rounds, two copies of each build, alternating:
+
+| | Per answer |
+| --- | --- |
+| Item 129 (pin 957b963), two copies | 4.83, 4.81 ms |
+| Item 130, two copies | 4.745, 4.735 ms |
+
+After item 130, measured and not kept, twenty rounds with two copies of each build, alternating; a change has to be below both baselines by at least 0.5% to count:
+
+| | Per answer | Baselines (item 130) |
+| --- | --- | --- |
+| A RegExp made without its own test, exec, source, flags and the like (they are on the prototype), and with one lastIndex getter and setter for all | 4.755, 4.755 ms | 4.785, 4.74 ms |
+| The compiled LangChain run by the JIT alone, without the precompiled (ReadyToRun) code | 4.745, 4.75 ms | 4.74, 4.75 ms |
+| Map, Set, Promise and generator objects read as ordinary objects by the inline cache, so that their methods are looked for on the prototype at once | 4.75, 4.745 ms | 4.76, 4.775 ms |
+| `Realm.Current` inlined (its throw in a method of its own) | 4.735, 4.765 ms | 4.78, 4.76 ms |
+| The three before that together | 4.74, 4.76 ms | 4.80, 4.76 ms |
+
+The precompiled code only shortens the start: after the warm-up the JIT has replaced what is hot. The lighter RegExp is closer to Node (`Object.keys(/a/)` is empty there), but not faster.
+
+Also measured and not kept: a cache of the place of a property written at each site, as there is for reads (4.825 and 4.815 ms against 4.835 and 4.81 ms). And `x === "literal"`, `x === null` and `x === undefined` compiled as a test of the one value instead of the general comparison (4.87 ms against 4.88 and 4.88 ms).
 
 For throughput, several JavaScript threads in one process (`new LangChainRuntime(threads: N)`, [several-threads.md](several-threads.md)) scale where one thread does not.
 
