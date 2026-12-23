@@ -144,6 +144,15 @@ Measured and not kept, each against two copies of the build before it, ten round
 
 Three more changes, each below both baselines by under 1% alone (one object for each reaction of a promise, the bits of the names an object has had looked at first, a plain queue for the microtasks of the loop's own thread), were measured together and became item 127. Where a variant ran in the middle position it tended to come out a little ahead of the baselines on either side of it, so a lead of under 1% from one run is not taken as a gain; item 127 was measured again with two copies of it and two of the baseline, alternating.
 
+Item 127 (pin 132f676) puts those three together: one object for each reaction of a promise, the names an object has had looked at first, and a plain queue for the microtasks of the loop's own thread. Twenty rounds, two copies of each build, alternating:
+
+| | Per answer | Allocated per answer | Instructions per answer |
+| --- | --- | --- | --- |
+| Item 126 (pin 5badc0a), two copies | 4.935, 5.015 ms | 4,376 KB | 22.5M, 22.6M |
+| Item 127, two copies | 4.93, 4.915 ms | 4,235 KB | 22.2M, 22.3M |
+
+Both copies are below both baselines, but by only 0.005 ms against the nearer one: the gain that is sure is 3% less allocation and 1% fewer instructions, not time.
+
 For throughput, several JavaScript threads in one process (`new LangChainRuntime(threads: N)`, [several-threads.md](several-threads.md)) scale where one thread does not.
 
 ## What would help more
