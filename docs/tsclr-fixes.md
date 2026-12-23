@@ -1169,7 +1169,7 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 - **Ready:** yes
 - **Test:** `test/e2e/microtask-order.test.ts`
 
-> Each `then` and `await` made a closure, a delegate for it and a list for the reactions of the promise, and the closure made another delegate when it queued the microtask. Now each is one reaction object, queued as it is, and a promise keeps its first reaction without a list. A method looked for on an object was searched for among the object's own properties first, though it is nearly always on a prototype; the bits of the names the object has had now rule that out first. Microtasks queued on the loop's own thread go into a plain queue instead of a concurrent one; those queued from elsewhere are moved behind the local ones in the order they came, so the order stays the one they were queued in. The new test checks that order against what Node prints, with async functions lowered as LangChain is compiled. Together: 3% less allocation, 1% fewer instructions, and a little less time for an agent's answer.
+> Each `then` and `await` made a closure, a delegate for it and a list for the reactions of the promise, and the closure made another delegate when it queued the microtask. Now each is one reaction object, queued as it is, and a promise keeps its first reaction without a list. A method looked for on an object was searched for among the object's own properties first, though it is nearly always on a prototype; the bits of the names the object has had now rule that out first. Microtasks queued on the loop's own thread go into a plain queue instead of a concurrent one; those queued from elsewhere (before the loop runs, from a nested loop, from another thread) are moved behind the local ones at the next microtask, in the order they came, so that none waits for ever; a local one queued after such a one, before that next microtask, can still run first. The new test checks that order against what Node prints, with async functions lowered as LangChain is compiled. Together: 3% less allocation and 1% fewer instructions; the time it saves is too small to measure.
 
 ### 128. A cached read of a property that no ordinary object on the way has is undefined at once
 
@@ -1194,6 +1194,14 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 - **Test:** `test/e2e/regexp-shared-pattern.test.ts`
 
 > A regex literal makes a new RegExp each time it is evaluated, and each made a new .NET `Regex`, parsing and translating the pattern again. In the agent benchmark, `uuid5` of LangGraph's checkpoint ids (two literals per call) spent most of its time there. The translated `Regex`, which is immutable, is now kept by pattern and flags (at most 1,024 of them); each RegExp is still its own object with its own `lastIndex`. About 1.8% less time for an agent's answer.
+
+### 131. A global getter that gives undefined runs once
+
+- **Branch:** `feat/global-getter-once`
+- **Ready:** yes
+- **Test:** `test/e2e/absent-property-read.test.ts`
+
+> Item 128 lets the inline cache give `undefined` for a global that is not there, and `GetGlobal` then read the global again to tell it from one that is there and `undefined`: a getter on the global object that returned `undefined` ran twice. It now only asks whether the global object has the name. The test of item 128 has the case now.
 
 ### Seen, not fixed
 

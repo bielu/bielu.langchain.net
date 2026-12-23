@@ -151,7 +151,7 @@ Item 127 (pin 132f676) puts those three together: one object for each reaction o
 | Item 126 (pin 5badc0a), two copies | 4.935, 5.015 ms | 4,376 KB | 22.5M, 22.6M |
 | Item 127, two copies | 4.93, 4.915 ms | 4,235 KB | 22.2M, 22.3M |
 
-Both copies are below both baselines, but by only 0.005 ms against the nearer one: the gain that is sure is 3% less allocation and 1% fewer instructions, not time.
+Both copies are below both baselines, but by only 0.005 ms against the nearer one: the gain that is sure is 3% less allocation and 1% fewer instructions, not time. It was kept under the rule of that round (both copies below both baselines); under the stricter rule set after round 16 (below both by at least 0.5%) it would not count as faster.
 
 Item 128 (pin 3529c84): a cached read of a property that neither the object nor any of its prototypes has, all of them ordinary objects, gives `undefined` at once; before, the read as usual looked through all of them a second time. Counted over the benchmark, about one cached lookup in seven ended that way. Twenty rounds, two copies of each build, alternating:
 
@@ -174,7 +174,7 @@ Item 130 (pin 0f3dbd6): the .NET regex of a pattern and its flags is made once i
 | Item 129 (pin 957b963), two copies | 4.83, 4.81 ms |
 | Item 130, two copies | 4.745, 4.735 ms |
 
-After item 130, measured and not kept, twenty rounds with two copies of each build, alternating; a change has to be below both baselines by at least 0.5% to count:
+After item 130, measured and not kept, twenty rounds with two copies of each build, alternating. From the third of these on (Map, Set and the like), a change has to be below both baselines by at least 0.5% to count; that bar was set after that round's result, which was below both by 0.2%:
 
 | | Per answer | Baselines (item 130) |
 | --- | --- | --- |
@@ -182,11 +182,24 @@ After item 130, measured and not kept, twenty rounds with two copies of each bui
 | The compiled LangChain run by the JIT alone, without the precompiled (ReadyToRun) code | 4.745, 4.75 ms | 4.74, 4.75 ms |
 | Map, Set, Promise and generator objects read as ordinary objects by the inline cache, so that their methods are looked for on the prototype at once | 4.75, 4.745 ms | 4.76, 4.775 ms |
 | `Realm.Current` inlined (its throw in a method of its own) | 4.735, 4.765 ms | 4.78, 4.76 ms |
-| The three before that together | 4.74, 4.76 ms | 4.80, 4.76 ms |
+| The lighter RegExp, Map, Set and the like read as ordinary, and `Realm.Current` inlined, together | 4.74, 4.76 ms | 4.80, 4.76 ms |
 
 The precompiled code only shortens the start: after the warm-up the JIT has replaced what is hot. The lighter RegExp is closer to Node (`Object.keys(/a/)` is empty there), but not faster.
 
 Also measured and not kept: a cache of the place of a property written at each site, as there is for reads (4.825 and 4.815 ms against 4.835 and 4.81 ms). And `x === "literal"`, `x === null` and `x === undefined` compiled as a test of the one value instead of the general comparison (4.87 ms against 4.88 and 4.88 ms).
+
+Item 131 (pin bd69691) puts right what item 128 broke: a getter on the global object that gives `undefined` ran twice, since `GetGlobal` read the global again to tell it from one that is not there. It now only asks whether the global object has the name.
+
+### Where this round of work ended
+
+`sh spike/agent-cost/run.sh` at pin 0f3dbd6 (item 130), three runs:
+
+| | .NET | Node | |
+| --- | --- | --- | --- |
+| Pin 3136913, start of this round of work | 5.03 to 5.13 ms | 1.36 to 1.39 ms | about 3.7 times |
+| Pin 0f3dbd6, item 130 | 4.83 to 4.95 ms | 1.40 to 1.44 ms | about 3.4 times |
+
+The .NET answer takes about 5% less time; Node, on the same machine, ran about 3% slower than in the first runs, so part of the change in the ratio is not ours. Items 126 to 130 saved 1 to 2% each. The work stopped after five changes in a row that were not faster. What was not tried: code specialised to the types it sees, inlining by the compiler, and direct calls to functions that are known at compile time; the compiler changes tried were item 126, the test of one value for `x === literal` and the cache of writes.
 
 For throughput, several JavaScript threads in one process (`new LangChainRuntime(threads: N)`, [several-threads.md](several-threads.md)) scale where one thread does not.
 
