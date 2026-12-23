@@ -167,7 +167,14 @@ Item 129 (pin 957b963): a method of an ordinary object that, by the bits of the 
 | Item 128 (pin 3529c84), two copies | 4.885, 4.89 ms |
 | Item 129, two copies | 4.845, 4.82 ms |
 
-Also measured and not kept: `x === "literal"`, `x === null` and `x === undefined` compiled as a test of the one value instead of the general comparison (4.87 ms against 4.88 and 4.88 ms).
+Item 130 (pin 0f3dbd6): the .NET regex of a pattern and its flags is made once instead of at each evaluation of a regex literal. Twenty rounds, two copies of each build, alternating:
+
+| | Per answer |
+| --- | --- |
+| Item 129 (pin 957b963), two copies | 4.83, 4.81 ms |
+| Item 130, two copies | 4.745, 4.735 ms |
+
+Also measured and not kept: a cache of the place of a property written at each site, as there is for reads (4.825 and 4.815 ms against 4.835 and 4.81 ms). And `x === "literal"`, `x === null` and `x === undefined` compiled as a test of the one value instead of the general comparison (4.87 ms against 4.88 and 4.88 ms).
 
 For throughput, several JavaScript threads in one process (`new LangChainRuntime(threads: N)`, [several-threads.md](several-threads.md)) scale where one thread does not.
 

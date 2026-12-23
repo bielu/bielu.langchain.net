@@ -1187,12 +1187,21 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 > A method is nearly always on a prototype, yet a call first looked through the object itself twice (at the cached place, then again in the search) and made one call more before it went on. For an ordinary object whose bits of names show that it never had a property of that name, the search now starts at its prototype. About 1% less time for an agent's answer.
 
+### 130. The .NET regex of a pattern and its flags is made once
+
+- **Branch:** `feat/regex-translated-once`
+- **Ready:** yes
+- **Test:** `test/e2e/regexp-shared-pattern.test.ts`
+
+> A regex literal makes a new RegExp each time it is evaluated, and each made a new .NET `Regex`, parsing and translating the pattern again. In the agent benchmark, `uuid5` of LangGraph's checkpoint ids (two literals per call) spent most of its time there. The translated `Regex`, which is immutable, is now kept by pattern and flags (at most 1,024 of them); each RegExp is still its own object with its own `lastIndex`. About 1.8% less time for an agent's answer.
+
 ### Seen, not fixed
 
 - A generator object made in a script that is not a module (outside strict mode) does not get the `prototype` of its function: `Object.getPrototypeOf(gen()) === gen.prototype` is false. Found while testing item 126; it was so before it too.
 - A method of a class takes `undefined` or `null` as `this` for the global object, as a function outside strict mode does: the body of a class is strict code, so `this` should stay `undefined`.
 - Without `--lower-async`, `await` waits where it is: it runs the event loop until the promise settles, so an async function called from other code runs to its end before that code goes on (`f0,f1,sync` where Node prints `f0,sync,f1`), and microtasks queued before it run first. LangChain is compiled with `--lower-async`, where the order is that of Node. Found while testing item 127; it was so before it too.
 - A proxy that is the prototype of an object is not asked for a property the object does not have: `Object.create(new Proxy({}, { get: () => "p" })).x` is `undefined`, where Node gives `"p"`. Found while testing item 128; it was so before it too.
+- With the `u` flag, a `\u{...}` escape in a pattern is not translated for .NET (a `RegexParseException`), and `.` does not match a character outside the Basic Multilingual Plane (`/^.$/u.test("😀")` is false). Found while testing item 130; it was so before it too.
 - `shift`, `push`, `pop`, `unshift` and `sort` change a frozen or sealed array; they should throw a TypeError.
 - A comparison function of `sort` that sorts again without end ends the program with a stack overflow instead of a RangeError. Eleven other ways to recurse give the RangeError, with `lowerAsync`; without it, generators that start themselves with `yield*` fail too.
 - TypeScript with a syntax error is compiled without a message: `interface Step {` without its `}` went through. Node refused the file.
