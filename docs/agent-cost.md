@@ -357,10 +357,13 @@ Counters of the JavaScript thread at pin fbc4a23 and of Node, on the same machin
 | Instructions per clock cycle | 1.05 | 1.29 |
 | Instruction lines fetched from the L2 cache, per 1,000 instructions | 39 | 36 |
 | Instruction lines fetched from beyond the L2 cache, per 1,000 instructions | 19 | 23 |
+| Clock of the core while the thread runs (user and kernel) | 4.80 GHz | 5.28 GHz |
+| Share of the cycles in the kernel | 3.5% | 1.0% |
+| Time the thread is on a core | 97% | 100% |
 | Instructions per answer | about 20.3M | about 9.2M |
 
 - **Code placement does not separate the two.** For the same number of instructions both fetch about as many lines, Node even more of them from far away. Keeping the thread on one core changes nothing (19.5 instead of 18.7 per 1,000).
-- **Most of the gap is the number of instructions**, 2.2 times as many. The rest is 1.2 times fewer of them per cycle.
+- **Most of the gap is the number of instructions**, 2.2 times as many. The rest is 1.2 times fewer of them per cycle, a clock that is 1.1 times slower, and about 5% in the kernel or off the core. Together that is about 3.1 times, close to the 3.2 measured. The clock, the kernel and the time on a core were measured one after the other on the same cores.
 - **The compiled JavaScript is the smaller part of the misses**: 22% (at pin d4d367f), against 42% in the TsClr runtime, 9% in .NET's own library and about 11% in native code. That is why shrinking the call sites gives little after item 136.
 - **The misses of the runtime are spread out**: the first 5 methods have 13% of all misses, the first 20 have 22%, and the first 80 have 34%. No single method is worth a project.
 
