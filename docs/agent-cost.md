@@ -281,6 +281,23 @@ Measured and not kept at pin 73a2a51:
 - Sizing the property table of a spread once (`{ ...a, ...b }` grew it again for `b`): 20 KB less, no change in time in a short run.
 - Reusing the cursor of an array pattern after its close: 90 KB less, but slower in a short run (4.37, 4.25 ms against 4.19, 4.18 ms), probably because a long-lived object then holds young references; pooling objects does not pay here.
 
+### Measured and not kept, at pin d4d367f
+
+Twenty rounds, two copies of each, against two copies of pin d4d367f whose runtime was built the same way:
+
+| Change | Variant | Baseline | Allocated |
+| --- | --- | --- | --- |
+| `Array.prototype` as a class of its own that holds its iterator, so the check that an array iterates as usual reads no thread-local realm | 4.225, 4.23 ms | 4.22, 4.22 ms | same |
+| Array elements in the array itself (an array and a count instead of a `List`) | 4.205, 4.225 ms | 4.23, 4.24 ms | 72 KB less |
+| The same with the property table of a spread sized once | 4.20, 4.19 ms | 4.19, 4.225 ms | 91 KB less |
+
+Cuts of about 100 KB of allocation no longer show in the time.
+
+Two more, not measured over 20 rounds:
+
+- Calling compiled functions through the entry of their method (`ldftn`, then a function pointer) instead of their delegate, whose thunk takes about 0.6%: every compiled program then overflowed its stack with `JSFunction.Invoke` repeated, even with only plain closures. The entry was the one the delegate has, and the same call in a C# program works on Windows and Linux. The cause was not found.
+- LangChain without its precompiled (ReadyToRun) code, the JIT only: 4.12, 4.18 ms against 4.10, 4.10 ms in a short run. Precompiling costs nothing once the code is hot.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
