@@ -43,7 +43,52 @@ const patches = [
 			if (manager.handlers.some((h) => h.name === "console_callback_handler" && h.name === handler.name)) continue;
 `,
   },
+  {
+    // runWithConfig made a whole callback manager for each call, only to ask it for a LangSmith tracer. When tracing is off and none
+    // of the handlers is one, there is none to find. Anything unusual (hooks, plain objects as handlers, subclasses) goes the old way.
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `		const callbackManager = CallbackManager._configureSync(config?.callbacks, void 0, config?.tags, void 0, config?.metadata);
+`,
+    to: `		const callbackManager = hasNoTracer(config) ? void 0 : CallbackManager._configureSync(config?.callbacks, void 0, config?.tags, void 0, config?.metadata);
+`,
+  },
+  {
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `const LC_CHILD_KEY = Symbol.for("lc:child_config");
+`,
+    to: `const LC_CHILD_KEY = Symbol.for("lc:child_config");
+const isNoTracer = (handler) => typeof handler === "object" && handler !== null && "name" in handler && handler.name !== "langchain_tracer";
+function hasNoTracer(config) {
+	const callbacks = config?.callbacks;
+	if (callbacks) {
+		const handlers = Array.isArray(callbacks) ? callbacks : callbacks.constructor === CallbackManager ? callbacks.handlers : void 0;
+		if (!Array.isArray(handlers) || !handlers.every(isNoTracer)) return false;
+		if (config.tags && !Array.isArray(config.tags)) return false;
+	}
+	if ((LangChainTracer.getTraceableRunTree()?.tracingEnabled ?? isTracingEnabled()) || _getConfigureHooks().length > 0) return false;
+	return true;
+}
+`,
+  },
+  {
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `import { CallbackManager } from "../../callbacks/manager.js";
+`,
+    to: `import { CallbackManager } from "../../callbacks/manager.js";
+import { LangChainTracer } from "../../tracers/tracer_langchain.js";
+import { isTracingEnabled } from "../../utils/callbacks.js";
+import { _getConfigureHooks } from "./context.js";
+`,
+  },
 ];
+
+// The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
+const fields = {
+  file: "langsmith/lib/run_trees.mjs",
+  start: "export class RunTree {\n    constructor(originalConfig) {\n",
+  end: "        // If you pass in a run tree directly, return a shallow clone\n",
+  count: 31,
+};
 
 for (const { file, from, to } of patches) {
   const full = path.join(process.argv[2], file);
@@ -51,4 +96,16 @@ for (const { file, from, to } of patches) {
   if (parts.length !== 2) throw new Error(`${file}: the part to patch is there ${parts.length - 1} times, not once`);
   fs.writeFileSync(full, parts.join(to));
 }
-console.log(`[patch] ${patches.length} files`);
+{
+  const full = path.join(process.argv[2], fields.file);
+  const text = fs.readFileSync(full, "utf8");
+  const start = text.indexOf(fields.start);
+  const end = text.indexOf(fields.end, start);
+  let count = 0;
+  const made = text.slice(start, end).replace(
+    /Object\.defineProperty\(this, "(\w+)", \{\s+enumerable: true,\s+configurable: true,\s+writable: true,\s+value: void 0\s+\}\);/g,
+    (_, name) => { count++; return `this.${name} = void 0;`; });
+  if (start < 0 || end < 0 || count !== fields.count || made.includes("defineProperty")) throw new Error(`${fields.file}: ${count} fields found, not ${fields.count}`);
+  fs.writeFileSync(full, text.slice(0, start) + made + text.slice(end));
+}
+console.log(`[patch] ${patches.length + 1} changes`);
