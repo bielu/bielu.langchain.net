@@ -296,6 +296,12 @@ Twenty rounds, two copies of each, against two copies of pin d4d367f whose runti
 
 Cuts of about 100 KB of allocation no longer show in the time.
 
+A first build of the function-pointer call overflowed its stack. That was an error in the change (the fallback for built-ins called itself), not in the pointer call.
+
+One more, not measured over 20 rounds:
+
+- LangChain without its precompiled (ReadyToRun) code, the JIT only: 4.12, 4.18 ms against 4.10, 4.10 ms in a short run. Precompiling costs nothing once the code is hot.
+
 ### Ceiling test: the compiled code or the object model?
 
 `CallbackManager.copy` and `addMetadata` of `@langchain/core` take 0.341 ms per answer compiled against 0.077 ms in Node (CPU profiles of both). As a test only, both were written by hand in C# over the same runtime objects and put on `CallbackManager.prototype` in place of the compiled ones (about 35 and 55 calls per answer). The rule, set before the run: a saving of 0.13 ms or more (half the gap) would mean the compiled code is what is slow, less would mean the object model is.
@@ -306,12 +312,6 @@ Cuts of about 100 KB of allocation no longer show in the time.
 | Compiled, pin d4d367f | 4.21, 4.21 ms | 3,639 KB | 20.2M |
 
 That saves about 0.05 ms. Hand-written code that gets and sets the same properties, makes the same objects and arrays, is hardly faster than the compiled code, so the gap is in the object model (getting and setting properties, making objects and arrays), not in the code the compiler writes. Specialising compiled code to types would not pay; making those operations cheaper is what is left.
-
-A first build of the function-pointer call overflowed its stack. That was an error in the change (the fallback for built-ins called itself), not in the pointer call.
-
-One more, not measured over 20 rounds:
-
-- LangChain without its precompiled (ReadyToRun) code, the JIT only: 4.12, 4.18 ms against 4.10, 4.10 ms in a short run. Precompiling costs nothing once the code is hot.
 
 ### The GC: DATAS
 
