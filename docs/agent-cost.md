@@ -265,6 +265,22 @@ Two changes, each below the 0.5% bar alone (the allocation clean-up below, and a
 
 Measured and not kept at pin a1e6905: calling f at once in `f.call(thisArg, ...)` when the method is `Function.prototype.call` (a compiler change): 4.265, 4.265 ms against 4.285, 4.27 ms, 11 KB less.
 
+### One delegate per compiled function, and f.call at once (item 135)
+
+Two compiler changes, each below the 0.5% bar alone, measured together. Twenty rounds, two copies of each, alternating:
+
+| | Per answer | Allocated | Instructions |
+| --- | --- | --- | --- |
+| Pin 73a2a51 | 4.24, 4.24 ms | 3,747 KB | 20.4M |
+| Pin d4d367f (item 135) | 4.185, 4.21 ms | 3,639 KB | 20.2M |
+
+Alone, the shared delegate gave 4.25, 4.26 ms against 4.27, 4.29 ms (98 KB less), and `f.call` 4.265, 4.265 ms against 4.285, 4.27 ms.
+
+Measured and not kept at pin 73a2a51:
+
+- Sizing the property table of a spread once (`{ ...a, ...b }` grew it again for `b`): 20 KB less, no change in time in a short run.
+- Reusing the cursor of an array pattern after its close: 90 KB less, but slower in a short run (4.37, 4.25 ms against 4.19, 4.18 ms), probably because a long-lived object then holds young references; pooling objects does not pay here.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.

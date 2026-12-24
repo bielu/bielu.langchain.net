@@ -1227,6 +1227,14 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 > `new Set`, `Map`, `Date` and the error constructors are called directly, without a bound method object for each call; a promise resolved with a thenable has its own method, so `Resolve` makes no closure for every other value; reading a property of a string, number or boolean makes no closure; `x === y` with two strings compares them before the type switch. Each was below the bar alone; together about 0.6–0.9% less time for an agent's answer and 132 KB less allocated.
 
+### 135. One delegate per compiled function, and f.call(...) calls f at once
+
+- **Branch:** `feat/shared-delegates`
+- **Ready:** yes
+- **Test:** `test/e2e/fused-function-call.test.ts`
+
+> Each closure that compiled code made allocated a new delegate to the same static method; the delegate is now made once, kept in a static field and shared. `x.f.call(thisArg, ...)` with one to five arguments looks up `call` as before and, when it is `Function.prototype.call`, calls `f` at once, without the call of `call` and its array of arguments. Each was below the bar alone; together about 0.7–1.3% less time for an agent's answer and 108 KB less allocated.
+
 ### Seen, not fixed
 
 - A generator object made in a script that is not a module (outside strict mode) does not get the `prototype` of its function: `Object.getPrototypeOf(gen()) === gen.prototype` is false. Found while testing item 126; it was so before it too.
