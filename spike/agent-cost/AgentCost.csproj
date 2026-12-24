@@ -7,6 +7,10 @@
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Threads of the pool that wait for work do not spin: the spinning slows the one thread that runs JavaScript (docs/agent-cost.md) -->
+    <RuntimeHostConfigurationOption Include="System.Threading.ThreadPool.UnfairSemaphoreSpinLimit" Value="0" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Bielu.LangChain/Bielu.LangChain.csproj" />
   </ItemGroup>
 </Project>
