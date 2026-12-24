@@ -254,6 +254,17 @@ eventemitter3's `emit` reads `arguments.length` and `arguments[i]` on every even
 | Pin 431bdea | 4.35, 4.35 ms | 3,954 KB | 21.0M |
 | Pin a1e6905 (item 133) | 4.30, 4.30 ms | 3,880 KB | 20.5M |
 
+### Fewer allocations, and strings first in strict equality (item 134)
+
+Two changes, each below the 0.5% bar alone (the allocation clean-up below, and a string-first check in `===`), measured together. Twenty rounds, two copies of each, alternating:
+
+| | Per answer | Allocated | Instructions |
+| --- | --- | --- | --- |
+| Pin a1e6905 | 4.28, 4.265 ms | 3,879 KB | 20.7M |
+| Pin 73a2a51 (item 134) | 4.24, 4.24 ms | 3,747 KB | 20.4M |
+
+Measured and not kept at pin a1e6905: calling f at once in `f.call(thisArg, ...)` when the method is `Function.prototype.call` (a compiler change): 4.265, 4.265 ms against 4.285, 4.27 ms, 11 KB less.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
