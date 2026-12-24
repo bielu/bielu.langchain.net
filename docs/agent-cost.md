@@ -408,7 +408,7 @@ The library cannot set this, only the application: `Bielu.LangChain.ApiService` 
 | As published | 3.685, 3.69 ms |
 | Patched | 3.595, 3.605 ms |
 
-This changes the JavaScript, not the compiler. Node gains from the same patch: 1.42, 1.42, 1.40 ms became 1.37, 1.34, 1.35 ms. `run.sh` compares with LangChain as published:  ms against  ms,  times.
+This changes the JavaScript, not the compiler. Node gains from the same patch: 1.42, 1.42, 1.40 ms became 1.37, 1.34, 1.35 ms. `run.sh` compares with LangChain as published: 3.58 ms against 1.34 ms, 2.7 times.
 
 **What a compiler that knows the types could save.** `copy` and `addMetadata` were written by hand in C# as such a compiler could emit them at best: properties by their place, objects from a template, direct calls, no checks of types. A probe, not correct in general; 8 rounds:
 
