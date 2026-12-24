@@ -75,6 +75,7 @@ var agent = new Agent(new OpenAIModel("gpt-4o-mini") { ApiKey = key }, [time]);
 
 - The wrapper exposes one function. Each new LangChain feature needs a function in the facade and a C# method, and values cross the boundary as strings.
 - One copy of LangChain runs its JavaScript on one thread. `new LangChainRuntime(threads: 4)` runs four independent copies and gives each call to the least busy one, see [docs/several-threads.md](docs/several-threads.md).
+- An application should set `System.Threading.ThreadPool.UnfairSemaphoreSpinLimit` to 0: an answer of an agent then takes about 17% less time, see [docs/agent-cost.md](docs/agent-cost.md#threads-that-wait-must-not-spin).
 - npm dependencies of LangChain (`zod`, `p-queue` and others) have not been compiled.
 - The build uses a [TsClr fork](https://github.com/bielu/TsClr/tree/feature/lower-async) with fixes that are not merged upstream.
 
