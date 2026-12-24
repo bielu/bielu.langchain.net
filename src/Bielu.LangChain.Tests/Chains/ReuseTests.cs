@@ -50,6 +50,19 @@ public sealed class ReuseTests(LangChainRuntimeTests.Fixture fixture)
     }
 
     [Fact]
+    public async Task ChainsThatEndInAToolRunner_UseTheirOwnTool()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            var name = "t" + i;
+            var tool = Tool.Create("who", "Says who it belongs to.", (_, _) => Task.FromResult("tool of " + name));
+            var chain = Prompt.FromTemplate("{question}").Pipe(new ChatModel(new ScriptedModel(_ => Call(name)), [tool])).Pipe(new ToolRunner([tool]));
+            var results = await Runtime.InvokeAsync(chain, new Dictionary<string, object?> { ["question"] = "Who?" }).WaitAsync(Limit);
+            results.ShouldHaveSingleItem().Content.ShouldBe("tool of " + name);
+        }
+    }
+
+    [Fact]
     public async Task AfterACallThatFailed_TheNextOneWorks()
     {
         var failing = new Agent(new ScriptedModel(_ => throw new InvalidOperationException("no model today")), [Tool.Create("who", "Says who it belongs to.", (_, _) => Task.FromResult(""))]);

@@ -79,6 +79,17 @@ public sealed class OpenAIModelTests(RuntimeFixture fixture)
     }
 
     [Fact]
+    public async Task AgentsWithTheSameDescription_RunTheirOwnTool()
+    {
+        foreach (var answer in new[] { "first", "second" })
+        {
+            var tool = Tool.Create("add", "Adds two numbers", (_, _) => Task.FromResult(answer));
+            var result = await Runtime.InvokeAsync(new Agent(Model("same"), [tool]), new PromptValue("2 + 3?")).WaitAsync(Limit);
+            result.Answer.Content.ShouldBe($"The sum is {answer}.");
+        }
+    }
+
+    [Fact]
     public async Task StreamAgent_YieldsTheAnswerInPieces()
     {
         var messages = new List<Message>();
