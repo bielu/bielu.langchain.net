@@ -335,6 +335,35 @@ Item 136 makes the three helpers of a property read calls instead of inlining th
 | Pin d4d367f | 4.18, 4.21 ms | 3,639 KB | 20.2M |
 | Pin fbc4a23 (item 136) | 4.10, 4.08 ms | 3,639 KB | 20.3M |
 
+### Measured and not kept, at pin fbc4a23
+
+After item 136 five more changes tried to make the code smaller or the method lookup shorter. Medians of two copies of each, alternating with two copies of pin fbc4a23; 20 rounds, the last one 10:
+
+| Change | Variant | Baseline | |
+| --- | --- | --- | --- |
+| Calls of a function value (`CallFunc0` to `CallFunc6`) not inlined | 4.16, 4.12 ms | 4.165, 4.17 ms | one copy under the 0.5% bar |
+| Truth and strict equality not inlined | 4.18, 4.215 ms | 4.165, 4.17 ms | slower |
+| The throw of the check for `let` before its value in a method of its own | 4.125, 4.13 ms | 4.13, 4.13 ms | total code unchanged |
+| Making a property of an object literal (`CreateDataProperty`) not inlined | 4.10, 4.13 ms | 4.16, 4.14 ms | 8.5% less code, one copy under the bar |
+| The same, and making the object itself (`CreateObject`) | 4.105, 4.13 ms | 4.16, 4.14 ms | the same |
+| Each call site keeps the prototype and the method it found last, without the checks a correct version needs | 4.385, 4.31 ms | 4.33, 4.305 ms | no gain even so; the second design tried, do not try a third |
+
+### Where the misses are, and what separates .NET from Node
+
+Counters of the JavaScript thread at pin fbc4a23 and of Node, on the same machine, 3 s windows after the warm-up:
+
+| | .NET | Node |
+| --- | --- | --- |
+| Instructions per clock cycle | 1.05 | 1.29 |
+| Instruction lines fetched from the L2 cache, per 1,000 instructions | 39 | 36 |
+| Instruction lines fetched from beyond the L2 cache, per 1,000 instructions | 19 | 23 |
+| Instructions per answer | about 20.3M | about 9.2M |
+
+- **Code placement does not separate the two.** For the same number of instructions both fetch about as many lines, Node even more of them from far away. Keeping the thread on one core changes nothing (19.5 instead of 18.7 per 1,000).
+- **Most of the gap is the number of instructions**, 2.2 times as many. The rest is 1.2 times fewer of them per cycle.
+- **The compiled JavaScript is the smaller part of the misses**: 22% (at pin d4d367f), against 42% in the TsClr runtime, 9% in .NET's own library and about 11% in native code. That is why shrinking the call sites gives little after item 136.
+- **The misses of the runtime are spread out**: the first 5 methods have 13% of all misses, the first 20 have 22%, and the first 80 have 34%. No single method is worth a project.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
@@ -347,6 +376,17 @@ Twenty rounds, two copies of each, alternating, item 130:
 | DATAS off | 4.50, 4.46 ms | 27 gen0, 0 gen1 | 502 MB |
 
 About 2.5% less time for more than twice the memory: a choice for the application, not something the library sets. Workstation GC is slower (5.1 to 5.3 ms, more than three times as many collections). `System.GC.Gen0Size` in `runtimeconfig.json` is not read; `DOTNET_GCgen0size` is, but only above the size DATAS chose (256 MB: about the same as DATAS off).
+
+### Memory pages of 2 MB
+
+Measured from outside, with `process_madvise(MADV_COLLAPSE)` on the running benchmark at pin fbc4a23: the speed of the JavaScript thread (instructions per second) 5 s before and 5 s after, six runs, with an untouched copy running next to each on other cores.
+
+| | Mean change of speed | Range | Misses of the first-level data TLB |
+| --- | --- | --- | --- |
+| Heap on 2 MB pages (about a third of its 2 MB pieces could be moved) | +1.1% | −3.3 to +3.3% | 16 to 21% fewer |
+| Untouched copy | −0.3% | −1.0 to +0.6% | the same |
+
+Five of the six runs were faster, so the gain is probably 1 to 2%, but six runs do not prove it. It is a setting of the operating system (`/sys/kernel/mm/transparent_hugepage/enabled`, `madvise` here, `always` on some distributions), not something the library sets. The compiled code could not be moved: the JIT asks for it in pieces that hold no whole 2 MB page.
 
 ### Where this round of work ended
 
