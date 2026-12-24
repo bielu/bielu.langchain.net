@@ -274,6 +274,8 @@ Two compiler changes, each below the 0.5% bar alone, measured together. Twenty r
 | Pin 73a2a51 | 4.24, 4.24 ms | 3,747 KB | 20.4M |
 | Pin d4d367f (item 135) | 4.185, 4.21 ms | 3,639 KB | 20.2M |
 
+Measured again on 2026-12-24 with the runtime built the same way for both (JIT only): 4.235, 4.23 ms against 4.27, 4.24 ms for pin 73a2a51, 108 KB less. That is 0.2–0.9% faster, so the second copy is below the 0.5% bar. The table above compared a precompiled runtime with a JIT-only one and overstates the gain.
+
 Alone, the shared delegate gave 4.25, 4.26 ms against 4.27, 4.29 ms (98 KB less), and `f.call` 4.265, 4.265 ms against 4.285, 4.27 ms.
 
 Measured and not kept at pin 73a2a51:
@@ -290,12 +292,14 @@ Twenty rounds, two copies of each, against two copies of pin d4d367f whose runti
 | `Array.prototype` as a class of its own that holds its iterator, so the check that an array iterates as usual reads no thread-local realm | 4.225, 4.23 ms | 4.22, 4.22 ms | same |
 | Array elements in the array itself (an array and a count instead of a `List`) | 4.205, 4.225 ms | 4.23, 4.24 ms | 72 KB less |
 | The same with the property table of a spread sized once | 4.20, 4.19 ms | 4.19, 4.225 ms | 91 KB less |
+| Calling compiled functions through the entry of their method (`ldftn`, then a function pointer) instead of their delegate, whose thunk takes about 0.6% | 4.22, 4.205 ms | 4.235, 4.23 ms | 20 KB more |
 
 Cuts of about 100 KB of allocation no longer show in the time.
 
-Two more, not measured over 20 rounds:
+A first build of the function-pointer call overflowed its stack. That was an error in the change (the fallback for built-ins called itself), not in the pointer call.
 
-- Calling compiled functions through the entry of their method (`ldftn`, then a function pointer) instead of their delegate, whose thunk takes about 0.6%: every compiled program then overflowed its stack with `JSFunction.Invoke` repeated, even with only plain closures. The entry was the one the delegate has, and the same call in a C# program works on Windows and Linux. The cause was not found.
+One more, not measured over 20 rounds:
+
 - LangChain without its precompiled (ReadyToRun) code, the JIT only: 4.12, 4.18 ms against 4.10, 4.10 ms in a short run. Precompiling costs nothing once the code is hot.
 
 ### The GC: DATAS
