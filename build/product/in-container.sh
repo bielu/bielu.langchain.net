@@ -18,6 +18,7 @@ step "npm ci, unless the image has the packages"
 sh /build/report/install-sdk.sh
 # Faster files in place of some of the packages' own: build/product/replace/README.md
 cp -r /build/product/replace/@langchain /tmp/sdk/node_modules/
+node /build/product/patch.mjs /tmp/sdk/node_modules
 APP=/tmp/sdk/node_modules/_app/main.mjs
 mkdir -p "$(dirname "$APP")"
 echo '{ "name": "_app", "version": "0.0.0", "type": "module" }' > "$(dirname "$APP")/package.json"

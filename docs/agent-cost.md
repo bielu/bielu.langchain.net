@@ -399,6 +399,27 @@ The library cannot set this, only the application: `Bielu.LangChain.ApiService` 
 
 `sh spike/agent-cost/run.sh` with it: 3.50 ms, Node 1.33 ms, **2.6 times**. All measurements before this section were made with spinning threads.
 
+### CallbackManager.copy, and what types could save
+
+`CallbackManager.copy` of LangChain makes both metadata objects again for every key, and filters both lists of tags for every tag. [`build/product/patch.mjs`](../build/product/patch.mjs) changes those lines when the product is built, so that they are made once. The result is the same: 50,000 random managers gave the same copies in Node (tags that repeat, `__proto__`, numeric and non-enumerable keys). Twenty rounds, two copies of each, alternating, no spinning, both built with pin fbc4a23:
+
+| | Per answer |
+| --- | --- |
+| As published | 3.685, 3.69 ms |
+| Patched | 3.595, 3.605 ms |
+
+This changes the JavaScript, not the compiler. Node gains from the same patch: 1.42, 1.42, 1.40 ms became 1.37, 1.34, 1.35 ms. `run.sh` compares with LangChain as published:  ms against  ms,  times.
+
+**What a compiler that knows the types could save.** `copy` and `addMetadata` were written by hand in C# as such a compiler could emit them at best: properties by their place, objects from a template, direct calls, no checks of types. A probe, not correct in general; 8 rounds:
+
+| | Per answer |
+| --- | --- |
+| Compiled as published, two copies | 3.705, 3.63 ms |
+| By hand, properties by name | 3.57 ms |
+| By hand, as above with places and templates, two copies | 3.465, 3.42 ms |
+
+Both versions by hand make the metadata once, as the patch does. That is about 0.10 ms of the 0.22 ms; about 0.12 ms is from the types. These two functions take 0.26 ms more than in Node, so knowing the types could close about half of that, at best.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
