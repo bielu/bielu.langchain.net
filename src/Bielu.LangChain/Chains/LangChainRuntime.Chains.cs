@@ -47,18 +47,9 @@ public sealed partial class LangChainRuntime
         ArgumentNullException.ThrowIfNull(chain);
         using var call = new ChainCall(chain.Steps(), cancellationToken);
         var json = JsonSerializer.Serialize(input, Json);
-        var chunks = Channel.CreateUnbounded<TChunk>();
-        Action<string> onChunk = chunk =>
-        {
-            try
-            {
-                chunks.Writer.TryWrite(JsonSerializer.Deserialize<TChunk>(chunk, Json)!);
-            }
-            catch (Exception ex)
-            {
-                chunks.Writer.TryComplete(ex);
-            }
-        };
+        // The chunks are read on the thread of the caller: this runs on the one JavaScript thread, which has enough to do
+        var chunks = Channel.CreateUnbounded<string>();
+        Action<string> onChunk = chunk => chunks.Writer.TryWrite(chunk);
         var run = CallAsync("stream", call.Providers, [call.Spec, json, onChunk, .. call.Functions()]);
         _ = run.ContinueWith(
             finished => chunks.Writer.TryComplete(finished.IsFaulted ? finished.Exception!.GetBaseException() : call.Failure(finished.Result)),
@@ -66,7 +57,7 @@ public sealed partial class LangChainRuntime
         try
         {
             await foreach (var chunk in chunks.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
-                yield return chunk;
+                yield return JsonSerializer.Deserialize<TChunk>(chunk, Json)!;
         }
         finally
         {

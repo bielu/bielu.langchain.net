@@ -26,7 +26,7 @@ export function build(step: Step, hosts: any[]): any {
     case "prompt":
       return PromptTemplate.fromTemplate(step.template as string);
     case "model": {
-      if (step.provider == null) return new HostChatModel(hosts[(step.model as number) * 2], hosts[(step.model as number) * 2 + 1]);
+      if (step.provider == null) return new HostChatModel(hosts, (step.model as number) * 2);
       const model = providerModel(step.provider, step.options);
       return step.tools && step.tools.length > 0 ? model.bindTools(makeTools(step.tools, hosts, true)) : model;
     }

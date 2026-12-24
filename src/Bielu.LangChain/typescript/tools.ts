@@ -15,7 +15,8 @@ export type ToolDefinition = { name: string; description: string; host: number; 
 
 export function makeTools(definitions: ToolDefinition[], hosts: any[], schemas = false): any[] {
   return definitions.map(definition => {
-    const host: Host = hosts[definition.host];
+    // Looked up at each call, see reuse.ts
+    const host: Host = (input, resolve, reject) => hosts[definition.host](input, resolve, reject);
     return tool(
       (input: any) => new Promise<string>((resolve, reject) => host(JSON.stringify(input), resolve, id => reject(hostError(id)))),
       { name: definition.name, description: definition.description, schema: schemas ? definition.schema ?? { type: "object", properties: {} } : z.any() } as any,

@@ -2,29 +2,29 @@
 // its imports are package imports, as an application writes them. Values cross the boundary as strings.
 import "./polyfills.js";
 import { HumanMessage } from "@langchain/core/messages";
-import { build } from "./chains.js";
 import { settle } from "./host.js";
 import { fromData, toData } from "./messages.js";
+import { withChain } from "./reuse.js";
 
 export function invoke(spec: string, input: string, ...hosts: any[]): Promise<string> {
-  return settle(async () => toData(await build(JSON.parse(spec), hosts).invoke(fromData(input))));
+  return settle(() => withChain(spec, hosts, async chain => toData(await chain.invoke(fromData(input)))));
 }
 
 /** The inputs arrive as a JSON array and the outputs leave as one */
 export function batch(spec: string, inputs: string, ...hosts: any[]): Promise<string> {
-  return settle(async () => (await build(JSON.parse(spec), hosts).batch((JSON.parse(inputs) as string[]).map(i => fromData(JSON.stringify(i))))).map(toData));
+  return settle(() => withChain(spec, hosts, async chain => (await chain.batch((JSON.parse(inputs) as string[]).map(i => fromData(JSON.stringify(i))))).map(toData)));
 }
 
 /** Calls onChunk with each chunk as JSON. A chunk is what the last step streams, not the final value. */
 export function stream(spec: string, input: string, onChunk: (chunk: string) => void, ...hosts: any[]): Promise<string> {
-  return settle(async () => {
+  return settle(() => withChain(spec, hosts, async chain => {
     let count = 0;
-    for await (const chunk of await build(JSON.parse(spec), hosts).stream(fromData(input))) {
+    for await (const chunk of await chain.stream(fromData(input))) {
       onChunk(JSON.stringify(toData(chunk)));
       count++;
     }
     return count;
-  });
+  }));
 }
 
 /** Settles after a timer, so that the event loop has to run for it to finish */
