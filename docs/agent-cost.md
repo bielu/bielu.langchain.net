@@ -304,14 +304,14 @@ One more, not measured over 20 rounds:
 
 ### Ceiling test: the compiled code or the object model?
 
-`CallbackManager.copy` and `addMetadata` of `@langchain/core` take 0.341 ms per answer compiled against 0.077 ms in Node (CPU profiles of both). As a test only, both were written by hand in C# over the same runtime objects and put on `CallbackManager.prototype` in place of the compiled ones (about 35 and 55 calls per answer). The rule, set before the run: a saving of 0.13 ms or more (half the gap) would mean the compiled code is what is slow, less would mean the object model is.
+`CallbackManager.copy` and `addMetadata` of `@langchain/core` take 0.341 ms per answer compiled against 0.077 ms in Node (CPU profiles of both). As a test only, both were written by hand in C# over the same runtime objects and put on `CallbackManager.prototype` in place of the compiled ones (about 35 and 55 calls per answer). The question was whether the compiled code or the runtime objects underneath are what is slow.
 
 | | Per answer | Allocated | Instructions |
 | --- | --- | --- | --- |
 | Hand-written in C# | 4.15, 4.165 ms | 3,398 KB | 19.3M |
 | Compiled, pin d4d367f | 4.21, 4.21 ms | 3,639 KB | 20.2M |
 
-That saves about 0.05 ms. Hand-written code that gets and sets the same properties, makes the same objects and arrays, is hardly faster than the compiled code, so the gap is in the object model (getting and setting properties, making objects and arrays), not in the code the compiler writes. Specialising compiled code to types would not pay; making those operations cheaper is what is left.
+That saves about 0.05 ms, though it cut instructions by 4.5% and allocation by 6.6%. Hand-written code over the same general runtime calls (getting and setting a property by name, listing keys, making objects and arrays) is hardly faster than the compiled code, which has inline caches. That says little about code specialised to types, which would read slots directly; that was not tested. It does fit what other changes showed: fewer instructions no longer save time in proportion, so stalls (cache misses, mispredicted branches) are probably most of it.
 
 ### The GC: DATAS
 
