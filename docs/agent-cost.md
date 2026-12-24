@@ -426,6 +426,31 @@ A first test had given 0.22 ms (3.705, 3.63 to 3.465, 3.42 ms, 8 rounds). Its ba
 
 What these two functions can show is limited: with the patch they take little time. But the rest of the profile is flat, the largest gap to Node of one function is 0.08 ms, so no other function would show more.
 
+### Built chains are used again
+
+Our own facade made the whole agent (`createAgent`, its tools, its graph) for every call: 0.19 ms in the profile. Now it keeps built chains by their description and gives one to the next call with the same description (`src/Bielu.LangChain/typescript/reuse.ts`). The model and the tools look up their C# functions when they are called, so a chain that is used again calls those of the present call.
+
+- A chain serves one call at a time, and is kept only after a call that succeeded: after a failure or a stream that was left early, something of that call may still run.
+- A chain with a model of a provider package (OpenAI, Anthropic) is not kept. Its description holds the key of the service.
+- 32 descriptions are kept, with up to 16 chains each. An idle agent with two tools takes about 70 KB; the full pool about 35 MB for each JavaScript thread. 100 more descriptions added nothing.
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | Chains used again |
+| --- | --- | --- |
+| Per answer, two copies | 3.585, 3.56 ms | 3.475, 3.43 ms |
+| Allocated per answer | 3,384 KB | 3,186 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 1.145 ms | 0.995 ms |
+| API service over HTTP, instant model, 1 user, median of 3 rounds | 187 answers/s | 196 answers/s |
+| the same, 10 users | 262 answers/s | 280 answers/s |
+| the same, 50 users | 249 answers/s | 257 answers/s |
+
+With a model that takes its time (200 ms, then 15 ms for each token) the HTTP numbers do not change: the model decides them.
+
+Node runs the same facade and gains too: 1.45 to 1.36 ms, median of 4 runs. `run.sh`, three runs: 3.38, 3.45, 3.44 ms against 1.32, 1.39, 1.34 ms, 2.6 times.
+
+**Tried with it and dropped: reading the JSON of each chunk on the thread of the caller** instead of the JavaScript thread. Five rounds, medians: 3.60 ms before, 3.69 ms with it, and with both changes 3.49 ms against 3.48 ms for the chains alone. It moves work to another thread and saves nothing.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
