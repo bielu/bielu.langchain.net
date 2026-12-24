@@ -451,6 +451,28 @@ Node runs the same facade and gains too: 1.45 to 1.36 ms, median of 4 runs. `run
 
 **Tried with it and dropped: reading the JSON of each chunk on the thread of the caller** instead of the JavaScript thread. Five rounds, medians: 3.60 ms before, 3.69 ms with it, and with both changes 3.49 ms against 3.48 ms for the chains alone. It moves work to another thread and saves nothing.
 
+### No callback manager only to look for a tracer
+
+`runWithConfig` of `@langchain/core` runs for each step and each piece of a stream, and took 0.40 ms of an answer. It made a whole callback manager (0.21 ms) only to ask it for a LangSmith tracer, and then, without one, a `RunTree` as a placeholder (0.15 ms). Two patches in `build/product/patch.mjs`:
+
+- No manager when tracing is off and no handler is a LangSmith tracer: there is none to find then. Hooks, plain objects as handlers and subclasses of the manager go the old way.
+- `RunTree` sets its 31 fields to undefined by assignment, not with a property descriptor for each.
+
+The original and the patched code gave the same store for 20,000 random configurations in Node, with tracing on and off, tracers, hooks, context variables and nested runs.
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | Patched |
+| --- | --- | --- |
+| Per answer, two copies | 3.43, 3.45 ms | 3.31, 3.28 ms |
+| Allocated per answer | 3,186 KB | 3,023 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.995 ms | 0.95 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 194 / 278 / 252 answers/s | 202 / 285 / 257 answers/s |
+
+Node gains from the patches too: with this one and that of `CallbackManager.copy` 1.37 became 1.255 ms (median of 4 runs). `run.sh`, which gives Node LangChain as published: 3.41 against 1.36 ms, 2.5 times; one run, because another program disturbed the next two.
+
+The profile also shows what the time without a name is, 15% of an answer: the allocator of the runtime (8.6%), clearing new memory (5%) and reaching the data of the thread for it (2.4%). It is the price of 3 MB of garbage per answer, no separate thing to fix.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
