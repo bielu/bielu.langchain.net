@@ -169,6 +169,96 @@ import { UntrackedValueChannel } from "../channels/untracked_value.js";
     to: `import { isEmptyUntracked, readChannel, readChannels } from "./io.js";
 `,
   },
+  {
+    // Without a tracer, runWithConfig still made a whole RunTree for each step: an id, times, addresses from the environment. LangChain reads
+    // two of its fields, extra and tracingEnabled. The placeholder has these, and makes the others when one of them is asked for.
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `		else if (!avoidCreatingRootRunTree) runTree = new RunTree({
+			name: "<runnable_lambda>",
+			tracingEnabled: false
+		});
+		if (runTree) runTree.extra = {
+			...runTree.extra,
+			[LC_CHILD_KEY]: config
+		};
+`,
+    to: `		else if (!avoidCreatingRootRunTree) {
+			if (!placeholderIsReady) preparePlaceholder();
+			runTree = new PlaceholderRunTree(config);
+		}
+		if (langChainTracer && runTree) runTree.extra = {
+			...runTree.extra,
+			[LC_CHILD_KEY]: config
+		};
+`,
+  },
+  {
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `const isNoTracer = (handler) =>`,
+    to: `const FILL = Symbol.for("bielu:fill_run_tree");
+const STARTED = Symbol("started");
+const newRunTree = (start_time) => new RunTree({
+	name: "<runnable_lambda>",
+	tracingEnabled: false,
+	start_time
+});
+class PlaceholderRunTree {
+	constructor(config) {
+		this.extra = {
+			metadata: {},
+			[LC_CHILD_KEY]: config
+		};
+		this.tracingEnabled = false;
+		this[STARTED] = Date.now();
+	}
+}
+let placeholderIsReady = false;
+/** Gives the placeholder the methods of RunTree, and an accessor for each other field that fills in all of them */
+function preparePlaceholder() {
+	const prototype = PlaceholderRunTree.prototype;
+	Object.setPrototypeOf(prototype, RunTree.prototype);
+	const field = (value) => ({
+		value,
+		writable: true,
+		enumerable: true,
+		configurable: true
+	});
+	Object.defineProperty(prototype, "constructor", {
+		value: RunTree,
+		writable: true,
+		configurable: true
+	});
+	Object.defineProperty(prototype, FILL, { value() {
+		const started = this[STARTED];
+		if (started === void 0) return;
+		delete this[STARTED];
+		const full = newRunTree(started);
+		for (const key of Object.keys(full)) if (!Object.hasOwn(this, key)) Object.defineProperty(this, key, field(full[key]));
+	} });
+	for (const key of Object.keys(newRunTree(Date.now()))) if (key !== "extra" && key !== "tracingEnabled") Object.defineProperty(prototype, key, {
+		configurable: true,
+		get() {
+			this[FILL]();
+			return Object.getOwnPropertyDescriptor(this, key)?.value;
+		},
+		set(value) {
+			this[FILL]();
+			Object.defineProperty(this, key, field(value));
+		}
+	});
+	placeholderIsReady = true;
+}
+const isNoTracer = (handler) =>`,
+  },
+  {
+    // A copy of a RunTree takes over the fields of the object, so the placeholder has to have them
+    file: "langsmith/lib/run_trees.mjs",
+    from: `        if (isRunTree(originalConfig)) {
+            Object.assign(this,`,
+    to: `        if (isRunTree(originalConfig)) {
+            originalConfig[Symbol.for("bielu:fill_run_tree")]?.();
+            Object.assign(this,`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object

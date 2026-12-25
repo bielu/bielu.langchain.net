@@ -19,3 +19,4 @@ Where only a few lines change, [`patch.mjs`](../patch.mjs) changes them in the p
 | `uuid5` in `@langchain/langgraph-checkpoint/dist/id.js` | Gives the namespace and the text to `node:crypto` as they are, not through arrays of bytes | 2% |
 | `fromAsyncGenerator` in `@langchain/core/dist/utils/stream.js` | Does not give an item to the stream it has just closed, which threw | 4%, with the next |
 | `readChannel`, `readChannels` and `_procInput` in `@langchain/langgraph/dist/pregel` | Skip an empty channel of untracked values, instead of an exception that is caught | |
+| `runWithConfig` again, and the copy of a `RunTree` in `langsmith/lib/run_trees.mjs` | Without a tracer, keeps the settings in a placeholder that becomes a whole `RunTree` only when more of it is used | 5% |
