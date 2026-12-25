@@ -490,6 +490,21 @@ Node runs the same facade and gains too: 1.25 to 1.20 ms (4 runs). `run.sh`, thr
 
 **Tried on top of it and dropped: less copying in `ensureLangGraphConfig`** of `@langchain/langgraph`. It copies the callback manager of the surrounding run, and then often merges that copy into another new one. A patch that copied only when nothing was merged gave the same result for 30,000 random configurations in Node, but 2.925, 2.92 ms against 2.93, 2.93 ms: 0.3%, below the 0.5% that a change must bring.
 
+### One handler per stream
+
+The handler of the stream was a plain object. LangChain wraps such an object in a new handler, with a class and an id of its own, each time it sets up callbacks from it, which was for each step and each piece of a stream. It also kept `runWithConfig` from skipping the callback manager (above), because plain objects go the old way there. `agents.ts` now makes the real handler itself, once per stream, with the function that LangChain uses (`BaseCallbackHandler.fromMethods`).
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | One handler |
+| --- | --- | --- |
+| Per answer, two copies | 2.83, 2.855 ms | 2.76, 2.755 ms |
+| Allocated per answer | 2,817 KB | 2,730 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.835 ms | 0.80 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 242 / 342 / 305 answers/s | 248 / 356 / 315 answers/s |
+
+**Node gains more than .NET**: 1.225 to 1.10 ms (4 runs), because making a class is dear there. So `run.sh` gives 2.70 to 2.72 ms against 1.06 to 1.09 ms, 2.5 times, and before this change it was 2.3 times: an answer is faster, but not nearer to Node.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
