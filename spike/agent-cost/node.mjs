@@ -12,8 +12,8 @@ const { stream } = await import(pathToFileURL(path.join(out, "dotnet_exports.js"
 const soon = action => setImmediate(action); // C# hands each piece over as one item of work
 const host = (payload, onChunk, done) => {
   const messages = JSON.parse(payload);
-  if (messages.at(-1).role !== "tool") soon(() => onChunk('{"toolCalls":[{"id":"call_1","name":"add","args":{"a":17,"b":25}}],"text":""}'));
-  else for (let i = 0; i < 30; i++) soon(() => onChunk('{"toolCalls":[],"text":"word "}'));
+  if (messages.at(-1).role !== "tool") soon(() => onChunk('{"toolCalls":[{"id":"call_1","name":"add","args":{"a":17,"b":25}}],"text":""}', false));
+  else for (let i = 0; i < 30; i++) soon(() => onChunk("word ", true));
   soon(done);
 };
 const add = (json, resolve) => { const { a, b } = JSON.parse(json); soon(() => resolve(String(a + b))); };
