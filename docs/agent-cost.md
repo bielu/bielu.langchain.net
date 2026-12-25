@@ -593,6 +593,23 @@ Node gains too: 0.82 to 0.795 ms (4 runs, with all patches of the product build)
 
 Tried and dropped: `mergeConfigs`, `ensureConfig` and `patchConfig` with plain loops instead of lists of entries, closures and sets. The results were the same in 40,000 random cases, but so was the time: 2.31, 2.32 ms against 2.31, 2.33 ms in a screen of two rounds. The twenty rounds were not run.
 
+### No copy of the settings for LangGraph's own small steps
+
+LangGraph merges the ambient settings and those passed in into a new copy for each `RunnableCallable`, ten times per answer of the agent. Seven of these calls are LangGraph's own: a write to a channel, the function that turns the result of a node into updates, and the check for a `Command` after each node with the branch around it. They use nothing of the settings but the send function. A patch marks these steps, and they get the settings as they came. Everything that runs code of the user, such as a node, the path function of a branch or a mapper of a `ChannelWrite` that the user made, keeps the full preparation, and so does a call without a send function.
+
+Original and patched code gave the same results, events and settings as seen by code of the user in 2,900 random runs in Node: graphs in graphs, commands, `Send`, branches, errors, checkpoints, streams, ambient settings, and channel writes on their own.
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | Without the copies |
+| --- | --- | --- |
+| Per answer, two copies | 2.27, 2.28 ms | 2.10, 2.135 ms |
+| Allocated per answer | 2,411 KB | 2,158 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.655 ms | 0.605 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 287 / 427 / 378 answers/s | 298 / 454 / 401 answers/s |
+
+Node gains too: 0.79 to 0.72 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 2.11, 2.04, 2.14 ms against 1.06, 1.10, 1.03 ms, about 2 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
