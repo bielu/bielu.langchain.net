@@ -1,10 +1,12 @@
 // Runs before every other module of the linked SDK. The runtime's own streams are
-// stubs, so the standard ones come from a JavaScript implementation, compiled like
+// stubs, so the standard ones come from JavaScript implementations, compiled like
 // the rest. It must come first: `class X extends ReadableStream` binds its parent
-// when the module is initialised.
+// when the module is initialised. ReadableStream is ours (streams/readable-stream.mjs),
+// which costs a fraction of the polyfill's; the others are the polyfill's.
 import {
-  ByteLengthQueuingStrategy, CountQueuingStrategy, ReadableStream, TransformStream, WritableStream,
+  ByteLengthQueuingStrategy, CountQueuingStrategy, TransformStream, WritableStream,
 } from "web-streams-polyfill";
+import { ReadableStream } from "./readable-stream.mjs";
 
 // The polyfill has no text streams
 class TextStream {

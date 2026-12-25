@@ -190,6 +190,32 @@ Also measured and not kept: a cache of the place of a property written at each s
 
 Item 131 (pin bd69691) puts right what item 128 broke: a getter on the global object that gives `undefined` ran twice, since `GetGlobal` read the global again to tell it from one that is not there. It now only asks whether the global object has the name.
 
+### ReadableStream of our own
+
+The runtime's streams are stubs, so the prelude brought in `web-streams-polyfill`, compiled with the rest. Its `ReadableStream` took about 9% of an answer: many small functions, checks of every argument and brand, and a TypeError for every reader whose lock is released. `build/report/streams/readable-stream.mjs` is a `ReadableStream` of the standard's default streams with the steps of its algorithms in the same order, and the prelude uses it in place of the polyfill's. Byte streams are still the polyfill's; `pipeTo`, `pipeThrough` and `tee` use only the public reader and writer, so the polyfill's `TransformStream` and `WritableStream` work with it, and `instanceof ReadableStream` is true of the polyfill's streams too (`event_source_parse` asks). `node build/report/streams/check.mjs` runs ten scenarios (pulls between other promise ticks, start and close, errors, a released lock, cancel, async iteration and break, pipeThrough and pipeTo, tee, from and sizes, a subclass) on Node's own ReadableStream and on ours: what they print is the same, in the same order.
+
+Twenty rounds, two copies of each, alternating, at the same pin (bd69691):
+
+| | Per answer | Allocated | Instructions |
+| --- | --- | --- | --- |
+| The polyfill's ReadableStream | 4.67, 4.715 ms | 4,201 KB | 22.4M |
+| Ours | 4.595, 4.61 ms | 4,112 KB | 21.2M |
+
+About 2% less time. A first version without the new promise the standard has around what a source returns, and with the order of steps simplified, was 4% faster, but it was not the standard: pulls came a tick early.
+
+Conformance is unchanged (core 1,496 of 1,496, langgraph 1,681, checkpoint 148, openai 472, anthropic 374, mcp 469 of 476).
+
+### Measured and not kept, at pin bd69691
+
+| | Per answer | Baselines |
+| --- | --- | --- |
+| Every property lookup done twice (a probe of what lookups cost) | 4.82, 4.85 ms | 4.635, 4.62 ms |
+| Data properties with a descriptor (those of the built-ins and of the global object) and methods of arrays read on the fast path: 7 million fewer slow reads in a run, 3% fewer instructions | 4.61, 4.57 ms | 4.585, 4.595 ms |
+| A promise resolved with another follows it with one reaction, without resolving functions and a promise of then() (158 KB less per answer) | 4.63, 4.65 ms | 4.64, 4.67 ms |
+| That, and an array of the thread for the arguments of a compiled function that reads them only in its prologue (438 KB less per answer) | 4.665, 4.66 ms | 4.61, 4.58 ms |
+
+Doubling the lookups costs 4.5%, so lookups themselves are a small part; that probe does not see the cache misses of the first lookup. 2.9 MB more garbage per answer (a probe) costs about 10%, yet allocating less in these two ways saved nothing, or was slower: the array of the thread is a thread-static, whose reads on Linux are not free, and the comment in `JSFunction.Call` says such arrays were tried before. Per answer the compiled agent runs 22.3 million instructions, has 232,000 branch misses and allocates 4.2 MB; Node runs 9.2 million, has 55,000 and allocates about 1.3 MB (from its GC trace).
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
