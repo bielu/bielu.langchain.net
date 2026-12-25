@@ -228,6 +228,23 @@ With our ReadableStream every pull resolves a promise with another, and followin
 
 Measured before our ReadableStream, with the polyfill's, it saved nothing (4.63 and 4.65 ms against 4.64 and 4.67 ms).
 
+### Measured and not kept, at pin 431bdea
+
+Each against two copies of the build at pin 431bdea with our ReadableStream, alternating; 20 rounds unless it says otherwise.
+
+| | Per answer | Baselines | Why it saves nothing |
+| --- | --- | --- | --- |
+| One more object between an object and its property map (a probe of what removing one costs) | 4.645, 4.62 ms | 4.535, 4.515 ms | 2.4% slower: removing that step could save at most that much |
+| The property map a struct in the object, its count, name bits and index in a first entry of its array: one step and one object fewer, objects no larger | 4.60, 4.705 ms | 4.57, 4.495 ms | 8% more instructions: every loop over the properties reads the count from the array |
+| A spread into an empty object copies the entries and the index of a map of plain values whole | 4.74, 4.76 ms | 4.78, 4.755 ms | 27 KB less per answer, no less time |
+| Set, Map, Date and the errors made without reflection; no closure made on every Resolve of an object and on every read of a property of a string or number; `arguments` without descriptors and with names made once | 4.345, 4.385 ms | 4.375, 4.415 ms | 144 KB less per answer and 1.5% fewer instructions, under the bar of 0.5% |
+| A call site keeps the method it found on the prototype, without checks (a probe; 3 rounds) | 4.56 to 4.62 ms | 4.31 to 4.48 ms | slower: a static that holds a reference is reached through one more step, and the lookup on the prototype costs little |
+| `DOTNET_GCWriteBarrier=1` | 4.355, 4.37 ms | 4.36, 4.345 ms | the same |
+| `DOTNET_TieredCompilation=0`; `DOTNET_TieredPGO=0` (3 rounds) | 6.1; 5.0 ms | 4.6 to 4.8 ms | 28% and 5% slower: leave both on |
+| Calls counted to 200 before tier 1, on-stack replacement later, three guesses of the type for a virtual call, larger limits of inlining (3 rounds each) | 4.35 to 4.91 ms | 4.54 to 4.60 ms | within the noise |
+
+Where the allocations come from, from a trace of the runtime's allocation ticks with their stacks (`dotnet-trace`, `Microsoft-Windows-DotNETRuntime:0x1:5`): arrays of values 26%, arrays of property entries 15% (a fifth of those from the spreads of `CallbackManager.addMetadata`), arrays 6%, functions 5%, property maps 4.5%, objects 4%, promises 4%. The misses of the first-level data cache fall for 14% in the lookups of methods (`GetMethod`, `Find`, `TryGetOther`, `GetByStringKey`, `FindIndexed`) and for about 10% in the runtime's native allocation code.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
