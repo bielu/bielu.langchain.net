@@ -505,6 +505,23 @@ Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
 
 **Node gains more than .NET**: 1.225 to 1.10 ms (4 runs), because making a class is dear there. So `run.sh` gives 2.70 to 2.72 ms against 1.06 to 1.09 ms, 2.5 times, and before this change it was 2.3 times: an answer is faster, but not nearer to Node.
 
+### The ids of tasks from .NET's hash
+
+LangGraph names each task with a version 5 UUID, the SHA-1 of a namespace and a text. The hash itself was .NET's already, but the way to it was compiled JavaScript: a regular expression that cuts the namespace into bytes, `unescape(encodeURIComponent(...))`, three typed arrays and a table for the text of the result. A patch of `uuid5` in `@langchain/langgraph-checkpoint` gives both texts to `node:crypto` and cuts the id from its hexadecimal result. A namespace that is not a UUID, or a text with surrogates (emoji), goes the old way.
+
+The patched and the original code gave the same ids for 20,000 random texts and namespaces, in Node and compiled.
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | From the hash |
+| --- | --- | --- |
+| Per answer, two copies | 2.75, 2.745 ms | 2.695, 2.68 ms |
+| Allocated per answer | 2,730 KB | 2,658 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.805 ms | 0.77 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 251 / 350 / 316 answers/s | 251 / 363 / 322 answers/s |
+
+Node does not gain from this one: 0.98 ms with and without it (4 runs, with all patches of the product build). `run.sh`, three runs: 2.65, 2.65, 2.72 ms against 1.08, 1.10, 1.08 ms, 2.4 to 2.5 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
