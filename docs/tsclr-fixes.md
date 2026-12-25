@@ -1219,6 +1219,14 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 > Every call of a strict function that mentions `arguments` made an object with a property map, a name string and a descriptor for every argument, and descriptors for `length` and `callee`: eventemitter3's `emit` does on every event. `StrictArguments` keeps the array and answers reads of `length` and of the elements from it; anything else (a write, a key list, a descriptor, another name) makes the properties as before. The test has what Node prints for reads, writes, key lists, JSON, spread, `slice`, `callee`, descriptors and `in`. About 1.1% less time for an agent's answer, 75 KB less allocated.
 
+### 134. Fewer allocations on common paths, and a string first check in strict equality
+
+- **Branch:** `feat/fewer-allocations`
+- **Ready:** yes
+- **Test:** none new; the behaviour does not change, and the suite and conformance cover these paths
+
+> `new Set`, `Map`, `Date` and the error constructors are called directly, without a bound method object for each call; a promise resolved with a thenable has its own method, so `Resolve` makes no closure for every other value; reading a property of a string, number or boolean makes no closure; `x === y` with two strings compares them before the type switch. Each was below the bar alone; together about 0.6–0.9% less time for an agent's answer and 132 KB less allocated.
+
 ### Seen, not fixed
 
 - A generator object made in a script that is not a module (outside strict mode) does not get the `prototype` of its function: `Object.getPrototypeOf(gen()) === gen.prototype` is false. Found while testing item 126; it was so before it too.
