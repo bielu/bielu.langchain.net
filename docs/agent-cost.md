@@ -640,6 +640,28 @@ Twenty rounds, two copies of each, alternating:
 
 The elements in the array itself were tried once before, at 4.2 ms per answer, and gained too little on their own. Together with the patterns, and with an answer at half that time, they pass.
 
+### No child settings for LangGraph's own steps, no checkpoint for a read
+
+Two more pieces of work whose results nobody uses:
+
+- `RunnableSequence.invoke` made a callback manager and settings for each step. LangGraph's own steps that use only the send function (above) look at neither, so they get the settings of the sequence. When the value is a runnable, which such a step would run, the step gets its own settings as before.
+- For a branch with a path function, `_localRead` applies the writes of the node to copies of the channels. It took the copies from a whole checkpoint made for it, with an id, a time, and copies of all versions. A patch takes the values from the channels directly. With a `DeltaChannel` among them it does what it did.
+
+Original and patched code gave the same results, events and settings in 2,900 random runs of graphs in Node, and the same values in 20,000 random reads over eight kinds of channels.
+
+Twenty rounds, two copies of each, alternating, pin cc4ea7b (not moved):
+
+| | Before | Without them |
+| --- | --- | --- |
+| Per answer, two copies | 2.03, 2.03 ms | 1.96, 1.97 ms |
+| Allocated per answer | 2,017 KB | 1,918 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.59 ms | 0.575 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 309 / 476 / 413 answers/s | 308 / 475 / 423 answers/s |
+
+Node gains too: 0.755 to 0.71 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.96, 1.99, 1.93 ms against 1.09, 1.08, 1.09 ms, 1.8 times.
+
+Tried and dropped, in the runtime: one array of arguments for all the calls that `map`, `filter` and the like make to a compiled callback, results of `map` made at their size, and the functions `resolve` and `reject` of a new promise without a delegate each. `map` over 8 elements took 162 instead of 222 ns in a hot loop and an answer allocated 86 KB less, but took as long as before: 2.03, 2.02 ms against 2.02, 2.03 ms in a screen of three rounds. The twenty rounds were not run.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
