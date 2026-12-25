@@ -56,4 +56,36 @@ public sealed class AgentTests(LangChainRuntimeTests.Fixture fixture)
         messages.ShouldAllBe(m => m.Type == "ai" && m.Text == m.Content && m.ToolCalls == null && m.ToolCallId == null);
         string.Concat(messages.Select(m => m.Content)).ShouldBe(text);
     }
+
+    [Fact]
+    public async Task StreamAgent_WhenTheModelFailsPartWay_YieldsWhatCameFirst_ThenThrowsTheOriginalException()
+    {
+        var failure = new HttpRequestException("stream broke");
+        var model = new ScriptedModel(_ => new ModelReply("Hello there")) { FailWith = failure };
+        var messages = new List<Message>();
+
+        var error = await Should.ThrowAsync<HttpRequestException>(async () =>
+        {
+            await foreach (var message in Runtime.StreamAgentAsync(new Agent(model, [new Adding().Tool]), new PromptValue("Say it")).WithCancellation(CancellationToken.None))
+                messages.Add(message);
+        });
+
+        error.ShouldBeSameAs(failure);
+        messages.Select(m => m.Content).ShouldBe(["Hello", " there"]);
+    }
+
+    [Fact]
+    public async Task StreamAgent_StoppedEarly_CancelsTheModel()
+    {
+        var model = new ScriptedModel(_ => new ModelReply("one two three")) { Holds = true };
+
+        // The first piece arrives while the model still waits
+        await foreach (var message in Runtime.StreamAgentAsync(new Agent(model, [new Adding().Tool]), new PromptValue("Count")))
+        {
+            message.Content.ShouldBe("one");
+            break;
+        }
+
+        await model.Cancelled.Task.WaitAsync(Limit);
+    }
 }

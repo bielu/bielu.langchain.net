@@ -683,6 +683,27 @@ Twenty rounds, two copies of each, alternating, pin cc4ea7b (not moved):
 
 Node gains less: 0.70 to 0.685 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.90, 1.88, 1.79 ms against 1.08, 1.12, 1.09 ms, 1.6 to 1.8 times.
 
+### Tokens go straight to C#
+
+The agent of the facade takes its messages from callbacks, so it has each token as a function call. It put them in a queue, a generator read the queue, LangChain wrapped the generator (and set the settings of the run again for each token), a `ReadableStream` read the wrapper, and its reader called a function of C#. On the other side, each piece from the model went through a generator and through LangChain's calls of handlers in general, to reach the one handler of the facade.
+
+Now the agent calls the function of C# at once (`streamTo`), and the model hands its pieces to the handler at once when that is the only one. An agent that is a step of a chain still streams the old way, and with other handlers, such as a LangSmith tracer, the model still calls all of them through LangChain.
+
+The old and new facade gave the same calls to C#, answers and errors for 2,992 of 3,000 scripted calls in Node, with failing models and tools among them. In the other 8 the function that receives the messages throws; there only what the run still does in the background differs. The function of C# never throws.
+
+Twenty rounds, two copies of each, alternating, pin cc4ea7b (not moved):
+
+| | Before | Straight to C# |
+| --- | --- | --- |
+| Per answer, two copies | 1.98, 1.96 ms | 1.66, 1.67 ms |
+| Allocated per answer | 1,812 KB | 1,403 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.56 ms | 0.47 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 303 / 494 / 435 answers/s | 342 / 595 / 521 answers/s |
+
+Node runs the same facade and gains too: 0.705 to 0.61 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.61, 1.70, 1.64 ms against 1.05, 1.05, 1.03 ms, 1.5 to 1.6 times.
+
+Tried and dropped: `raceWithSignal`, which races each step with the abort signal, made of one promise instead of a catch, a race and a finally. 1.98, 1.94 ms against 1.99, 1.965 ms in twenty rounds: one copy was above one baseline. It also changed the order in which parallel branches of a graph take turns.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.

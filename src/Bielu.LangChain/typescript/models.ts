@@ -36,6 +36,8 @@ export class HostChatModel extends BaseChatModel {
     // An agent that streams asks for the tokens as they come, and still gets a whole message back. A message that
     // is put together from chunks stops the graph of the agent after its first call once it is compiled.
     if (runManager?.handlers?.some((handler: any) => handler.bielu_stream)) {
+      // Nobody else listens: each piece goes to the handler at once, not through the machinery for handlers in general
+      if (runManager.handlers.length === 1) return answerOf(await this.passOn(payload, runManager.handlers[0]));
       let text = "";
       const calls: any[] = [];
       for await (const piece of this.pieces(payload)) {
@@ -45,11 +47,36 @@ export class HostChatModel extends BaseChatModel {
         }
         for (const call of piece.toolCalls) calls.push({ id: call.id, name: call.name, args: call.args, type: "tool_call" });
       }
-      return { generations: [{ text, message: new AIMessage({ content: text, tool_calls: calls }) }] };
+      return answerOf({ text, calls });
     }
     const answer = JSON.parse(await new Promise<string>((resolve, reject) => this.host(payload, resolve, id => reject(hostError(id)))));
     const toolCalls = answer.toolCalls.map((call: any) => ({ id: call.id, name: call.name, args: call.args, type: "tool_call" }));
     return { generations: [{ text: answer.text, message: new AIMessage({ content: answer.text, tool_calls: toolCalls }) }] };
+  }
+
+  /** Hands each piece of text that C# streams to the handler, and returns the whole answer */
+  private passOn(payload: string, handler: any): Promise<{ text: string; calls: any[] }> {
+    return new Promise((resolve, reject) => {
+      let text = "";
+      const calls: any[] = [];
+      this.streamHost(
+        payload,
+        (piece, isText) => {
+          try {
+            const { text: more, toolCalls } = isText ? { text: piece, toolCalls: [] } : JSON.parse(piece);
+            if (more.length > 0) {
+              text += more;
+              handler.handleLLMNewToken(more);
+            }
+            for (const call of toolCalls) calls.push({ id: call.id, name: call.name, args: call.args, type: "tool_call" });
+          } catch (error) {
+            reject(error);
+          }
+        },
+        () => resolve({ text, calls }),
+        id => reject(hostError(id)),
+      );
+    });
   }
 
   async *_streamResponseChunks(messages: BaseMessage[], _options: unknown, runManager?: any): AsyncGenerator<ChatGenerationChunk> {
@@ -88,6 +115,10 @@ export class HostChatModel extends BaseChatModel {
       await new Promise<void>(resolve => { wake = resolve; });
     }
   }
+}
+
+function answerOf({ text, calls }: { text: string; calls: any[] }): ChatResult {
+  return { generations: [{ text, message: new AIMessage({ content: text, tool_calls: calls }) }] };
 }
 
 export function toPayload(messages: BaseMessage[]): string {

@@ -19,12 +19,15 @@ export function batch(spec: string, inputs: string, ...hosts: any[]): Promise<st
 export function stream(spec: string, input: string, onChunk: (chunk: string, isText: boolean) => void, ...hosts: any[]): Promise<string> {
   return settle(() => withChain(spec, hosts, async chain => {
     let count = 0;
-    for await (const chunk of await chain.stream(fromData(input))) {
+    const pass = (chunk: any) => {
       const text = onlyText(chunk);
       if (text !== undefined) onChunk(text, true);
       else onChunk(JSON.stringify(toData(chunk)), false);
       count++;
-    }
+    };
+    // An agent hands its messages over itself
+    if (typeof chain.streamTo === "function") await chain.streamTo(fromData(input), pass);
+    else for await (const chunk of await chain.stream(fromData(input))) pass(chunk);
     return count;
   }));
 }
