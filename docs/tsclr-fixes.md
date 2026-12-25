@@ -1243,6 +1243,14 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 > `JSValue.GetPropCached`, `GetLength` and `GetPropJSV` were marked to be inlined always, so the JIT copied the check of the inline cache into each property read of compiled code. They are now calls. The JavaScript thread waits for instructions to be fetched most of its time (65% of its cycles, Node 59%), so less code is faster even with the same number of instructions: 20% less machine code for the compiled LangChain (3.46 MB to 2.75 MB), about 2–3% less time for an agent's answer.
 
+### 137. Patterns of names read a plain array directly, and arrays hold their elements themselves
+
+- **Branch:** `feat/arrays-hold-their-elements`
+- **Ready:** yes
+- **Test:** `test/e2e/array-patterns-of-names.test.ts`; the compiler suite and all conformance packages are unchanged
+
+> An array pattern of only names, such as `[key, value]`, made a cursor object for each array it took apart. When the source is an array whose iterator nobody has replaced, the names now read its elements directly; patterns with defaults, nested patterns or a rest, and all other sources, keep the cursor. `JSArray` kept its elements in a `List`, an object of its own; they are now in the array. An array literal and the pairs of `Object.entries`, `Map` and `Set` keep the .NET array made for them instead of copying it. About 4.5% less time for an answer of an agent, and 141 KB less allocated.
+
 ### Seen, not fixed
 
 - A generator object made in a script that is not a module (outside strict mode) does not get the `prototype` of its function: `Object.getPrototypeOf(gen()) === gen.prototype` is false. Found while testing item 126; it was so before it too.
