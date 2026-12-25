@@ -412,6 +412,28 @@ Twenty rounds, two copies of each, alternating, item 130:
 
 About 2.5% less time for more than twice the memory: a choice for the application, not something the library sets. Workstation GC is slower (5.1 to 5.3 ms, more than three times as many collections). `System.GC.Gen0Size` in `runtimeconfig.json` is not read; `DOTNET_GCgen0size` is, but only above the size DATAS chose (256 MB: about the same as DATAS off).
 
+### The GC again, without spinning threads
+
+With `UnfairSemaphoreSpinLimit` at 0, two thirds of the time of the other threads is server GC. Both settings below were measured with it. "Workstation" is workstation GC, not concurrent, with a generation 0 of 128 MB (`DOTNET_gcServer=0`, `DOTNET_gcConcurrent=0`, `DOTNET_GCgen0size=0x8000000`; that size can only be set in the environment).
+
+| | Server GC (now) | Workstation | Server GC, DATAS off |
+| --- | --- | --- | --- |
+| Per answer, 20 rounds, two copies | 3.655, 3.695 ms | 3.395, 3.41 ms | 3.43, 3.43 ms (2 rounds) |
+| Peak memory | 218 MB | 303 MB | 439, 461 MB |
+| Per answer with four JavaScript threads (2 rounds) | 1.11, 1.11 ms | 1.53, 1.54 ms | 1.06, 1.08 ms, 1.5 GB |
+
+The API service over HTTP with a model that answers at once, each setting against runs of server GC next to it, answers per second:
+
+| | Server GC | Workstation | Server GC | DATAS off |
+| --- | --- | --- | --- | --- |
+| 10 users | 268, 266 | 272, 274 | 251, 253 | 269, 269 |
+| 50 users | 249, 251 | 224, 228 | 242, 239 | 255, 256 |
+| Peak memory | 397, 357 MB | 466, 474 MB | 363, 341 MB | 819, 856 MB |
+
+- **Workstation GC is not recommended.** It passes the bar in the benchmark (7% less time), but with four JavaScript threads an answer takes 38% more time, and 50 users get 10% fewer answers. One thread then collects for everybody. It fits only one JavaScript thread with few users.
+- **DATAS off** is about 6% faster over HTTP for more than twice the memory. It stays a choice for the application; nothing here sets it.
+- The section above says that workstation GC is slower. That is so with its own small generation 0; with 128 MB it is not.
+
 ### Memory pages of 2 MB
 
 Measured from outside, with `process_madvise(MADV_COLLAPSE)` on the running benchmark at pin fbc4a23: the speed of the JavaScript thread (instructions per second) 5 s before and 5 s after, six runs, with an untouched copy running next to each on other cores.
