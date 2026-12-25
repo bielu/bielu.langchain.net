@@ -610,6 +610,36 @@ Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
 
 Node gains too: 0.79 to 0.72 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 2.11, 2.04, 2.14 ms against 1.06, 1.10, 1.03 ms, about 2 times.
 
+### Fewer objects for arrays and their patterns (item 137)
+
+Timed on their own in a hot loop, the functions that prepare the settings are several times slower compiled than in Node, so it is not only cold code that costs time. Nanoseconds per operation, compiled at pin fbc4a23, compiled at pin cc4ea7b, and in Node:
+
+| Operation | fbc4a23 | cc4ea7b | Node |
+| --- | --- | --- | --- |
+| Loop over `Object.entries` of 11 keys | 789 | 481 | 69 |
+| `ensureConfig` | 1,332 | 1,000 | 135 |
+| `patchConfig` | 1,535 | 1,215 | 341 |
+| `mergeConfigs` | 1,431 | 1,403 | 406 |
+| `CallbackManager.copy` | 1,237 | 1,177 | 135 |
+| `{...o}` of 10 keys | 119 | 124 | 15 |
+| `map` over 8 elements | 228 | 210 | 14 |
+| `new` of a small class and a method call | 110 | 106 | 3 |
+
+An answer reads 573 entries of objects. Each took four objects: the pair, a `List` in it, the storage of the list, and a cursor to read `[key, value]` from it. Item 137 leaves out the list and the cursor.
+
+Twenty rounds, two copies of each, alternating:
+
+| | Pin fbc4a23 | Pin cc4ea7b |
+| --- | --- | --- |
+| Per answer, two copies | 2.09, 2.105 ms | 2.01, 2.00 ms |
+| Allocated per answer | 2,158 KB | 2,017 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.62 ms | 0.595 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 291 / 444 / 389 answers/s | 297 / 464 / 408 answers/s |
+
+`run.sh`, which gives Node LangChain as published, three runs: 2.01, 2.02, 2.04 ms against 1.08, 1.11, 1.12 ms, 1.8 to 1.9 times. Node itself does not change: this is the runtime of the compiled code
+
+The elements in the array itself were tried once before, at 4.2 ms per answer, and gained too little on their own. Together with the patterns, and with an answer at half that time, they pass.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
