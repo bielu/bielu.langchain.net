@@ -1233,7 +1233,15 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 - **Ready:** yes
 - **Test:** `test/e2e/fused-function-call.test.ts`
 
-> Each closure that compiled code made allocated a new delegate to the same static method; the delegate is now made once, kept in a static field and shared. `x.f.call(thisArg, ...)` with one to five arguments looks up `call` as before and, when it is `Function.prototype.call`, calls `f` at once, without the call of `call` and its array of arguments. Each was below the bar alone; together about 0.7–1.3% less time for an agent's answer and 108 KB less allocated.
+> Each closure that compiled code made allocated a new delegate to the same static method; the delegate is now made once, kept in a static field and shared. `x.f.call(thisArg, ...)` with one to five arguments looks up `call` as before and, when it is `Function.prototype.call`, calls `f` at once, without the call of `call` and its array of arguments. Each was below the bar alone; together about 0.2–0.9% less time for an agent's answer (measured again with matched runtimes; first reported as 0.7–1.3%) and 108 KB less allocated.
+
+### 136. A property read is a call, not copied into every read
+
+- **Branch:** `feat/outline-get`
+- **Ready:** yes
+- **Test:** none new; the compiler suite and all conformance packages are unchanged
+
+> `JSValue.GetPropCached`, `GetLength` and `GetPropJSV` were marked to be inlined always, so the JIT copied the check of the inline cache into each property read of compiled code. They are now calls. The JavaScript thread waits for instructions to be fetched most of its time (65% of its cycles, Node 59%), so less code is faster even with the same number of instructions: 20% less machine code for the compiled LangChain (3.46 MB to 2.75 MB), about 2–3% less time for an agent's answer.
 
 ### Seen, not fixed
 

@@ -313,6 +313,28 @@ One more, not measured over 20 rounds:
 
 That saves about 0.05 ms, though it cut instructions by 4.5% and allocation by 6.6%. Hand-written code over the same general runtime calls (getting and setting a property by name, listing keys, making objects and arrays) is hardly faster than the compiled code, which has inline caches. That says little about code specialised to types, which would read slots directly; that was not tested. It does fit what other changes showed: fewer instructions no longer save time in proportion, so stalls (cache misses, mispredicted branches) are probably most of it.
 
+### Where the cycles go, and less code (item 136)
+
+Top-down counters of the JavaScript thread (`perf stat -M PipelineL1,PipelineL2`, Ryzen 9 7950X), at pin d4d367f and in Node on the same machine:
+
+| | .NET | Node |
+| --- | --- | --- |
+| Waiting for instructions (frontend bound) | 65% | 59% |
+| Waiting for data (backend bound, memory) | 9% | 12% |
+| Mispredicted branches | 6% | 6% |
+| Doing work (retiring) | 18% | 21% |
+| Instructions per answer | 20.3M | about 9.2M |
+| Misses of the instruction cache per answer | about 1.41M | about 0.64M |
+
+Both miss the instruction cache about once every 14 instructions, so the time follows how much code an answer runs through, not the number of instructions in code that is already in the cache. That is why cutting instructions in hot code (fewer arguments arrays, the descriptor read path, the hand-written `copy`) saved little. The JIT made 3.46 MB of optimised code for 1,115 methods of the compiled LangChain, about 8 bytes for each byte of IL; the body of LangGraph's `_streamIterator` alone is 49 KB.
+
+Item 136 makes the three helpers of a property read calls instead of inlining them into every read: 2.75 MB of optimised code (20% less), the same instructions. Twenty rounds, two copies of each, alternating:
+
+| | Per answer | Allocated | Instructions |
+| --- | --- | --- | --- |
+| Pin d4d367f | 4.18, 4.21 ms | 3,639 KB | 20.2M |
+| Pin fbc4a23 (item 136) | 4.10, 4.08 ms | 3,639 KB | 20.3M |
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
