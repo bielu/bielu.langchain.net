@@ -403,6 +403,42 @@ var RunnableSequence = class RunnableSequence extends Runnable {
 		}
 `,
   },
+  {
+    // Each run configures its callback manager. At the end it merges LangSmith tracers and drops handlers that are there twice. With one
+    // handler that is no tracer, the same for the run and its children, there is nothing to merge, drop or give tracing metadata
+    file: "@langchain/core/dist/callbacks/manager.js",
+    from: `		const tracerInheritableMetadata = options?.tracerInheritableMetadata;
+`,
+    to: `		const onlyHandler = callbackManager?.handlers.length === 1 ? callbackManager.handlers[0] : void 0;
+		if (onlyHandler !== void 0 && callbackManager.inheritableHandlers.length === 1 && callbackManager.inheritableHandlers[0] === onlyHandler && !(onlyHandler instanceof LangChainTracer)) return callbackManager;
+		const tracerInheritableMetadata = options?.tracingMetadataOf ? options.tracingMetadataOf(options.config) : options?.tracerInheritableMetadata;
+`,
+  },
+  {
+    file: "@langchain/core/dist/callbacks/manager.js",
+    from: `				callbackManager.addMetadata(inheritableMetadata ?? {});
+				callbackManager.addMetadata(localMetadata ?? {}, false);
+`,
+    to: `				if (inheritableMetadata) callbackManager.addMetadata(inheritableMetadata);
+				if (localMetadata) callbackManager.addMetadata(localMetadata, false);
+`,
+  },
+  {
+    file: "@langchain/core/dist/callbacks/manager.js",
+    from: `	addTags(tags, inherit = true) {
+		this.removeTags(tags);
+`,
+    to: `	addTags(tags, inherit = true) {
+		if (tags.length === 0) return;
+		this.removeTags(tags);
+`,
+  },
+  {
+    // Only a LangSmith tracer reads this metadata, so it is made when there is one
+    file: "@langchain/core/dist/runnables/config.js",
+    from: `{ tracerInheritableMetadata: config ? _getTracingInheritableMetadataFromConfig(config) : void 0 }`,
+    to: `config ? { tracingMetadataOf: _getTracingInheritableMetadataFromConfig, config } : void 0`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
