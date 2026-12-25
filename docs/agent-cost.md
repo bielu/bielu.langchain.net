@@ -211,10 +211,22 @@ Conformance is unchanged (core 1,496 of 1,496, langgraph 1,681, checkpoint 148, 
 | --- | --- | --- |
 | Every property lookup done twice (a probe of what lookups cost) | 4.82, 4.85 ms | 4.635, 4.62 ms |
 | Data properties with a descriptor (those of the built-ins and of the global object) and methods of arrays read on the fast path: 7 million fewer slow reads in a run, 3% fewer instructions | 4.61, 4.57 ms | 4.585, 4.595 ms |
-| A promise resolved with another follows it with one reaction, without resolving functions and a promise of then() (158 KB less per answer) | 4.63, 4.65 ms | 4.64, 4.67 ms |
 | That, and an array of the thread for the arguments of a compiled function that reads them only in its prologue (438 KB less per answer) | 4.665, 4.66 ms | 4.61, 4.58 ms |
 
+(Promise following without resolving functions, measured here with the polyfill and no gain, was kept later: see the next section.)
+
 Doubling the lookups costs 4.5%, so lookups themselves are a small part; that probe does not see the cache misses of the first lookup. 2.9 MB more garbage per answer (a probe) costs about 10%, yet allocating less in these two ways saved nothing, or was slower: the array of the thread is a thread-static, whose reads on Linux are not free, and the comment in `JSFunction.Call` says such arrays were tried before. Per answer the compiled agent runs 22.3 million instructions, has 232,000 branch misses and allocates 4.2 MB; Node runs 9.2 million, has 55,000 and allocates about 1.3 MB (from its GC trace).
+
+### A promise resolved with another follows it with one reaction (item 132)
+
+With our ReadableStream every pull resolves a promise with another, and following one took two native functions and a promise of `then()` that nobody sees. Item 132 follows it with one reaction, in the same ticks. Twenty rounds, two copies of each, alternating, against the build with our ReadableStream at pin bd69691:
+
+| | Per answer | Allocated | Instructions |
+| --- | --- | --- | --- |
+| Pin bd69691 | 4.60, 4.585 ms | 4,112 KB | 21.2M |
+| Pin 431bdea (item 132) | 4.55, 4.525 ms | 3,954 KB | 20.8M |
+
+Measured before our ReadableStream, with the polyfill's, it saved nothing (4.63 and 4.65 ms against 4.64 and 4.67 ms).
 
 ### The GC: DATAS
 

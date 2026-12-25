@@ -1203,6 +1203,14 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 > Item 128 lets the inline cache give `undefined` for a global that is not there, and `GetGlobal` then read the global again to tell it from one that is there and `undefined`: a getter on the global object that returned `undefined` ran twice. It now only asks whether the global object has the name. The test of item 128 has the case now.
 
+### 132. A promise resolved with another follows it with one reaction
+
+- **Branch:** `feat/promise-follow`
+- **Ready:** yes
+- **Test:** `test/e2e/microtask-order.test.ts`
+
+> A plain promise resolved with another plain promise queued a microtask that called `then()` with two native functions, and `then()` made a promise that nobody sees. The microtask now adds one reaction to the other promise, which settles the first the way the other settled: the same ticks (§27.2.2.2), three objects fewer. Promises of subclasses and other thenables still go through their `then`. The test has the order Node prints for promises followed while pending, rejected, settled, of a subclass, and returned from an async function. About 1% less time for an agent's answer, with the ReadableStream of the prelude, whose every pull resolves a promise with another.
+
 ### Seen, not fixed
 
 - A generator object made in a script that is not a module (outside strict mode) does not get the `prototype` of its function: `Object.getPrototypeOf(gen()) === gen.prototype` is false. Found while testing item 126; it was so before it too.
