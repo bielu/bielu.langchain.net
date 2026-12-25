@@ -716,10 +716,12 @@ Twenty rounds, two copies of each, alternating, pin cc4ea7b (not moved):
 | --- | --- | --- |
 | Per answer, two copies | 1.675, 1.685 ms | 1.635, 1.63 ms |
 | Allocated per answer | 1,403 KB | 1,358 KB |
-| Per answer with four JavaScript threads, median of 4 rounds | 0.51 ms | 0.495 ms |
-| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 300 / 554 / 495 answers/s | 306 / 585 / 522 answers/s |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.46 ms | 0.455 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 326 / 589 / 507 answers/s | 350 / 625 / 535 answers/s |
 
-Node does not clearly gain: 0.615 and 0.61 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.66, 1.72, 1.70 ms against 1.05, 1.07, 1.08 ms, 1.6 times. These three were slower than the twenty rounds on both sides.
+Another program used the processor during the last three of the twenty rounds; the 17 rounds before give the same gain, 1.67, 1.68 to 1.63, 1.62 ms. The timings with four threads, over HTTP and against Node were taken again later on a quiet machine. Over HTTP one of the runs before the change with one user was slow (287 answers/s; the others 326 and 352), so the gain there is not certain.
+
+Node gains too: 0.61 to 0.57 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.64, 1.67, 1.76 ms against 0.98, 1.00, 0.96 ms, 1.7 to 1.8 times.
 
 ### The GC: DATAS
 
