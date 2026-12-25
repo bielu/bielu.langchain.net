@@ -662,6 +662,27 @@ Node gains too: 0.755 to 0.71 ms (4 runs, with all patches of the product build)
 
 Tried and dropped, in the runtime: one array of arguments for all the calls that `map`, `filter` and the like make to a compiled callback, results of `map` made at their size, and the functions `resolve` and `reject` of a new promise without a delegate each. `map` over 8 elements took 162 instead of 222 ns in a hot loop and an answer allocated 86 KB less, but took as long as before: 2.03, 2.02 ms against 2.02, 2.03 ms in a screen of three rounds. The twenty rounds were not run.
 
+### One handler needs no merging
+
+Every run configures its callback manager, ten times per answer. At the end LangChain merges LangSmith tracers and drops handlers that are there twice, with two sets, three maps and several lists. In all ten there is one handler, the same for the run and its children, and it is no tracer, so nothing can be merged or dropped. A patch returns before that. Three smaller pieces of work go with it:
+
+- the metadata for LangSmith, collected from the settings for each run, is made only when there is a tracer to read it;
+- adding an empty list of tags does not copy the tags;
+- metadata that is not given is not merged.
+
+Original and patched code gave the same managers, down to which handlers are the same object, for 40,000 random combinations of handlers, tracers, managers, tags, metadata, hooks and environment in Node; 8,296 of them took the short way.
+
+Twenty rounds, two copies of each, alternating, pin cc4ea7b (not moved):
+
+| | Before | Without it |
+| --- | --- | --- |
+| Per answer, two copies | 1.93, 1.935 ms | 1.88, 1.89 ms |
+| Allocated per answer | 1,918 KB | 1,812 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.56 ms | 0.53 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 313 / 487 / 426 answers/s | 321 / 507 / 446 answers/s |
+
+Node gains less: 0.70 to 0.685 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.90, 1.88, 1.79 ms against 1.08, 1.12, 1.09 ms, 1.6 to 1.8 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
