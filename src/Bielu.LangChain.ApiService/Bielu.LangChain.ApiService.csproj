@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <!-- Threads of the pool that wait for work do not spin: the spinning slows the one thread that runs JavaScript (docs/agent-cost.md) -->
+    <RuntimeHostConfigurationOption Include="System.Threading.ThreadPool.UnfairSemaphoreSpinLimit" Value="0" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="OllamaSharp" />
     <ProjectReference Include="..\Bielu.LangChain.Extensions.AI\Bielu.LangChain.Extensions.AI.csproj" />
     <ProjectReference Include="..\Bielu.LangChain.ServiceDefaults\Bielu.LangChain.ServiceDefaults.csproj" />

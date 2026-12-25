@@ -367,6 +367,38 @@ Counters of the JavaScript thread at pin fbc4a23 and of Node, on the same machin
 - **The compiled JavaScript is the smaller part of the misses**: 22% (at pin d4d367f), against 42% in the TsClr runtime, 9% in .NET's own library and about 11% in native code. That is why shrinking the call sites gives little after item 136.
 - **The misses of the runtime are spread out**: the first 5 methods have 13% of all misses, the first 20 have 22%, and the first 80 have 34%. No single method is worth a project.
 
+### Threads that wait must not spin
+
+.NET's thread pool lets a thread without work spin for a while before it sleeps. Each piece of an answer wakes such threads, so several of them spin next to the one thread that runs JavaScript. They share its core and lower its clock. One setting of the application stops it:
+
+```xml
+<ItemGroup>
+  <RuntimeHostConfigurationOption Include="System.Threading.ThreadPool.UnfairSemaphoreSpinLimit" Value="0" />
+</ItemGroup>
+```
+
+(or `DOTNET_ThreadPool_UnfairSemaphoreSpinLimit=0`). Twenty rounds, two copies of each, alternating, the same build at pin fbc4a23, medians:
+
+| | Per answer | Clock | Instructions per cycle | Other threads |
+| --- | --- | --- | --- | --- |
+| Default | 4.34, 4.365 ms | 4.77 GHz | 1.06 | 58% of a core |
+| No spinning | 3.605, 3.625 ms | 5.06 GHz | 1.20 | 36% of a core |
+
+17% less time for the same work. In shorter runs it was the same with 16 processors instead of 8 (4.24 to 3.60 ms), and four JavaScript threads gained 5% (1.185 to 1.12 ms).
+
+The API service over HTTP, two runs of 5 s for each number:
+
+| | Default | No spinning |
+| --- | --- | --- |
+| Model answers at once, 1 user | 177, 177 answers/s | 196, 198 answers/s |
+| 10 users | 237, 236 | 258, 262 |
+| 50 users | 225, 228 | 251, 248 |
+| Model of realistic speed, first token with 1 to 100 users (median) | 407 to 412 ms | 407 to 417 ms |
+
+The library cannot set this, only the application: `Bielu.LangChain.ApiService` and `spike/agent-cost` do. An application that does much other work on the pool should measure it, because a thread that sleeps takes a little longer to wake than one that spins.
+
+`sh spike/agent-cost/run.sh` with it: 3.50 ms, Node 1.33 ms, **2.6 times**. All measurements before this section were made with spinning threads.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
