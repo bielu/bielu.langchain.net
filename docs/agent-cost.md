@@ -574,6 +574,25 @@ Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
 
 Node gains too: 0.89 to 0.82 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 2.30, 2.29, 2.26 ms against 1.05, 1.05, 1.04 ms, 2.2 times.
 
+### No description of a sequence that nobody reads
+
+`RunnableSequence.invoke` described itself and all its steps as JSON for the event of its start, also when every handler ignores such events, as the handler of the message stream does. A patch leaves the description out when the callback manager is LangChain's own and all its handlers have `ignoreChain` set. The other places that make a description are not patched: together they cost about 0.01 ms per answer.
+
+Original and patched code gave the same results and events in 6,000 random runs in Node: nested sequences, errors, handlers that do and do not ignore the events, and tracers.
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | No unread description |
+| --- | --- | --- |
+| Per answer, two copies | 2.335, 2.33 ms | 2.26, 2.265 ms |
+| Allocated per answer | 2,454 KB | 2,411 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.675 ms | 0.66 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 284 / 411 / 366 answers/s | 283 / 423 / 376 answers/s |
+
+Node gains too: 0.82 to 0.795 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 2.26, 2.26, 2.24 ms against 1.07, 1.07, 1.04 ms, 2.1 to 2.2 times.
+
+Tried and dropped: `mergeConfigs`, `ensureConfig` and `patchConfig` with plain loops instead of lists of entries, closures and sets. The results were the same in 40,000 random cases, but so was the time: 2.31, 2.32 ms against 2.31, 2.33 ms in a screen of two rounds. The twenty rounds were not run.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.

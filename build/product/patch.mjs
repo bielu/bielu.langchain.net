@@ -259,6 +259,24 @@ const isNoTracer = (handler) =>`,
             originalConfig[Symbol.for("bielu:fill_run_tree")]?.();
             Object.assign(this,`,
   },
+  {
+    // A sequence described itself and all its steps as JSON for the event of its start, also when no handler wants such events
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `		const runManager = await (await getCallbackManagerForConfig(config))?.handleChainStart(this.toJSON(), _coerceToDict(input, "input"), config.runId, void 0, void 0, void 0, config?.runName, void 0, this._runExtra);
+`,
+    to: `		const callbackManager_ = await getCallbackManagerForConfig(config);
+		const isUnread = callbackManager_?.constructor === CallbackManager && callbackManager_.handlers.every((handler) => handler.ignoreChain);
+		const runManager = await callbackManager_?.handleChainStart(isUnread ? void 0 : this.toJSON(), _coerceToDict(input, "input"), config.runId, void 0, void 0, void 0, config?.runName, void 0, this._runExtra);
+`,
+  },
+  {
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `import { ensureConfig, getCallbackManagerForConfig, mergeConfigs, patchConfig, pickRunnableConfigKeys } from "./config.js";
+`,
+    to: `import { ensureConfig, getCallbackManagerForConfig, mergeConfigs, patchConfig, pickRunnableConfigKeys } from "./config.js";
+import { CallbackManager } from "../callbacks/manager.js";
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
