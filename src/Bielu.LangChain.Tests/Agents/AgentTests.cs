@@ -42,4 +42,18 @@ public sealed class AgentTests(LangChainRuntimeTests.Fixture fixture)
         // The text arrives in pieces, as the model streams it
         messages.Count(m => m.Type == "ai" && m.Content.Length > 0).ShouldBeGreaterThan(1);
     }
+
+    [Fact]
+    public async Task StreamAgent_HandsOverTextAsItIs_AlsoWhenItLooksLikeJson()
+    {
+        const string text = "{\"text\":\"a\\\\b\"} \"quoted\" line\nbreak \u0001 żółć 日本 😀";
+        var model = new ScriptedModel(_ => new ModelReply(text));
+
+        var messages = new List<Message>();
+        await foreach (var message in Runtime.StreamAgentAsync(new Agent(model, [new Adding().Tool]), new PromptValue("Say it")).WithCancellation(CancellationToken.None))
+            messages.Add(message);
+
+        messages.ShouldAllBe(m => m.Type == "ai" && m.Text == m.Content && m.ToolCalls == null && m.ToolCallId == null);
+        string.Concat(messages.Select(m => m.Content)).ShouldBe(text);
+    }
 }

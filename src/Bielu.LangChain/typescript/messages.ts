@@ -7,6 +7,12 @@ export function textOf(message: any): string {
   return typeof message.content === "string" ? message.content : message.text;
 }
 
+/** The text of a piece of a model's answer, when C# needs nothing else of it: it is handed over without JSON */
+export function onlyText(value: any): string | undefined {
+  if (!value || value.type !== "ai" || typeof value.content !== "string") return undefined;
+  return value.tool_calls?.length > 0 || value.tool_call_id !== undefined ? undefined : value.content;
+}
+
 export function wireMessage(message: any): any {
   const text = textOf(message);
   const calls = message.tool_calls;

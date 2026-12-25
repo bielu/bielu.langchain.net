@@ -10,13 +10,15 @@ import { wireMessage } from "./messages.js";
 
 /** A chat model whose answers come from C#, where an IChatClient produces them */
 export class HostChatModel extends BaseChatModel {
+  /** Looked up at each call, because a chain is used again with the functions of the next one (reuse.ts) */
   host: Host;
   streamHost: StreamHost;
 
-  constructor(host: Host, streamHost: StreamHost) {
+  /** Its pair of functions is at position first of hosts */
+  constructor(hosts: any[], first: number) {
     super({});
-    this.host = host;
-    this.streamHost = streamHost;
+    this.host = (input, resolve, reject) => hosts[first](input, resolve, reject);
+    this.streamHost = (input, onChunk, done, fail) => hosts[first + 1](input, onChunk, done, fail);
   }
 
   /** An agent binds its tools to the model. C# attaches their declarations to each request, so nothing changes here. */
@@ -75,7 +77,7 @@ export class HostChatModel extends BaseChatModel {
     };
     this.streamHost(
       payload,
-      piece => { received.push(JSON.parse(piece)); signal(); },
+      (piece, isText) => { received.push(isText ? { text: piece, toolCalls: [] } : JSON.parse(piece)); signal(); },
       () => { finished = true; signal(); },
       id => { failure = id; finished = true; signal(); },
     );

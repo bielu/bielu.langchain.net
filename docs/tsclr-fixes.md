@@ -1203,6 +1203,54 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 > Item 128 lets the inline cache give `undefined` for a global that is not there, and `GetGlobal` then read the global again to tell it from one that is there and `undefined`: a getter on the global object that returned `undefined` ran twice. It now only asks whether the global object has the name. The test of item 128 has the case now.
 
+### 132. A promise resolved with another follows it with one reaction
+
+- **Branch:** `feat/promise-follow`
+- **Ready:** yes
+- **Test:** `test/e2e/microtask-order.test.ts`
+
+> A plain promise resolved with another plain promise queued a microtask that called `then()` with two native functions, and `then()` made a promise that nobody sees. The microtask now adds one reaction to the other promise, which settles the first the way the other settled: the same ticks (§27.2.2.2), three objects fewer. Promises of subclasses and other thenables still go through their `then`. The test has the order Node prints for promises followed while pending, rejected, settled, of a subclass, and returned from an async function. About 1% less time for an agent's answer, with the ReadableStream of the prelude, whose every pull resolves a promise with another.
+
+### 133. The arguments object of a strict function keeps the array until treated as another object
+
+- **Branch:** `feat/lazy-arguments`
+- **Ready:** yes
+- **Test:** `test/e2e/strict-arguments.test.ts`
+
+> Every call of a strict function that mentions `arguments` made an object with a property map, a name string and a descriptor for every argument, and descriptors for `length` and `callee`: eventemitter3's `emit` does on every event. `StrictArguments` keeps the array and answers reads of `length` and of the elements from it; anything else (a write, a key list, a descriptor, another name) makes the properties as before. The test has what Node prints for reads, writes, key lists, JSON, spread, `slice`, `callee`, descriptors and `in`. About 1.1% less time for an agent's answer, 75 KB less allocated.
+
+### 134. Fewer allocations on common paths, and a string first check in strict equality
+
+- **Branch:** `feat/fewer-allocations`
+- **Ready:** yes
+- **Test:** none new; the behaviour does not change, and the suite and conformance cover these paths
+
+> `new Set`, `Map`, `Date` and the error constructors are called directly, without a bound method object for each call; a promise resolved with a thenable has its own method, so `Resolve` makes no closure for every other value; reading a property of a string, number or boolean makes no closure; `x === y` with two strings compares them before the type switch. Each was below the bar alone; together about 0.6–0.9% less time for an agent's answer and 132 KB less allocated.
+
+### 135. One delegate per compiled function, and f.call(...) calls f at once
+
+- **Branch:** `feat/shared-delegates`
+- **Ready:** yes
+- **Test:** `test/e2e/fused-function-call.test.ts`
+
+> Each closure that compiled code made allocated a new delegate to the same static method; the delegate is now made once, kept in a static field and shared. `x.f.call(thisArg, ...)` with one to five arguments looks up `call` as before and, when it is `Function.prototype.call`, calls `f` at once, without the call of `call` and its array of arguments. Each was below the bar alone; together about 0.2–0.9% less time for an agent's answer (measured again with matched runtimes; first reported as 0.7–1.3%) and 108 KB less allocated.
+
+### 136. A property read is a call, not copied into every read
+
+- **Branch:** `feat/outline-get`
+- **Ready:** yes
+- **Test:** none new; the compiler suite and all conformance packages are unchanged
+
+> `JSValue.GetPropCached`, `GetLength` and `GetPropJSV` were marked to be inlined always, so the JIT copied the check of the inline cache into each property read of compiled code. They are now calls. The JavaScript thread waits for instructions to be fetched most of its time (65% of its cycles, Node 59%), so less code is faster even with the same number of instructions: 20% less machine code for the compiled LangChain (3.46 MB to 2.75 MB), about 2–3% less time for an agent's answer.
+
+### 137. Patterns of names read a plain array directly, and arrays hold their elements themselves
+
+- **Branch:** `feat/arrays-hold-their-elements`
+- **Ready:** yes
+- **Test:** `test/e2e/array-patterns-of-names.test.ts`; the compiler suite and all conformance packages are unchanged
+
+> An array pattern of only names, such as `[key, value]`, made a cursor object for each array it took apart. When the source is an array whose iterator nobody has replaced, the names now read its elements directly; patterns with defaults, nested patterns or a rest, and all other sources, keep the cursor. `JSArray` kept its elements in a `List`, an object of its own; they are now in the array. An array literal and the pairs of `Object.entries`, `Map` and `Set` keep the .NET array made for them instead of copying it. About 4.5% less time for an answer of an agent, and 141 KB less allocated.
+
 ### Seen, not fixed
 
 - A generator object made in a script that is not a module (outside strict mode) does not get the `prototype` of its function: `Object.getPrototypeOf(gen()) === gen.prototype` is false. Found while testing item 126; it was so before it too.
