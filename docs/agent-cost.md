@@ -274,12 +274,44 @@ Two compiler changes, each below the 0.5% bar alone, measured together. Twenty r
 | Pin 73a2a51 | 4.24, 4.24 ms | 3,747 KB | 20.4M |
 | Pin d4d367f (item 135) | 4.185, 4.21 ms | 3,639 KB | 20.2M |
 
+Measured again on 2026-12-24 with the runtime built the same way for both (JIT only): 4.235, 4.23 ms against 4.27, 4.24 ms for pin 73a2a51, 108 KB less. That is 0.2–0.9% faster, so the second copy is below the 0.5% bar. The table above compared a precompiled runtime with a JIT-only one and overstates the gain.
+
 Alone, the shared delegate gave 4.25, 4.26 ms against 4.27, 4.29 ms (98 KB less), and `f.call` 4.265, 4.265 ms against 4.285, 4.27 ms.
 
 Measured and not kept at pin 73a2a51:
 
 - Sizing the property table of a spread once (`{ ...a, ...b }` grew it again for `b`): 20 KB less, no change in time in a short run.
 - Reusing the cursor of an array pattern after its close: 90 KB less, but slower in a short run (4.37, 4.25 ms against 4.19, 4.18 ms), probably because a long-lived object then holds young references; pooling objects does not pay here.
+
+### Measured and not kept, at pin d4d367f
+
+Twenty rounds, two copies of each, against two copies of pin d4d367f whose runtime was built the same way:
+
+| Change | Variant | Baseline | Allocated |
+| --- | --- | --- | --- |
+| `Array.prototype` as a class of its own that holds its iterator, so the check that an array iterates as usual reads no thread-local realm | 4.225, 4.23 ms | 4.22, 4.22 ms | same |
+| Array elements in the array itself (an array and a count instead of a `List`) | 4.205, 4.225 ms | 4.23, 4.24 ms | 72 KB less |
+| The same with the property table of a spread sized once | 4.20, 4.19 ms | 4.19, 4.225 ms | 91 KB less |
+| Calling compiled functions through the entry of their method (`ldftn`, then a function pointer) instead of their delegate, whose thunk takes about 0.6% | 4.22, 4.205 ms | 4.235, 4.23 ms | 20 KB more |
+
+Cuts of about 100 KB of allocation no longer show in the time.
+
+A first build of the function-pointer call overflowed its stack. That was an error in the change (the fallback for built-ins called itself), not in the pointer call.
+
+One more, not measured over 20 rounds:
+
+- LangChain without its precompiled (ReadyToRun) code, the JIT only: 4.12, 4.18 ms against 4.10, 4.10 ms in a short run. Precompiling costs nothing once the code is hot.
+
+### Ceiling test: the compiled code or the object model?
+
+`CallbackManager.copy` and `addMetadata` of `@langchain/core` take 0.341 ms per answer compiled against 0.077 ms in Node (CPU profiles of both). As a test only, both were written by hand in C# over the same runtime objects and put on `CallbackManager.prototype` in place of the compiled ones (about 35 and 55 calls per answer). The question was whether the compiled code or the runtime objects underneath are what is slow.
+
+| | Per answer | Allocated | Instructions |
+| --- | --- | --- | --- |
+| Hand-written in C# | 4.15, 4.165 ms | 3,398 KB | 19.3M |
+| Compiled, pin d4d367f | 4.21, 4.21 ms | 3,639 KB | 20.2M |
+
+That saves about 0.05 ms, though it cut instructions by 4.5% and allocation by 6.6%. Hand-written code over the same general runtime calls (getting and setting a property by name, listing keys, making objects and arrays) is hardly faster than the compiled code, which has inline caches. That says little about code specialised to types, which would read slots directly; that was not tested. It does fit what other changes showed: fewer instructions no longer save time in proportion, so stalls (cache misses, mispredicted branches) are probably most of it.
 
 ### The GC: DATAS
 
