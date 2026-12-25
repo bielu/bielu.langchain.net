@@ -14,3 +14,13 @@ Where only a few lines change, [`patch.mjs`](../patch.mjs) changes them in the p
 | Patch | What it does | Gain |
 | --- | --- | --- |
 | `CallbackManager.copy` in `@langchain/core/dist/callbacks/manager.js` | Makes the metadata of the copy once, not again for every key | 2.4% of an answer of an agent |
+| `runWithConfig` in `@langchain/core/dist/singletons/async_local_storage/index.js` | Makes no callback manager when tracing is off and no handler is a LangSmith tracer: the manager was only asked for one | 3.5 to 5%, with the next |
+| `RunTree` in `langsmith/lib/run_trees.mjs` | Sets its 31 fields to undefined without a descriptor for each | |
+| `uuid5` in `@langchain/langgraph-checkpoint/dist/id.js` | Gives the namespace and the text to `node:crypto` as they are, not through arrays of bytes | 2% |
+| `fromAsyncGenerator` in `@langchain/core/dist/utils/stream.js` | Does not give an item to the stream it has just closed, which threw | 4%, with the next |
+| `readChannel`, `readChannels` and `_procInput` in `@langchain/langgraph/dist/pregel` | Skip an empty channel of untracked values, instead of an exception that is caught | |
+| `runWithConfig` again, and the copy of a `RunTree` in `langsmith/lib/run_trees.mjs` | Without a tracer, keeps the settings in a placeholder that becomes a whole `RunTree` only when more of it is used | 5% |
+| `RunnableSequence.invoke` in `@langchain/core/dist/runnables/base.js` | Does not describe itself as JSON for the event of its start when every handler ignores such events | 3% |
+| `RunnableCallable.invoke` in `@langchain/langgraph/dist/utils.js`, and the marks in `pregel/write.js`, `graph/graph.js` and `graph/state.js` | LangGraph's own steps that use only the send function get the settings as they came, without a copy | 7% |
+| `RunnableSequence.invoke` again, and `_localRead` in `@langchain/langgraph/dist/pregel/algo.js` | No callback manager and settings for steps that use only the send function; no throwaway checkpoint to read the state for a branch | 3% |
+| `CallbackManager._configureSync` and `addTags`, and `getCallbackManagerForConfig` | No merging of tracers and duplicates with one handler that is no tracer; tracing metadata only for a tracer; no empty tags or metadata | 2.5% |

@@ -43,7 +43,411 @@ const patches = [
 			if (manager.handlers.some((h) => h.name === "console_callback_handler" && h.name === handler.name)) continue;
 `,
   },
+  {
+    // runWithConfig made a whole callback manager for each call, only to ask it for a LangSmith tracer. When tracing is off and none
+    // of the handlers is one, there is none to find. Anything unusual (hooks, plain objects as handlers, subclasses) goes the old way.
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `		const callbackManager = CallbackManager._configureSync(config?.callbacks, void 0, config?.tags, void 0, config?.metadata);
+`,
+    to: `		const callbackManager = hasNoTracer(config) ? void 0 : CallbackManager._configureSync(config?.callbacks, void 0, config?.tags, void 0, config?.metadata);
+`,
+  },
+  {
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `const LC_CHILD_KEY = Symbol.for("lc:child_config");
+`,
+    to: `const LC_CHILD_KEY = Symbol.for("lc:child_config");
+const isNoTracer = (handler) => typeof handler === "object" && handler !== null && "name" in handler && handler.name !== "langchain_tracer";
+function hasNoTracer(config) {
+	const callbacks = config?.callbacks;
+	if (callbacks) {
+		const handlers = Array.isArray(callbacks) ? callbacks : callbacks.constructor === CallbackManager ? callbacks.handlers : void 0;
+		if (!Array.isArray(handlers) || !handlers.every(isNoTracer)) return false;
+		if (config.tags && !Array.isArray(config.tags)) return false;
+	}
+	if ((LangChainTracer.getTraceableRunTree()?.tracingEnabled ?? isTracingEnabled()) || _getConfigureHooks().length > 0) return false;
+	return true;
+}
+`,
+  },
+  {
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `import { CallbackManager } from "../../callbacks/manager.js";
+`,
+    to: `import { CallbackManager } from "../../callbacks/manager.js";
+import { LangChainTracer } from "../../tracers/tracer_langchain.js";
+import { isTracingEnabled } from "../../utils/callbacks.js";
+import { _getConfigureHooks } from "./context.js";
+`,
+  },
+  {
+    // LangGraph names each task with a version 5 UUID: a SHA-1 of a namespace, itself a UUID, and a text. The way there, over arrays
+    // of bytes, cost more than the hash. node:crypto takes both as text. Another namespace, or a text with surrogates, goes the old way.
+    file: "@langchain/langgraph-checkpoint/dist/id.js",
+    from: `function uuid5(name, namespace) {
+`,
+    to: `const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SURROGATE = /[\\ud800-\\udfff]/;
+function uuid5(name, namespace) {
+	if (typeof name === "string" && typeof namespace === "string" && UUID.test(namespace) && !SURROGATE.test(name)) {
+		const hash = createHash("sha1").update(namespace.replaceAll("-", ""), "hex").update(name).digest("hex");
+		const variant = "89ab"[parseInt(hash[16], 16) & 3];
+		return \`\${hash.slice(0, 8)}-\${hash.slice(8, 12)}-5\${hash.slice(13, 16)}-\${variant}\${hash.slice(17, 20)}-\${hash.slice(20, 32)}\`;
+	}
+`,
+  },
+  {
+    file: "@langchain/langgraph-checkpoint/dist/id.js",
+    from: `import { v5, v6 } from "@langchain/core/utils/uuid";
+`,
+    to: `import { v5, v6 } from "@langchain/core/utils/uuid";
+import { createHash } from "node:crypto";
+`,
+  },
+  {
+    // An exception costs far more in .NET than in Node, so expected ones are avoided. At its end the stream was closed and then still given
+    // an item. That always threw, and the stream dropped the error: it is closed by then, as pull only runs when nothing waits in it.
+    file: "@langchain/core/dist/utils/stream.js",
+    from: `				if (done) controller.close();
+				controller.enqueue(value);
+`,
+    to: `				if (done) {
+					controller.close();
+					return;
+				}
+				controller.enqueue(value);
+`,
+  },
+  {
+    // LangGraph read empty channels of untracked values (the agent has some), and caught the exception. They are skipped before the read.
+    file: "@langchain/langgraph/dist/pregel/io.js",
+    from: `function readChannel(channels, chan, catchErrors = true, returnException = false) {
+`,
+    to: `const MISSING = Symbol.for("langgraph.channel.missing");
+/** Whether get() of the channel would throw an EmptyChannelError; only known for untracked values */
+function isEmptyUntracked(channels, chan) {
+	const channel = channels[chan];
+	return channel?.lc_graph_name === "UntrackedValue" && channel._value === MISSING && channel.get === UntrackedValueChannel.prototype.get;
+}
+function readChannel(channels, chan, catchErrors = true, returnException = false) {
+	if (catchErrors && !returnException && isEmptyUntracked(channels, chan)) return null;
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/io.js",
+    from: `		for (const k of select) try {
+`,
+    to: `		for (const k of select) if (skipEmpty && isEmptyUntracked(channels, k)) continue;
+		else try {
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/io.js",
+    from: `import { isXXH3 } from "../hash.js";
+`,
+    to: `import { isXXH3 } from "../hash.js";
+import { UntrackedValueChannel } from "../channels/untracked_value.js";
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/io.js",
+    from: `export { mapCommand, `,
+    to: `export { isEmptyUntracked, mapCommand, `,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `		else if (chan in channels) try {
+`,
+    to: `		else if (isEmptyUntracked(channels, chan)) continue;
+		else if (chan in channels) try {
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `import { readChannel, readChannels } from "./io.js";
+`,
+    to: `import { isEmptyUntracked, readChannel, readChannels } from "./io.js";
+`,
+  },
+  {
+    // Without a tracer, runWithConfig still made a whole RunTree for each step: an id, times, addresses from the environment. LangChain reads
+    // two of its fields, extra and tracingEnabled. The placeholder has these, and makes the others when one of them is asked for.
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `		else if (!avoidCreatingRootRunTree) runTree = new RunTree({
+			name: "<runnable_lambda>",
+			tracingEnabled: false
+		});
+		if (runTree) runTree.extra = {
+			...runTree.extra,
+			[LC_CHILD_KEY]: config
+		};
+`,
+    to: `		else if (!avoidCreatingRootRunTree) {
+			if (!placeholderIsReady) preparePlaceholder();
+			runTree = new PlaceholderRunTree(config);
+		}
+		if (langChainTracer && runTree) runTree.extra = {
+			...runTree.extra,
+			[LC_CHILD_KEY]: config
+		};
+`,
+  },
+  {
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `const isNoTracer = (handler) =>`,
+    to: `const FILL = Symbol.for("bielu:fill_run_tree");
+const STARTED = Symbol("started");
+const newRunTree = (start_time) => new RunTree({
+	name: "<runnable_lambda>",
+	tracingEnabled: false,
+	start_time
+});
+class PlaceholderRunTree {
+	constructor(config) {
+		this.extra = {
+			metadata: {},
+			[LC_CHILD_KEY]: config
+		};
+		this.tracingEnabled = false;
+		this[STARTED] = Date.now();
+	}
+}
+let placeholderIsReady = false;
+/** Gives the placeholder the methods of RunTree, and an accessor for each other field that fills in all of them */
+function preparePlaceholder() {
+	const prototype = PlaceholderRunTree.prototype;
+	Object.setPrototypeOf(prototype, RunTree.prototype);
+	const field = (value) => ({
+		value,
+		writable: true,
+		enumerable: true,
+		configurable: true
+	});
+	Object.defineProperty(prototype, "constructor", {
+		value: RunTree,
+		writable: true,
+		configurable: true
+	});
+	Object.defineProperty(prototype, FILL, { value() {
+		const started = this[STARTED];
+		if (started === void 0) return;
+		delete this[STARTED];
+		const full = newRunTree(started);
+		for (const key of Object.keys(full)) if (!Object.hasOwn(this, key)) Object.defineProperty(this, key, field(full[key]));
+	} });
+	for (const key of Object.keys(newRunTree(Date.now()))) if (key !== "extra" && key !== "tracingEnabled") Object.defineProperty(prototype, key, {
+		configurable: true,
+		get() {
+			this[FILL]();
+			return Object.getOwnPropertyDescriptor(this, key)?.value;
+		},
+		set(value) {
+			this[FILL]();
+			Object.defineProperty(this, key, field(value));
+		}
+	});
+	placeholderIsReady = true;
+}
+const isNoTracer = (handler) =>`,
+  },
+  {
+    // A copy of a RunTree takes over the fields of the object, so the placeholder has to have them
+    file: "langsmith/lib/run_trees.mjs",
+    from: `        if (isRunTree(originalConfig)) {
+            Object.assign(this,`,
+    to: `        if (isRunTree(originalConfig)) {
+            originalConfig[Symbol.for("bielu:fill_run_tree")]?.();
+            Object.assign(this,`,
+  },
+  {
+    // A sequence described itself and all its steps as JSON for the event of its start, also when no handler wants such events
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `		const runManager = await (await getCallbackManagerForConfig(config))?.handleChainStart(this.toJSON(), _coerceToDict(input, "input"), config.runId, void 0, void 0, void 0, config?.runName, void 0, this._runExtra);
+`,
+    to: `		const callbackManager_ = await getCallbackManagerForConfig(config);
+		const isUnread = callbackManager_?.constructor === CallbackManager && callbackManager_.handlers.every((handler) => handler.ignoreChain);
+		const runManager = await callbackManager_?.handleChainStart(isUnread ? void 0 : this.toJSON(), _coerceToDict(input, "input"), config.runId, void 0, void 0, void 0, config?.runName, void 0, this._runExtra);
+`,
+  },
+  {
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `import { ensureConfig, getCallbackManagerForConfig, mergeConfigs, patchConfig, pickRunnableConfigKeys } from "./config.js";
+`,
+    to: `import { ensureConfig, getCallbackManagerForConfig, mergeConfigs, patchConfig, pickRunnableConfigKeys } from "./config.js";
+import { CallbackManager } from "../callbacks/manager.js";
+`,
+  },
+  {
+    // LangGraph prepared a full copy of the settings for each of its own small steps, which write to a channel and use nothing but the send function.
+    // Such a step gets the settings as they came. Steps that run code of the user keep the full preparation
+    file: "@langchain/langgraph/dist/utils.js",
+    from: `import { ensureLangGraphConfig } from "./pregel/utils/config.js";
+`,
+    to: `import { ensureLangGraphConfig } from "./pregel/utils/config.js";
+import { CONFIG_KEY_SEND } from "./constants.js";
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/utils.js",
+    from: `		this.bindContext = fields.bindContext ?? this.bindContext;
+`,
+    to: `		this.bindContext = fields.bindContext ?? this.bindContext;
+		this.usesOnlySend = fields.usesOnlySend === true;
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/utils.js",
+    from: `		let returnValue;
+		const config = ensureLangGraphConfig(options);
+`,
+    to: `		let returnValue;
+		if (this.usesOnlySend && !this.trace && !this.bindContext && typeof options?.configurable?.[CONFIG_KEY_SEND] === "function") {
+			returnValue = await this.func(input, options);
+			if (!this.recurse || !Runnable.isRunnable(returnValue)) return returnValue;
+			const mergedConfig = mergeConfigs(this.config, ensureLangGraphConfig(options));
+			return await AsyncLocalStorageProviderSingleton.runWithConfig(mergedConfig, async () => returnValue.invoke(input, mergedConfig));
+		}
+		const config = ensureLangGraphConfig(options);
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/write.js",
+    from: `		this.writes = writes;
+`,
+    to: `		this.writes = writes;
+		this.usesOnlySend = this.constructor === ChannelWrite && writes.every((write) => write.mapper === void 0 || write.mapper.usesOnlySend === true);
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/graph/graph.js",
+    from: `			name: "<branch_run>",
+			trace: false,
+			bindContext: false,
+`,
+    to: `			name: "<branch_run>",
+			trace: false,
+			bindContext: false,
+			usesOnlySend: !reader && this.path.usesOnlySend === true,
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/graph/state.js",
+    from: `				trace: false,
+				recurse: false,
+				bindContext: false
+`,
+    to: `				trace: false,
+				recurse: false,
+				bindContext: false,
+				usesOnlySend: true
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/graph/state.js",
+    from: `		bindContext: false,
+		name: "<control_branch>"
+`,
+    to: `		bindContext: false,
+		usesOnlySend: true,
+		name: "<control_branch>"
+`,
+  },
+  {
+    // For a step of LangGraph that uses only the send function (see usesOnlySend above) a sequence made a callback manager and settings of
+    // its own, which such a step does not look at. A runnable as the value is run with the settings of the step, so that one gets them
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `var RunnableSequence = class RunnableSequence extends Runnable {
+`,
+    to: `const usesOnlySend = (step, config, input) => step.usesOnlySend === true && !step.trace && !step.bindContext && typeof config.configurable?.__pregel_send === "function" && !Runnable.isRunnable(input);
+var RunnableSequence = class RunnableSequence extends Runnable {
+`,
+  },
+  {
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `				const promise = initialSteps[i].invoke(nextStepInput, patchConfig(config, { callbacks: runManager?.getChild(this.omitSequenceTags ? void 0 : \`seq:step:\${i + 1}\`) }));
+				nextStepInput = await raceWithSignal(promise, config.signal);
+`,
+    to: `				const promise = initialSteps[i].invoke(nextStepInput, usesOnlySend(initialSteps[i], config, nextStepInput) ? config : patchConfig(config, { callbacks: runManager?.getChild(this.omitSequenceTags ? void 0 : \`seq:step:\${i + 1}\`) }));
+				nextStepInput = await raceWithSignal(promise, config.signal);
+`,
+  },
+  {
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `			finalOutput = await this.last.invoke(nextStepInput, patchConfig(config, { callbacks: runManager?.getChild(this.omitSequenceTags ? void 0 : \`seq:step:\${this.steps.length}\`) }));
+`,
+    to: `			finalOutput = await this.last.invoke(nextStepInput, usesOnlySend(this.last, config, nextStepInput) ? config : patchConfig(config, { callbacks: runManager?.getChild(this.omitSequenceTags ? void 0 : \`seq:step:\${this.steps.length}\`) }));
+`,
+  },
+  {
+    // The state that a branch reads after the writes of its node was read from a whole checkpoint made for it, with an id, a time and copies of
+    // all versions. The channels need only their values from it, and without getNextVersion the versions are not used
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `		const newCheckpoint = createCheckpoint(checkpoint, localChannels, -1, { channelsToSnapshot });
+		const newChannels = emptyChannels(localChannels, newCheckpoint);
+		_applyWrites(copyCheckpoint(newCheckpoint), newChannels, [task], void 0, void 0);
+`,
+    to: `		let newChannels;
+		if (Object.values(localChannels).some(isDeltaChannel)) {
+			const newCheckpoint = createCheckpoint(checkpoint, localChannels, -1, { channelsToSnapshot });
+			newChannels = emptyChannels(localChannels, newCheckpoint);
+			_applyWrites(copyCheckpoint(newCheckpoint), newChannels, [task], void 0, void 0);
+		} else {
+			const channel_values = {};
+			for (const k of Object.keys(localChannels)) try {
+				channel_values[k] = localChannels[k].checkpoint();
+			} catch (error) {
+				if (error.name !== EmptyChannelError.unminifiable_name) throw error;
+			}
+			newChannels = emptyChannels(localChannels, { channel_values });
+			_applyWrites({ channel_versions: {}, versions_seen: {} }, newChannels, [task], void 0, void 0);
+		}
+`,
+  },
+  {
+    // Each run configures its callback manager. At the end it merges LangSmith tracers and drops handlers that are there twice. With one
+    // handler that is no tracer, the same for the run and its children, there is nothing to merge, drop or give tracing metadata
+    file: "@langchain/core/dist/callbacks/manager.js",
+    from: `		const tracerInheritableMetadata = options?.tracerInheritableMetadata;
+`,
+    to: `		const onlyHandler = callbackManager?.handlers.length === 1 ? callbackManager.handlers[0] : void 0;
+		if (onlyHandler !== void 0 && callbackManager.inheritableHandlers.length === 1 && callbackManager.inheritableHandlers[0] === onlyHandler && !(onlyHandler instanceof LangChainTracer)) return callbackManager;
+		const tracerInheritableMetadata = options?.tracingMetadataOf ? options.tracingMetadataOf(options.config) : options?.tracerInheritableMetadata;
+`,
+  },
+  {
+    file: "@langchain/core/dist/callbacks/manager.js",
+    from: `				callbackManager.addMetadata(inheritableMetadata ?? {});
+				callbackManager.addMetadata(localMetadata ?? {}, false);
+`,
+    to: `				if (inheritableMetadata) callbackManager.addMetadata(inheritableMetadata);
+				if (localMetadata) callbackManager.addMetadata(localMetadata, false);
+`,
+  },
+  {
+    file: "@langchain/core/dist/callbacks/manager.js",
+    from: `	addTags(tags, inherit = true) {
+		this.removeTags(tags);
+`,
+    to: `	addTags(tags, inherit = true) {
+		if (tags.length === 0) return;
+		this.removeTags(tags);
+`,
+  },
+  {
+    // Only a LangSmith tracer reads this metadata, so it is made when there is one
+    file: "@langchain/core/dist/runnables/config.js",
+    from: `{ tracerInheritableMetadata: config ? _getTracingInheritableMetadataFromConfig(config) : void 0 }`,
+    to: `config ? { tracingMetadataOf: _getTracingInheritableMetadataFromConfig, config } : void 0`,
+  },
 ];
+
+// The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
+const fields = {
+  file: "langsmith/lib/run_trees.mjs",
+  start: "export class RunTree {\n    constructor(originalConfig) {\n",
+  end: "        // If you pass in a run tree directly, return a shallow clone\n",
+  count: 31,
+};
 
 for (const { file, from, to } of patches) {
   const full = path.join(process.argv[2], file);
@@ -51,4 +455,16 @@ for (const { file, from, to } of patches) {
   if (parts.length !== 2) throw new Error(`${file}: the part to patch is there ${parts.length - 1} times, not once`);
   fs.writeFileSync(full, parts.join(to));
 }
-console.log(`[patch] ${patches.length} files`);
+{
+  const full = path.join(process.argv[2], fields.file);
+  const text = fs.readFileSync(full, "utf8");
+  const start = text.indexOf(fields.start);
+  const end = text.indexOf(fields.end, start);
+  let count = 0;
+  const made = text.slice(start, end).replace(
+    /Object\.defineProperty\(this, "(\w+)", \{\s+enumerable: true,\s+configurable: true,\s+writable: true,\s+value: void 0\s+\}\);/g,
+    (_, name) => { count++; return `this.${name} = void 0;`; });
+  if (start < 0 || end < 0 || count !== fields.count || made.includes("defineProperty")) throw new Error(`${fields.file}: ${count} fields found, not ${fields.count}`);
+  fs.writeFileSync(full, text.slice(0, start) + made + text.slice(end));
+}
+console.log(`[patch] ${patches.length + 1} changes`);

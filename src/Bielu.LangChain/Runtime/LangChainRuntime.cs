@@ -38,7 +38,7 @@ public sealed partial class LangChainRuntime : IDisposable
     }
 
     /// <summary>
-    /// Calls an export with strings, and functions that C# provides: <see cref="Action{T}"/> of a string, a <c>Func</c> that answers
+    /// Calls an export with strings, and functions that C# provides: an <c>Action</c> of a string and whether it is plain text, a <c>Func</c> that answers
     /// a string with a string, and a <c>Func</c> that answers one with pieces. They may run on any thread.
     /// </summary>
     internal Task<string> CallAsync(string export, params object[] arguments) => LeastBusy().CallAsync(export, arguments, []);

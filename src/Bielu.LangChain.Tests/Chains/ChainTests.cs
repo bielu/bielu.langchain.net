@@ -58,6 +58,19 @@ public sealed class ChainTests(LangChainRuntimeTests.Fixture fixture)
     }
 
     [Fact]
+    public async Task Stream_OfAModel_YieldsItsText_AsAMessageOrAsJson()
+    {
+        static ChatModel Model() => new(new ScriptedModel(_ => new ModelReply("Hello there")));
+        var input = new PromptValue("hi");
+
+        var messages = await CollectAsync(Runtime.StreamAsync(Model(), input));
+        var json = await CollectAsync(Runtime.StreamChunksAsync<PromptValue, Message, System.Text.Json.JsonElement>(Model(), input));
+
+        messages.ShouldBe([new Message("ai", "Hello", "Hello"), new Message("ai", " there", " there")]);
+        json.Select(j => j.GetRawText()).ShouldBe(["""{"type":"ai","content":"Hello","text":"Hello"}""", """{"type":"ai","content":" there","text":" there"}"""]);
+    }
+
+    [Fact]
     public async Task Stream_OfAModelThatOnlyAnswers_YieldsTheWholeAnswer()
     {
         var chunks = await CollectAsync(Runtime.StreamAsync(Chain(new AnsweringModel()), Topic("chains")));

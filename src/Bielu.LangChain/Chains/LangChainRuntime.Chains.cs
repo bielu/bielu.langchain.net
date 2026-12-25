@@ -48,11 +48,11 @@ public sealed partial class LangChainRuntime
         using var call = new ChainCall(chain.Steps(), cancellationToken);
         var json = JsonSerializer.Serialize(input, Json);
         var chunks = Channel.CreateUnbounded<TChunk>();
-        Action<string> onChunk = chunk =>
+        Action<string, bool> onChunk = (chunk, isText) =>
         {
             try
             {
-                chunks.Writer.TryWrite(JsonSerializer.Deserialize<TChunk>(chunk, Json)!);
+                chunks.Writer.TryWrite(isText ? TextOfAModel<TChunk>(chunk) : JsonSerializer.Deserialize<TChunk>(chunk, Json)!);
             }
             catch (Exception ex)
             {
@@ -73,4 +73,9 @@ public sealed partial class LangChainRuntime
             call.Cancel();
         }
     }
+
+    /// <summary>A piece of text of a model, which JavaScript hands over without JSON: a message, unless the caller asked for another type.</summary>
+    private static TChunk TextOfAModel<TChunk>(string text) => typeof(TChunk) == typeof(Message)
+        ? (TChunk)(object)new Message("ai", text, text)
+        : JsonSerializer.SerializeToElement(new { type = "ai", content = text, text }, Json).Deserialize<TChunk>(Json)!;
 }

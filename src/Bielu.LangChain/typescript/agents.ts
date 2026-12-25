@@ -1,5 +1,6 @@
 // An agent: LangChain's createAgent over a model and tools that live in C#.
 import { createAgent } from "langchain";
+import { BaseCallbackHandler } from "@langchain/core/callbacks/base";
 import { Runnable } from "@langchain/core/runnables";
 import { HostChatModel } from "./models.js";
 import { makeTools } from "./tools.js";
@@ -46,11 +47,18 @@ class AgentRunnable extends Runnable<any, any> {
       if (resume) resume();
     };
     const push = (message: any) => { queue.push(message); signal(); };
-    const handler = {
+    // Made a real handler here, once: LangChain would wrap a plain object again for each step and each piece of a stream
+    const handler = BaseCallbackHandler.fromMethods({
       // Tells the model to hand over its tokens as they come; see HostChatModel
       bielu_stream: true,
       // Tells a model of a provider package the same. Not the model in C#, which then would put its message together from chunks
       lc_prefer_streaming: this.provider,
+      // Called at once, not through the queue of LangChain for handlers in the background: these only put a message in a list
+      awaitHandlers: true,
+      // No use for the events of the steps of the graph
+      ignoreChain: true,
+      ignoreRetriever: true,
+      ignoreCustomEvent: true,
       handleLLMNewToken: (token: string, _index?: unknown, _runId?: unknown, _parentRunId?: unknown, _tags?: unknown, fields?: any) => {
         // A provider may report the pieces of a tool call's arguments as tokens (Anthropic does); the call comes whole at the end
         if (fields?.chunk?.message?.tool_call_chunks?.length > 0) return;
@@ -62,7 +70,7 @@ class AgentRunnable extends Runnable<any, any> {
         if (message?.tool_calls?.length > 0) push({ type: "ai", content: "", tool_calls: message.tool_calls });
       },
       handleToolEnd: (output: any) => { if (output && output.type === "tool") push(output); },
-    };
+    } as any);
     this.agent.invoke({ messages: conversation(input) }, { callbacks: [handler] }).then(
       () => { finished = true; signal(); },
       (error: unknown) => { failure = error; failed = true; finished = true; signal(); },

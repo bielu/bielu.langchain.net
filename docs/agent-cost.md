@@ -451,6 +451,238 @@ Node runs the same facade and gains too: 1.45 to 1.36 ms, median of 4 runs. `run
 
 **Tried with it and dropped: reading the JSON of each chunk on the thread of the caller** instead of the JavaScript thread. Five rounds, medians: 3.60 ms before, 3.69 ms with it, and with both changes 3.49 ms against 3.48 ms for the chains alone. It moves work to another thread and saves nothing.
 
+### No callback manager only to look for a tracer
+
+`runWithConfig` of `@langchain/core` runs for each step and each piece of a stream, and took 0.40 ms of an answer. It made a whole callback manager (0.21 ms) only to ask it for a LangSmith tracer, and then, without one, a `RunTree` as a placeholder (0.15 ms). Two patches in `build/product/patch.mjs`:
+
+- No manager when tracing is off and no handler is a LangSmith tracer: there is none to find then. Hooks, plain objects as handlers and subclasses of the manager go the old way.
+- `RunTree` sets its 31 fields to undefined by assignment, not with a property descriptor for each.
+
+The original and the patched code gave the same store for 20,000 random configurations in Node, with tracing on and off, tracers, hooks, context variables and nested runs.
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | Patched |
+| --- | --- | --- |
+| Per answer, two copies | 3.43, 3.45 ms | 3.31, 3.28 ms |
+| Allocated per answer | 3,186 KB | 3,023 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.995 ms | 0.95 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 194 / 278 / 252 answers/s | 202 / 285 / 257 answers/s |
+
+Node gains from the patches too: with this one and that of `CallbackManager.copy` 1.37 became 1.255 ms (median of 4 runs). `run.sh`, which gives Node LangChain as published: 3.41 against 1.36 ms, 2.5 times; one run, because another program disturbed the next two.
+
+The profile also shows what the time without a name is, 15% of an answer: the allocator of the runtime (8.6%), clearing new memory (5%) and reaching the data of the thread for it (2.4%). It is the price of 3 MB of garbage per answer, no separate thing to fix.
+
+### Streamed tokens straight to our handler
+
+The stream of an agent (`AgentRunnable` in `agents.ts`) gets its tokens from a callback handler. LangChain puts each event for a handler into a queue for handlers in the background, and the queue, its promises and the functions around them cost more than the handler, which only puts a message in a list. With `awaitHandlers` LangChain calls the handler at once; the stream handlers of LangGraph do the same. The handler also says now that it has no use for the events of the graph's steps (`ignoreChain`, `ignoreRetriever`, `ignoreCustomEvent`).
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | At once |
+| --- | --- | --- |
+| Per answer, two copies | 3.21, 3.205 ms | 2.93, 2.93 ms |
+| Allocated per answer | 3,023 KB | 2,817 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.90 ms | 0.84 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 221 / 306 / 274 answers/s | 241 / 336 / 307 answers/s |
+
+Node runs the same facade and gains too: 1.25 to 1.20 ms (4 runs). `run.sh`, three runs: 2.75, 2.78, 2.84 ms against 1.19, 1.20, 1.24 ms, 2.3 times.
+
+**Tried on top of it and dropped: less copying in `ensureLangGraphConfig`** of `@langchain/langgraph`. It copies the callback manager of the surrounding run, and then often merges that copy into another new one. A patch that copied only when nothing was merged gave the same result for 30,000 random configurations in Node, but 2.925, 2.92 ms against 2.93, 2.93 ms: 0.3%, below the 0.5% that a change must bring.
+
+### One handler per stream
+
+The handler of the stream was a plain object. LangChain wraps such an object in a new handler, with a class and an id of its own, each time it sets up callbacks from it, which was for each step and each piece of a stream. It also kept `runWithConfig` from skipping the callback manager (above), because plain objects go the old way there. `agents.ts` now makes the real handler itself, once per stream, with the function that LangChain uses (`BaseCallbackHandler.fromMethods`).
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | One handler |
+| --- | --- | --- |
+| Per answer, two copies | 2.83, 2.855 ms | 2.76, 2.755 ms |
+| Allocated per answer | 2,817 KB | 2,730 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.835 ms | 0.80 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 242 / 342 / 305 answers/s | 248 / 356 / 315 answers/s |
+
+**Node gains more than .NET**: 1.225 to 1.10 ms (4 runs), because making a class is dear there. So `run.sh` gives 2.70 to 2.72 ms against 1.06 to 1.09 ms, 2.5 times, and before this change it was 2.3 times: an answer is faster, but not nearer to Node.
+
+### The ids of tasks from .NET's hash
+
+LangGraph names each task with a version 5 UUID, the SHA-1 of a namespace and a text. The hash itself was .NET's already, but the way to it was compiled JavaScript: a regular expression that cuts the namespace into bytes, `unescape(encodeURIComponent(...))`, three typed arrays and a table for the text of the result. A patch of `uuid5` in `@langchain/langgraph-checkpoint` gives both texts to `node:crypto` and cuts the id from its hexadecimal result. A namespace that is not a UUID, or a text with surrogates (emoji), goes the old way.
+
+The patched and the original code gave the same ids for 20,000 random texts and namespaces, in Node and compiled.
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | From the hash |
+| --- | --- | --- |
+| Per answer, two copies | 2.75, 2.745 ms | 2.695, 2.68 ms |
+| Allocated per answer | 2,730 KB | 2,658 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.805 ms | 0.77 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 251 / 350 / 316 answers/s | 251 / 363 / 322 answers/s |
+
+Node does not gain from this one: 0.98 ms with and without it (4 runs, with all patches of the product build). `run.sh`, three runs: 2.65, 2.65, 2.72 ms against 1.08, 1.10, 1.08 ms, 2.4 to 2.5 times.
+
+### No exceptions for what is expected
+
+An exception costs far more in .NET than in Node. An answer threw two kinds that its own code then caught or dropped, and patches of the product build avoid them:
+
+- `fromAsyncGenerator` of `@langchain/core` closed a stream at its end and then still gave it an item. That threw each time, and the stream dropped the error, because it was closed. Now it returns after it closed.
+- LangGraph read the channels of untracked values also when they were empty, and caught the exception. The agent has such channels, and reads them for each step. Now an empty one is skipped before it is read. Subclasses with a `get` of their own go the old way.
+
+The patched and the original code did the same in 20,600 random cases in Node, 8,620 of them with errors: channels of four kinds, and streams that end, fail, are cancelled or are read ahead.
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | Without the exceptions |
+| --- | --- | --- |
+| Per answer, two copies | 2.67, 2.685 ms | 2.58, 2.56 ms |
+| Allocated per answer | 2,658 KB | 2,639 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.775 ms | 0.75 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 252 / 359 / 324 answers/s | 262 / 377 / 333 answers/s |
+
+Node gains too, with all patches of the product build: 0.945 to 0.91 ms (4 runs). `run.sh`, three runs: 2.52, 2.56, 2.52 ms against 1.09, 1.08, 1.06 ms, 2.3 to 2.4 times. The profile of the sampler showed 0.05 ms for the exceptions and they cost 0.1: it does not see all of the unwinding.
+
+### Text crosses the boundary without JSON
+
+Each piece of text that a model streams crossed the boundary between C# and JavaScript twice as JSON: from the client in C# to LangChain, and from LangChain back to the caller. Both sides wrote it and read it again. Now both callbacks have a second argument that says that the piece is plain text, and such a piece goes over as it is. Tool calls, results of tools and all other values are JSON as before.
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | Text as it is |
+| --- | --- | --- |
+| Per answer, two copies | 2.56, 2.575 ms | 2.465, 2.45 ms |
+| Allocated per answer | 2,639 KB | 2,538 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.75 ms | 0.72 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 259 / 380 / 338 answers/s | 272 / 396 / 350 answers/s |
+
+Node does not gain: 0.91 and 0.90 ms (4 runs, with all patches of the product build). `run.sh`, three runs: 2.38, 2.48, 2.41 ms against 1.10, 1.07, 1.04 ms, 2.2 to 2.3 times.
+
+### A placeholder instead of a whole run tree
+
+Without a tracer, `runWithConfig` of `@langchain/core` made a whole `RunTree` of LangSmith for each step, as a place to keep the settings of the step: an id, a start time in three forms, addresses and a project from the environment, a client. LangChain reads two of its fields. A patch puts an object there with these two, `extra` and `tracingEnabled`, that is a `RunTree` in all other ways: its other fields are made, all at once, when one of them is read or set, when a child is made or when it is copied. Its start time is the time at which it was made.
+
+Original and patched code gave the same 48,983 results in Node, with tracing off and with it on: reading and setting fields, copies, children, context variables, nested runs, and `traceable` of LangSmith around and inside runnables. A smaller check gave the expected results compiled.
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | Placeholder |
+| --- | --- | --- |
+| Per answer, two copies | 2.45, 2.44 ms | 2.325, 2.32 ms |
+| Allocated per answer | 2,538 KB | 2,454 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.72 ms | 0.68 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 270 / 397 / 349 answers/s | 284 / 415 / 370 answers/s |
+
+Node gains too: 0.89 to 0.82 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 2.30, 2.29, 2.26 ms against 1.05, 1.05, 1.04 ms, 2.2 times.
+
+### No description of a sequence that nobody reads
+
+`RunnableSequence.invoke` described itself and all its steps as JSON for the event of its start, also when every handler ignores such events, as the handler of the message stream does. A patch leaves the description out when the callback manager is LangChain's own and all its handlers have `ignoreChain` set. The other places that make a description are not patched: together they cost about 0.01 ms per answer.
+
+Original and patched code gave the same results and events in 6,000 random runs in Node: nested sequences, errors, handlers that do and do not ignore the events, and tracers.
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | No unread description |
+| --- | --- | --- |
+| Per answer, two copies | 2.335, 2.33 ms | 2.26, 2.265 ms |
+| Allocated per answer | 2,454 KB | 2,411 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.675 ms | 0.66 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 284 / 411 / 366 answers/s | 283 / 423 / 376 answers/s |
+
+Node gains too: 0.82 to 0.795 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 2.26, 2.26, 2.24 ms against 1.07, 1.07, 1.04 ms, 2.1 to 2.2 times.
+
+Tried and dropped: `mergeConfigs`, `ensureConfig` and `patchConfig` with plain loops instead of lists of entries, closures and sets. The results were the same in 40,000 random cases, but so was the time: 2.31, 2.32 ms against 2.31, 2.33 ms in a screen of two rounds. The twenty rounds were not run.
+
+### No copy of the settings for LangGraph's own small steps
+
+LangGraph merges the ambient settings and those passed in into a new copy for each `RunnableCallable`, ten times per answer of the agent. Seven of these calls are LangGraph's own: a write to a channel, the function that turns the result of a node into updates, and the check for a `Command` after each node with the branch around it. They use nothing of the settings but the send function. A patch marks these steps, and they get the settings as they came. Everything that runs code of the user, such as a node, the path function of a branch or a mapper of a `ChannelWrite` that the user made, keeps the full preparation, and so does a call without a send function.
+
+Original and patched code gave the same results, events and settings as seen by code of the user in 2,900 random runs in Node: graphs in graphs, commands, `Send`, branches, errors, checkpoints, streams, ambient settings, and channel writes on their own.
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | Without the copies |
+| --- | --- | --- |
+| Per answer, two copies | 2.27, 2.28 ms | 2.10, 2.135 ms |
+| Allocated per answer | 2,411 KB | 2,158 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.655 ms | 0.605 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 287 / 427 / 378 answers/s | 298 / 454 / 401 answers/s |
+
+Node gains too: 0.79 to 0.72 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 2.11, 2.04, 2.14 ms against 1.06, 1.10, 1.03 ms, about 2 times.
+
+### Fewer objects for arrays and their patterns (item 137)
+
+Timed on their own in a hot loop, the functions that prepare the settings are several times slower compiled than in Node, so it is not only cold code that costs time. Nanoseconds per operation, compiled at pin fbc4a23, compiled at pin cc4ea7b, and in Node:
+
+| Operation | fbc4a23 | cc4ea7b | Node |
+| --- | --- | --- | --- |
+| Loop over `Object.entries` of 11 keys | 789 | 481 | 69 |
+| `ensureConfig` | 1,332 | 1,000 | 135 |
+| `patchConfig` | 1,535 | 1,215 | 341 |
+| `mergeConfigs` | 1,431 | 1,403 | 406 |
+| `CallbackManager.copy` | 1,237 | 1,177 | 135 |
+| `{...o}` of 10 keys | 119 | 124 | 15 |
+| `map` over 8 elements | 228 | 210 | 14 |
+| `new` of a small class and a method call | 110 | 106 | 3 |
+
+An answer reads 573 entries of objects. Each took four objects: the pair, a `List` in it, the storage of the list, and a cursor to read `[key, value]` from it. Item 137 leaves out the list and the cursor.
+
+Twenty rounds, two copies of each, alternating:
+
+| | Pin fbc4a23 | Pin cc4ea7b |
+| --- | --- | --- |
+| Per answer, two copies | 2.09, 2.105 ms | 2.01, 2.00 ms |
+| Allocated per answer | 2,158 KB | 2,017 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.62 ms | 0.595 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 291 / 444 / 389 answers/s | 297 / 464 / 408 answers/s |
+
+`run.sh`, which gives Node LangChain as published, three runs: 2.01, 2.02, 2.04 ms against 1.08, 1.11, 1.12 ms, 1.8 to 1.9 times. Node itself does not change: this is the runtime of the compiled code
+
+The elements in the array itself were tried once before, at 4.2 ms per answer, and gained too little on their own. Together with the patterns, and with an answer at half that time, they pass.
+
+### No child settings for LangGraph's own steps, no checkpoint for a read
+
+Two more pieces of work whose results nobody uses:
+
+- `RunnableSequence.invoke` made a callback manager and settings for each step. LangGraph's own steps that use only the send function (above) look at neither, so they get the settings of the sequence. When the value is a runnable, which such a step would run, the step gets its own settings as before.
+- For a branch with a path function, `_localRead` applies the writes of the node to copies of the channels. It took the copies from a whole checkpoint made for it, with an id, a time, and copies of all versions. A patch takes the values from the channels directly. With a `DeltaChannel` among them it does what it did.
+
+Original and patched code gave the same results, events and settings in 2,900 random runs of graphs in Node, and the same values in 20,000 random reads over eight kinds of channels.
+
+Twenty rounds, two copies of each, alternating, pin cc4ea7b (not moved):
+
+| | Before | Without them |
+| --- | --- | --- |
+| Per answer, two copies | 2.03, 2.03 ms | 1.96, 1.97 ms |
+| Allocated per answer | 2,017 KB | 1,918 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.59 ms | 0.575 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 309 / 476 / 413 answers/s | 308 / 475 / 423 answers/s |
+
+Node gains too: 0.755 to 0.71 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.96, 1.99, 1.93 ms against 1.09, 1.08, 1.09 ms, 1.8 times.
+
+Tried and dropped, in the runtime: one array of arguments for all the calls that `map`, `filter` and the like make to a compiled callback, results of `map` made at their size, and the functions `resolve` and `reject` of a new promise without a delegate each. `map` over 8 elements took 162 instead of 222 ns in a hot loop and an answer allocated 86 KB less, but took as long as before: 2.03, 2.02 ms against 2.02, 2.03 ms in a screen of three rounds. The twenty rounds were not run.
+
+### One handler needs no merging
+
+Every run configures its callback manager, ten times per answer. At the end LangChain merges LangSmith tracers and drops handlers that are there twice, with two sets, three maps and several lists. In all ten there is one handler, the same for the run and its children, and it is no tracer, so nothing can be merged or dropped. A patch returns before that. Three smaller pieces of work go with it:
+
+- the metadata for LangSmith, collected from the settings for each run, is made only when there is a tracer to read it;
+- adding an empty list of tags does not copy the tags;
+- metadata that is not given is not merged.
+
+Original and patched code gave the same managers, down to which handlers are the same object, for 40,000 random combinations of handlers, tracers, managers, tags, metadata, hooks and environment in Node; 8,296 of them took the short way.
+
+Twenty rounds, two copies of each, alternating, pin cc4ea7b (not moved):
+
+| | Before | Without it |
+| --- | --- | --- |
+| Per answer, two copies | 1.93, 1.935 ms | 1.88, 1.89 ms |
+| Allocated per answer | 1,918 KB | 1,812 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.56 ms | 0.53 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 313 / 487 / 426 answers/s | 321 / 507 / 446 answers/s |
+
+Node gains less: 0.70 to 0.685 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.90, 1.88, 1.79 ms against 1.08, 1.12, 1.09 ms, 1.6 to 1.8 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
