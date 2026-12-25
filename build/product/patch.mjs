@@ -277,6 +277,81 @@ const isNoTracer = (handler) =>`,
 import { CallbackManager } from "../callbacks/manager.js";
 `,
   },
+  {
+    // LangGraph prepared a full copy of the settings for each of its own small steps, which write to a channel and use nothing but the send function.
+    // Such a step gets the settings as they came. Steps that run code of the user keep the full preparation
+    file: "@langchain/langgraph/dist/utils.js",
+    from: `import { ensureLangGraphConfig } from "./pregel/utils/config.js";
+`,
+    to: `import { ensureLangGraphConfig } from "./pregel/utils/config.js";
+import { CONFIG_KEY_SEND } from "./constants.js";
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/utils.js",
+    from: `		this.bindContext = fields.bindContext ?? this.bindContext;
+`,
+    to: `		this.bindContext = fields.bindContext ?? this.bindContext;
+		this.usesOnlySend = fields.usesOnlySend === true;
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/utils.js",
+    from: `		let returnValue;
+		const config = ensureLangGraphConfig(options);
+`,
+    to: `		let returnValue;
+		if (this.usesOnlySend && !this.trace && !this.bindContext && typeof options?.configurable?.[CONFIG_KEY_SEND] === "function") {
+			returnValue = await this.func(input, options);
+			if (!this.recurse || !Runnable.isRunnable(returnValue)) return returnValue;
+			const mergedConfig = mergeConfigs(this.config, ensureLangGraphConfig(options));
+			return await AsyncLocalStorageProviderSingleton.runWithConfig(mergedConfig, async () => returnValue.invoke(input, mergedConfig));
+		}
+		const config = ensureLangGraphConfig(options);
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/write.js",
+    from: `		this.writes = writes;
+`,
+    to: `		this.writes = writes;
+		this.usesOnlySend = this.constructor === ChannelWrite && writes.every((write) => write.mapper === void 0 || write.mapper.usesOnlySend === true);
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/graph/graph.js",
+    from: `			name: "<branch_run>",
+			trace: false,
+			bindContext: false,
+`,
+    to: `			name: "<branch_run>",
+			trace: false,
+			bindContext: false,
+			usesOnlySend: !reader && this.path.usesOnlySend === true,
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/graph/state.js",
+    from: `				trace: false,
+				recurse: false,
+				bindContext: false
+`,
+    to: `				trace: false,
+				recurse: false,
+				bindContext: false,
+				usesOnlySend: true
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/graph/state.js",
+    from: `		bindContext: false,
+		name: "<control_branch>"
+`,
+    to: `		bindContext: false,
+		usesOnlySend: true,
+		name: "<control_branch>"
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
