@@ -410,15 +410,21 @@ The library cannot set this, only the application: `Bielu.LangChain.ApiService` 
 
 This changes the JavaScript, not the compiler. Node gains from the same patch: 1.42, 1.42, 1.40 ms became 1.37, 1.34, 1.35 ms. `run.sh` compares with LangChain as published: 3.58 ms against 1.34 ms, 2.7 times.
 
-**What a compiler that knows the types could save.** `copy` and `addMetadata` were written by hand in C# as such a compiler could emit them at best: properties by their place, objects from a template, direct calls, no checks of types. A probe, not correct in general; 8 rounds:
+### A compiler that knows the types: not worth it
+
+`copy` and `addMetadata` were written by hand in C# as a compiler that knows the types could emit them: properties by their place, objects from a template, direct calls. A probe, not for the product. Two versions: without any check, and with the checks that a correct compiler has to make (the name at each place, no accessor, the type of each object and array, prototypes not changed). Both sides make the metadata once, as the patch above does, so only the use of types differs. Ten rounds, alternating, the same files for all:
 
 | | Per answer |
 | --- | --- |
-| Compiled as published, two copies | 3.705, 3.63 ms |
-| By hand, properties by name | 3.57 ms |
-| By hand, as above with places and templates, two copies | 3.465, 3.42 ms |
+| Compiled, two copies | 3.85, 3.80 ms |
+| By hand, with checks, two copies | 3.785, 3.775 ms |
+| By hand, without checks | 3.765 ms |
 
-Both versions by hand make the metadata once, as the patch does. That is about 0.10 ms of the 0.22 ms; about 0.12 ms is from the types. These two functions take 0.26 ms more than in Node, so knowing the types could close about half of that, at best.
+About 0.045 ms less with checks and 0.06 ms without, not more than the two copies of the baseline differ. The rule set before was: 0.13 ms or more is worth a prototype of such a compiler, 0.07 ms or less is not. So it is not started.
+
+A first test had given 0.22 ms (3.705, 3.63 to 3.465, 3.42 ms, 8 rounds). Its baseline was `copy` as published, so most of that was the better algorithm, which the patch now has.
+
+What these two functions can show is limited: with the patch they take little time. But the rest of the profile is flat, the largest gap to Node of one function is 0.08 ms, so no other function would show more.
 
 ### The GC: DATAS
 
