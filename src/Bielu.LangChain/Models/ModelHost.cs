@@ -12,7 +12,7 @@ internal static class ModelHost
     public static object[] Functions(this ChatModel model, ChainCall call) => model.Client is null ? [NotCalled, NotCalled] :
     [
         (Func<string, Task<string>>)(payload => call.RunAsync(() => AnswerAsync(model, payload, call.Token))),
-        (Func<string, Action<string>, Task>)((payload, onChunk) => call.RunAsync(() => StreamAsync(model, payload, onChunk, call.Token))),
+        (Func<string, Action<string, bool>, Task>)((payload, onChunk) => call.RunAsync(() => StreamAsync(model, payload, onChunk, call.Token))),
     ];
 
     /// <summary>Stands in for the functions of a provider's model, which LangChain.js asks itself.</summary>
@@ -24,11 +24,13 @@ internal static class ModelHost
         return JsonSerializer.Serialize(reply, LangChainRuntime.Json);
     }
 
-    private static async Task<bool> StreamAsync(ChatModel model, string payload, Action<string> onChunk, CancellationToken cancellationToken)
+    private static async Task<bool> StreamAsync(ChatModel model, string payload, Action<string, bool> onChunk, CancellationToken cancellationToken)
     {
         await foreach (var piece in model.Client!.StreamAsync(ToRequest(payload, model), cancellationToken).ConfigureAwait(false))
         {
-            if (piece.Text.Length > 0 || piece.ToolCalls.Count > 0) onChunk(JsonSerializer.Serialize(piece, LangChainRuntime.Json));
+            // Most pieces are only text, which needs no JSON
+            if (piece.ToolCalls.Count > 0) onChunk(JsonSerializer.Serialize(piece, LangChainRuntime.Json), false);
+            else if (piece.Text.Length > 0) onChunk(piece.Text, true);
         }
 
         return true;

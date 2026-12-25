@@ -542,6 +542,21 @@ Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
 
 Node gains too, with all patches of the product build: 0.945 to 0.91 ms (4 runs). `run.sh`, three runs: 2.52, 2.56, 2.52 ms against 1.09, 1.08, 1.06 ms, 2.3 to 2.4 times. The profile of the sampler showed 0.05 ms for the exceptions and they cost 0.1: it does not see all of the unwinding.
 
+### Text crosses the boundary without JSON
+
+Each piece of text that a model streams crossed the boundary between C# and JavaScript twice as JSON: from the client in C# to LangChain, and from LangChain back to the caller. Both sides wrote it and read it again. Now both callbacks have a second argument that says that the piece is plain text, and such a piece goes over as it is. Tool calls, results of tools and all other values are JSON as before.
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | Text as it is |
+| --- | --- | --- |
+| Per answer, two copies | 2.56, 2.575 ms | 2.465, 2.45 ms |
+| Allocated per answer | 2,639 KB | 2,538 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.75 ms | 0.72 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 259 / 380 / 338 answers/s | 272 / 396 / 350 answers/s |
+
+Node does not gain: 0.91 and 0.90 ms (4 runs, with all patches of the product build). `run.sh`, three runs: 2.38, 2.48, 2.41 ms against 1.10, 1.07, 1.04 ms, 2.2 to 2.3 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.

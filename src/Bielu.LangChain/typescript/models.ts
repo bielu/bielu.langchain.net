@@ -77,7 +77,7 @@ export class HostChatModel extends BaseChatModel {
     };
     this.streamHost(
       payload,
-      piece => { received.push(JSON.parse(piece)); signal(); },
+      (piece, isText) => { received.push(isText ? { text: piece, toolCalls: [] } : JSON.parse(piece)); signal(); },
       () => { finished = true; signal(); },
       id => { failure = id; finished = true; signal(); },
     );

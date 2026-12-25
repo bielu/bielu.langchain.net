@@ -44,8 +44,8 @@ internal sealed class JavaScriptThread : IDisposable
 
     /// <summary>
     /// Calls an export of the facade; the task has its result as a string. An argument is a string, or a function JavaScript can call:
-    /// <c>Action&lt;string&gt;</c> at once, <c>Func&lt;string, Task&lt;string&gt;&gt;</c> as a promise, and
-    /// <c>Func&lt;string, Action&lt;string&gt;, Task&gt;</c> as a stream. JavaScript sees the message of an exception, nothing else.
+    /// <c>Action&lt;string, bool&gt;</c> at once, <c>Func&lt;string, Task&lt;string&gt;&gt;</c> as a promise, and
+    /// <c>Func&lt;string, Action&lt;string, bool&gt;, Task&gt;</c> as a stream. The bool says that the string is plain text, not JSON. JavaScript sees the message of an exception, nothing else.
     /// <paramref name="providers"/> are the DLLs of provider packages the call needs, loaded and initialised the first time.
     /// </summary>
     public Task<string> CallAsync(string export, object[] arguments, string[] providers)
@@ -104,9 +104,9 @@ internal sealed class JavaScriptThread : IDisposable
     private JSValue ToJavaScript(object argument) => argument switch
     {
         string text => JSValue.FromString(text),
-        Action<string> action => JSValue.FromObject(new JSNativeFunction((_, args) =>
+        Action<string, bool> action => JSValue.FromObject(new JSNativeFunction((_, args) =>
         {
-            action(args[0].ToStringJS());
+            action(args[0].ToStringJS(), args.Length > 1 && args[1].ToBoolean());
             return JSValue.Undefined;
         }, "callback", 1)),
         Func<string, Task<string>> answer => JSValue.FromObject(new JSNativeFunction((_, args) =>
@@ -115,11 +115,12 @@ internal sealed class JavaScriptThread : IDisposable
             Settle(() => answer(args[0].ToStringJS()), task => ((Task<string>)task).Result, args[1], args[2]);
             return JSValue.Undefined;
         }, "host", 3)),
-        Func<string, Action<string>, Task> stream => JSValue.FromObject(new JSNativeFunction((_, args) =>
+        Func<string, Action<string, bool>, Task> stream => JSValue.FromObject(new JSNativeFunction((_, args) =>
         {
             // The JavaScript side passes (input, onChunk, done, fail)
             var input = args[0].ToStringJS();
-            Action<string> onChunk = piece => _work.Add(() => args[1].Call(JSValue.Undefined, [JSValue.FromString(piece)]));
+            Action<string, bool> onChunk = (piece, isText) =>
+                _work.Add(() => args[1].Call(JSValue.Undefined, [JSValue.FromString(piece), JSValue.FromBool(isText)]));
             Settle(() => Task.Run(() => stream(input, onChunk)), _ => null, args[2], args[3]);
             return JSValue.Undefined;
         }, "streamHost", 4)),
