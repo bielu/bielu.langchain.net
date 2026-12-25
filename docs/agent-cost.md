@@ -723,6 +723,30 @@ Another program used the processor during the last three of the twenty rounds; t
 
 Node gains too: 0.61 to 0.57 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.64, 1.67, 1.76 ms against 0.98, 1.00, 0.96 ms, 1.7 to 1.8 times.
 
+### Less work for each step of a graph
+
+Four small savings in LangGraph, each too small to prove alone, measured together:
+
+- The id of a checkpoint (a version 6 UUID) was made as the bytes of version 1, put in another order in new bytes, and written as text. A patch writes the text at once.
+- The tasks of a step were sorted with a key made for each. A step with one task has nothing to sort.
+- Each task made a new `RunnableSequence` of the same node and writers. It is now kept while the node, its writers and its trace policy stay the same.
+- `messagesStateReducer` made a map and two sets of ids to merge messages. One new message, the usual case, needs none of them.
+
+60,000 ids are the same as before apart from their random digits, in Node and compiled. 2,500 random graphs give the same results, errors, events and order in Node, and 60,000 random merges of messages, with removals, duplicate ids and errors, give the same lists.
+
+Twenty rounds, two copies of each, alternating, pin cc4ea7b (not moved):
+
+| | Before | With the four savings |
+| --- | --- | --- |
+| Per answer, two copies | 1.62, 1.615 ms | 1.59, 1.58 ms |
+| Allocated per answer | 1,358 KB | 1,312 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.46 ms | 0.44 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 351 / 629 / 540 answers/s | 353 / 627 / 551 answers/s |
+
+Over HTTP the difference is within the noise. The first of the four was also measured alone, twice, but a game used the processor each time (1.74, 1.73 to 1.725, 1.72 ms, and 1.755, 1.77 to 1.745, 1.755 ms), so those runs do not count.
+
+With all patches of the product build, Node took 0.60 to 0.75 ms before and 0.61 to 0.75 ms after (4 runs each), too noisy to show a difference. `run.sh`, which gives Node LangChain as published, three runs: 1.56, 1.56, 1.51 ms against 0.97, 0.98, 1.21 ms, about 1.6 times by the medians.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
