@@ -8,3 +8,9 @@ A file here must do what the original does, only faster once compiled. Each says
 | File | Instead of | Gain |
 | --- | --- | --- |
 | `@langchain/core/dist/utils/uuid/sha1.js` | SHA-1 in JavaScript | about 9% of an answer of an agent |
+
+Where only a few lines change, [`patch.mjs`](../patch.mjs) changes them in the package's own file. The build stops when it does not find them.
+
+| Patch | What it does | Gain |
+| --- | --- | --- |
+| `CallbackManager.copy` in `@langchain/core/dist/callbacks/manager.js` | Makes the metadata of the copy once, not again for every key | 2.4% of an answer of an agent |
