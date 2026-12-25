@@ -245,6 +245,15 @@ Each against two copies of the build at pin 431bdea with our ReadableStream, alt
 
 Where the allocations come from, from a trace of the runtime's allocation ticks with their stacks (`dotnet-trace`, `Microsoft-Windows-DotNETRuntime:0x1:5`): arrays of values 26%, arrays of property entries 15% (a fifth of those from the spreads of `CallbackManager.addMetadata`), arrays 6%, functions 5%, property maps 4.5%, objects 4%, promises 4%. The misses of the first-level data cache fall for 14% in the lookups of methods (`GetMethod`, `Find`, `TryGetOther`, `GetByStringKey`, `FindIndexed`) and for about 10% in the runtime's native allocation code.
 
+### The arguments object of a strict function (item 133)
+
+eventemitter3's `emit` reads `arguments.length` and `arguments[i]` on every event, and every call made a whole object for them. Item 133 keeps the array until something treats the object as another. Twenty rounds, two copies of each, alternating:
+
+| | Per answer | Allocated | Instructions |
+| --- | --- | --- | --- |
+| Pin 431bdea | 4.35, 4.35 ms | 3,954 KB | 21.0M |
+| Pin a1e6905 (item 133) | 4.30, 4.30 ms | 3,880 KB | 20.5M |
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
