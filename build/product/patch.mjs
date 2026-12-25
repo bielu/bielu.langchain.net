@@ -80,6 +80,30 @@ import { isTracingEnabled } from "../../utils/callbacks.js";
 import { _getConfigureHooks } from "./context.js";
 `,
   },
+  {
+    // LangGraph names each task with a version 5 UUID: a SHA-1 of a namespace, itself a UUID, and a text. The way there, over arrays
+    // of bytes, cost more than the hash. node:crypto takes both as text. Another namespace, or a text with surrogates, goes the old way.
+    file: "@langchain/langgraph-checkpoint/dist/id.js",
+    from: `function uuid5(name, namespace) {
+`,
+    to: `const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SURROGATE = /[\\ud800-\\udfff]/;
+function uuid5(name, namespace) {
+	if (typeof name === "string" && typeof namespace === "string" && UUID.test(namespace) && !SURROGATE.test(name)) {
+		const hash = createHash("sha1").update(namespace.replaceAll("-", ""), "hex").update(name).digest("hex");
+		const variant = "89ab"[parseInt(hash[16], 16) & 3];
+		return \`\${hash.slice(0, 8)}-\${hash.slice(8, 12)}-5\${hash.slice(13, 16)}-\${variant}\${hash.slice(17, 20)}-\${hash.slice(20, 32)}\`;
+	}
+`,
+  },
+  {
+    file: "@langchain/langgraph-checkpoint/dist/id.js",
+    from: `import { v5, v6 } from "@langchain/core/utils/uuid";
+`,
+    to: `import { v5, v6 } from "@langchain/core/utils/uuid";
+import { createHash } from "node:crypto";
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object

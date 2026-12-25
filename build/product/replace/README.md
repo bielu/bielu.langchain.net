@@ -16,3 +16,4 @@ Where only a few lines change, [`patch.mjs`](../patch.mjs) changes them in the p
 | `CallbackManager.copy` in `@langchain/core/dist/callbacks/manager.js` | Makes the metadata of the copy once, not again for every key | 2.4% of an answer of an agent |
 | `runWithConfig` in `@langchain/core/dist/singletons/async_local_storage/index.js` | Makes no callback manager when tracing is off and no handler is a LangSmith tracer: the manager was only asked for one | 3.5 to 5%, with the next |
 | `RunTree` in `langsmith/lib/run_trees.mjs` | Sets its 31 fields to undefined without a descriptor for each | |
+| `uuid5` in `@langchain/langgraph-checkpoint/dist/id.js` | Gives the namespace and the text to `node:crypto` as they are, not through arrays of bytes | 2% |
