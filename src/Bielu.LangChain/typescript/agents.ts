@@ -34,21 +34,33 @@ class AgentRunnable extends Runnable<any, any> {
     return await this.agent.invoke({ messages: conversation(input) });
   }
 
-  async *_streamIterator(input: any): AsyncGenerator<any> {
-    const queue: any[] = [];
-    let next = 0;
-    let finished = false;
-    let failed = false;
-    let failure: unknown;
-    let wake: (() => void) | undefined;
-    const signal = () => {
-      const resume = wake;
-      wake = undefined;
-      if (resume) resume();
-    };
-    const push = (message: any) => { queue.push(message); signal(); };
+  /**
+   * Runs the agent and calls each with every message at the moment it is made. C# takes the messages this way: a stream
+   * would carry each of them through a queue, two generators and a ReadableStream to the same function.
+   * When each throws, no more messages come and the promise is rejected with that error.
+   */
+  streamTo(input: any, each: (message: any) => void): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      let open = true;
+      const push = (message: any) => {
+        if (!open) return;
+        try {
+          each(message);
+        } catch (error) {
+          open = false;
+          reject(error);
+        }
+      };
+      this.agent.invoke({ messages: conversation(input) }, { callbacks: [this.handler(push)] }).then(
+        () => { open = false; resolve(); },
+        (error: unknown) => { open = false; reject(error); },
+      );
+    });
+  }
+
+  private handler(push: (message: any) => void): any {
     // Made a real handler here, once: LangChain would wrap a plain object again for each step and each piece of a stream
-    const handler = BaseCallbackHandler.fromMethods({
+    return BaseCallbackHandler.fromMethods({
       // Tells the model to hand over its tokens as they come; see HostChatModel
       bielu_stream: true,
       // Tells a model of a provider package the same. Not the model in C#, which then would put its message together from chunks
@@ -71,7 +83,22 @@ class AgentRunnable extends Runnable<any, any> {
       },
       handleToolEnd: (output: any) => { if (output && output.type === "tool") push(output); },
     } as any);
-    this.agent.invoke({ messages: conversation(input) }, { callbacks: [handler] }).then(
+  }
+
+  /** For an agent that is a step of a chain */
+  async *_streamIterator(input: any): AsyncGenerator<any> {
+    const queue: any[] = [];
+    let next = 0;
+    let finished = false;
+    let failed = false;
+    let failure: unknown;
+    let wake: (() => void) | undefined;
+    const signal = () => {
+      const resume = wake;
+      wake = undefined;
+      if (resume) resume();
+    };
+    this.streamTo(input, message => { queue.push(message); signal(); }).then(
       () => { finished = true; signal(); },
       (error: unknown) => { failure = error; failed = true; finished = true; signal(); },
     );
