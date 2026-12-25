@@ -522,6 +522,26 @@ Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
 
 Node does not gain from this one: 0.98 ms with and without it (4 runs, with all patches of the product build). `run.sh`, three runs: 2.65, 2.65, 2.72 ms against 1.08, 1.10, 1.08 ms, 2.4 to 2.5 times.
 
+### No exceptions for what is expected
+
+An exception costs far more in .NET than in Node. An answer threw two kinds that its own code then caught or dropped, and patches of the product build avoid them:
+
+- `fromAsyncGenerator` of `@langchain/core` closed a stream at its end and then still gave it an item. That threw each time, and the stream dropped the error, because it was closed. Now it returns after it closed.
+- LangGraph read the channels of untracked values also when they were empty, and caught the exception. The agent has such channels, and reads them for each step. Now an empty one is skipped before it is read. Subclasses with a `get` of their own go the old way.
+
+The patched and the original code did the same in 20,600 random cases in Node, 8,620 of them with errors: channels of four kinds, and streams that end, fail, are cancelled or are read ahead.
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | Without the exceptions |
+| --- | --- | --- |
+| Per answer, two copies | 2.67, 2.685 ms | 2.58, 2.56 ms |
+| Allocated per answer | 2,658 KB | 2,639 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.775 ms | 0.75 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 252 / 359 / 324 answers/s | 262 / 377 / 333 answers/s |
+
+Node gains too, with all patches of the product build: 0.945 to 0.91 ms (4 runs). `run.sh`, three runs: 2.52, 2.56, 2.52 ms against 1.09, 1.08, 1.06 ms, 2.3 to 2.4 times. The profile of the sampler showed 0.05 ms for the exceptions and they cost 0.1: it does not see all of the unwinding.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.

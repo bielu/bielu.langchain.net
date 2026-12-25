@@ -104,6 +104,71 @@ function uuid5(name, namespace) {
 import { createHash } from "node:crypto";
 `,
   },
+  {
+    // An exception costs far more in .NET than in Node, so expected ones are avoided. At its end the stream was closed and then still given
+    // an item. That always threw, and the stream dropped the error: it is closed by then, as pull only runs when nothing waits in it.
+    file: "@langchain/core/dist/utils/stream.js",
+    from: `				if (done) controller.close();
+				controller.enqueue(value);
+`,
+    to: `				if (done) {
+					controller.close();
+					return;
+				}
+				controller.enqueue(value);
+`,
+  },
+  {
+    // LangGraph read empty channels of untracked values (the agent has some), and caught the exception. They are skipped before the read.
+    file: "@langchain/langgraph/dist/pregel/io.js",
+    from: `function readChannel(channels, chan, catchErrors = true, returnException = false) {
+`,
+    to: `const MISSING = Symbol.for("langgraph.channel.missing");
+/** Whether get() of the channel would throw an EmptyChannelError; only known for untracked values */
+function isEmptyUntracked(channels, chan) {
+	const channel = channels[chan];
+	return channel?.lc_graph_name === "UntrackedValue" && channel._value === MISSING && channel.get === UntrackedValueChannel.prototype.get;
+}
+function readChannel(channels, chan, catchErrors = true, returnException = false) {
+	if (catchErrors && !returnException && isEmptyUntracked(channels, chan)) return null;
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/io.js",
+    from: `		for (const k of select) try {
+`,
+    to: `		for (const k of select) if (skipEmpty && isEmptyUntracked(channels, k)) continue;
+		else try {
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/io.js",
+    from: `import { isXXH3 } from "../hash.js";
+`,
+    to: `import { isXXH3 } from "../hash.js";
+import { UntrackedValueChannel } from "../channels/untracked_value.js";
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/io.js",
+    from: `export { mapCommand, `,
+    to: `export { isEmptyUntracked, mapCommand, `,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `		else if (chan in channels) try {
+`,
+    to: `		else if (isEmptyUntracked(channels, chan)) continue;
+		else if (chan in channels) try {
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `import { readChannel, readChannels } from "./io.js";
+`,
+    to: `import { isEmptyUntracked, readChannel, readChannels } from "./io.js";
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object

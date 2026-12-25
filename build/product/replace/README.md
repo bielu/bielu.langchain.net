@@ -17,3 +17,5 @@ Where only a few lines change, [`patch.mjs`](../patch.mjs) changes them in the p
 | `runWithConfig` in `@langchain/core/dist/singletons/async_local_storage/index.js` | Makes no callback manager when tracing is off and no handler is a LangSmith tracer: the manager was only asked for one | 3.5 to 5%, with the next |
 | `RunTree` in `langsmith/lib/run_trees.mjs` | Sets its 31 fields to undefined without a descriptor for each | |
 | `uuid5` in `@langchain/langgraph-checkpoint/dist/id.js` | Gives the namespace and the text to `node:crypto` as they are, not through arrays of bytes | 2% |
+| `fromAsyncGenerator` in `@langchain/core/dist/utils/stream.js` | Does not give an item to the stream it has just closed, which threw | 4%, with the next |
+| `readChannel`, `readChannels` and `_procInput` in `@langchain/langgraph/dist/pregel` | Skip an empty channel of untracked values, instead of an exception that is caught | |
