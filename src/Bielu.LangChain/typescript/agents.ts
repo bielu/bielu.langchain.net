@@ -51,6 +51,12 @@ class AgentRunnable extends Runnable<any, any> {
       bielu_stream: true,
       // Tells a model of a provider package the same. Not the model in C#, which then would put its message together from chunks
       lc_prefer_streaming: this.provider,
+      // Called at once, not through the queue of LangChain for handlers in the background: these only put a message in a list
+      awaitHandlers: true,
+      // No use for the events of the steps of the graph
+      ignoreChain: true,
+      ignoreRetriever: true,
+      ignoreCustomEvent: true,
       handleLLMNewToken: (token: string, _index?: unknown, _runId?: unknown, _parentRunId?: unknown, _tags?: unknown, fields?: any) => {
         // A provider may report the pieces of a tool call's arguments as tokens (Anthropic does); the call comes whole at the end
         if (fields?.chunk?.message?.tool_call_chunks?.length > 0) return;

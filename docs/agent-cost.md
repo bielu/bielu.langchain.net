@@ -473,6 +473,23 @@ Node gains from the patches too: with this one and that of `CallbackManager.copy
 
 The profile also shows what the time without a name is, 15% of an answer: the allocator of the runtime (8.6%), clearing new memory (5%) and reaching the data of the thread for it (2.4%). It is the price of 3 MB of garbage per answer, no separate thing to fix.
 
+### Streamed tokens straight to our handler
+
+The stream of an agent (`AgentRunnable` in `agents.ts`) gets its tokens from a callback handler. LangChain puts each event for a handler into a queue for handlers in the background, and the queue, its promises and the functions around them cost more than the handler, which only puts a message in a list. With `awaitHandlers` LangChain calls the handler at once; the stream handlers of LangGraph do the same. The handler also says now that it has no use for the events of the graph's steps (`ignoreChain`, `ignoreRetriever`, `ignoreCustomEvent`).
+
+Twenty rounds, two copies of each, alternating, pin fbc4a23 (not moved):
+
+| | Before | At once |
+| --- | --- | --- |
+| Per answer, two copies | 3.21, 3.205 ms | 2.93, 2.93 ms |
+| Allocated per answer | 3,023 KB | 2,817 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.90 ms | 0.84 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 221 / 306 / 274 answers/s | 241 / 336 / 307 answers/s |
+
+Node runs the same facade and gains too: 1.25 to 1.20 ms (4 runs). `run.sh`, three runs: 2.75, 2.78, 2.84 ms against 1.19, 1.20, 1.24 ms, 2.3 times.
+
+**Tried on top of it and dropped: less copying in `ensureLangGraphConfig`** of `@langchain/langgraph`. It copies the callback manager of the surrounding run, and then often merges that copy into another new one. A patch that copied only when nothing was merged gave the same result for 30,000 random configurations in Node, but 2.925, 2.92 ms against 2.93, 2.93 ms: 0.3%, below the 0.5% that a change must bring.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
