@@ -492,6 +492,25 @@ import { AsyncGeneratorWithSetup } from "@langchain/core/utils/stream";
 var Pregel = class extends PartialRunnable {
 `,
   },
+  {
+    // LangGraph names each checkpoint with a version 6 UUID: a time, the number of the step and random digits. It was made as the bytes
+    // of version 1, put in another order in new bytes, and written as text. This writes the text
+    file: "@langchain/langgraph-checkpoint/dist/id.js",
+    from: `	lastMsecs = msecs;
+	return v6({
+`,
+    to: `	lastMsecs = msecs;
+	if (typeof clockseq === "number") {
+		// The arithmetic of v1.js and the layout of version 6: 28 high and 32 low bits of the time, from the highest to the lowest
+		const time = msecs + 122192928e5;
+		const high = (time / 4294967296 * 1e4 & 0xfffffff).toString(16).padStart(7, "0");
+		const low = (((time & 0xfffffff) * 1e4 + lastNsecs) % 4294967296).toString(16).padStart(8, "0");
+		const sequence = (((clockseq >>> 8 | 128) & 255) << 8 | clockseq & 255).toString(16);
+		return \`\${high}\${low.slice(0, 1)}-\${low.slice(1, 5)}-6\${low.slice(5)}-\${sequence}-\${crypto.randomUUID().slice(24)}\`;
+	}
+	return v6({
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
