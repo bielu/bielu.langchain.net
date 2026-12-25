@@ -22,3 +22,4 @@ Where only a few lines change, [`patch.mjs`](../patch.mjs) changes them in the p
 | `runWithConfig` again, and the copy of a `RunTree` in `langsmith/lib/run_trees.mjs` | Without a tracer, keeps the settings in a placeholder that becomes a whole `RunTree` only when more of it is used | 5% |
 | `RunnableSequence.invoke` in `@langchain/core/dist/runnables/base.js` | Does not describe itself as JSON for the event of its start when every handler ignores such events | 3% |
 | `RunnableCallable.invoke` in `@langchain/langgraph/dist/utils.js`, and the marks in `pregel/write.js`, `graph/graph.js` and `graph/state.js` | LangGraph's own steps that use only the send function get the settings as they came, without a copy | 7% |
+| `RunnableSequence.invoke` again, and `_localRead` in `@langchain/langgraph/dist/pregel/algo.js` | No callback manager and settings for steps that use only the send function; no throwaway checkpoint to read the state for a branch | 3% |

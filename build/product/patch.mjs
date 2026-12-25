@@ -352,6 +352,57 @@ import { CONFIG_KEY_SEND } from "./constants.js";
 		name: "<control_branch>"
 `,
   },
+  {
+    // For a step of LangGraph that uses only the send function (see usesOnlySend above) a sequence made a callback manager and settings of
+    // its own, which such a step does not look at. A runnable as the value is run with the settings of the step, so that one gets them
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `var RunnableSequence = class RunnableSequence extends Runnable {
+`,
+    to: `const usesOnlySend = (step, config, input) => step.usesOnlySend === true && !step.trace && !step.bindContext && typeof config.configurable?.__pregel_send === "function" && !Runnable.isRunnable(input);
+var RunnableSequence = class RunnableSequence extends Runnable {
+`,
+  },
+  {
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `				const promise = initialSteps[i].invoke(nextStepInput, patchConfig(config, { callbacks: runManager?.getChild(this.omitSequenceTags ? void 0 : \`seq:step:\${i + 1}\`) }));
+				nextStepInput = await raceWithSignal(promise, config.signal);
+`,
+    to: `				const promise = initialSteps[i].invoke(nextStepInput, usesOnlySend(initialSteps[i], config, nextStepInput) ? config : patchConfig(config, { callbacks: runManager?.getChild(this.omitSequenceTags ? void 0 : \`seq:step:\${i + 1}\`) }));
+				nextStepInput = await raceWithSignal(promise, config.signal);
+`,
+  },
+  {
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `			finalOutput = await this.last.invoke(nextStepInput, patchConfig(config, { callbacks: runManager?.getChild(this.omitSequenceTags ? void 0 : \`seq:step:\${this.steps.length}\`) }));
+`,
+    to: `			finalOutput = await this.last.invoke(nextStepInput, usesOnlySend(this.last, config, nextStepInput) ? config : patchConfig(config, { callbacks: runManager?.getChild(this.omitSequenceTags ? void 0 : \`seq:step:\${this.steps.length}\`) }));
+`,
+  },
+  {
+    // The state that a branch reads after the writes of its node was read from a whole checkpoint made for it, with an id, a time and copies of
+    // all versions. The channels need only their values from it, and without getNextVersion the versions are not used
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `		const newCheckpoint = createCheckpoint(checkpoint, localChannels, -1, { channelsToSnapshot });
+		const newChannels = emptyChannels(localChannels, newCheckpoint);
+		_applyWrites(copyCheckpoint(newCheckpoint), newChannels, [task], void 0, void 0);
+`,
+    to: `		let newChannels;
+		if (Object.values(localChannels).some(isDeltaChannel)) {
+			const newCheckpoint = createCheckpoint(checkpoint, localChannels, -1, { channelsToSnapshot });
+			newChannels = emptyChannels(localChannels, newCheckpoint);
+			_applyWrites(copyCheckpoint(newCheckpoint), newChannels, [task], void 0, void 0);
+		} else {
+			const channel_values = {};
+			for (const k of Object.keys(localChannels)) try {
+				channel_values[k] = localChannels[k].checkpoint();
+			} catch (error) {
+				if (error.name !== EmptyChannelError.unminifiable_name) throw error;
+			}
+			newChannels = emptyChannels(localChannels, { channel_values });
+			_applyWrites({ channel_versions: {}, versions_seen: {} }, newChannels, [task], void 0, void 0);
+		}
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
