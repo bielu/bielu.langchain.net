@@ -1099,6 +1099,28 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 
 Against Node with LangChain as published (`run.sh`, three runs): 0.78–0.79 ms against 0.63–0.65 ms, about 1.2 times. With one user over HTTP the runs before the change spread from 406 to 486 answers/s, so that difference says little.
 
+### Our own model and tools called without LangChain in between
+
+A call of the model went through `invoke`, `generatePrompt`, `generate` and `_generateUncached` before it reached `HostChatModel`, and a call of a tool through `invoke`, `call` and the function that `tool()` makes. They prepare settings, callbacks and results for others to see. Our own model and tools now skip them and go straight to C# when nobody is there to see it (`isUnobserved` in `unobserved.ts`): no callbacks in the options or in the run around it, no handler from the environment or a hook, and no timeout.
+
+The way through LangChain stays for all other cases, among them tools with a schema, a cache, and models of provider packages.
+
+Nothing differs in 1,500 conversations through the wrapper, with failing, slow and parallel tools, stops by the caller, chains and an extra handler, also not in the order of what C# is asked. The comparison ran ten times. One run differed in the order of one conversation, while three comparisons ran at once; the others did not. A first version did start parallel tools in another order when one of the calls had no id; now such a call takes the short way too.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies | 0.80, 0.80 ms | **0.73, 0.73 ms** |
+| Allocated per answer | 629 KB | 571 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.21 ms | 0.19 ms |
+| HTTP, 1 user, median of 3 | 493 answers/s | 511 answers/s |
+| HTTP, 10 users, median of 3 | 1,246 answers/s | 1,356 answers/s |
+| HTTP, 50 users, median of 3 | 1,038 answers/s | 1,197 answers/s |
+| Node with all patches, median of 4 | 0.225 ms | 0.20 ms |
+
+Against Node with LangChain as published (`run.sh`, three runs): 0.71–0.72 ms against 0.59–0.61 ms, about 1.2 times. Node runs the same wrapper, so this change makes it faster too: it took 0.63–0.65 ms before.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
