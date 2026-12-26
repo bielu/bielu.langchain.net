@@ -1220,6 +1220,172 @@ function parseCallbackConfigArg(arg) {
 		if (typeof this.content === "string" && !(this.response_metadata && ("output_version" in this.response_metadata || "model_provider" in this.response_metadata))) return this.content;
 `,
   },
+  {
+    // Without a handler, all that follows is for a manager that is not there, but the metadata for tracing was still collected
+    file: "@langchain/core/dist/callbacks/manager.js",
+    from: `		if (inheritableTags || localTags) {
+			if (callbackManager) {
+				callbackManager.addTags(inheritableTags ?? []);`,
+    to: `		if (callbackManager === void 0) return;
+		if (inheritableTags || localTags) {
+			if (callbackManager) {
+				callbackManager.addTags(inheritableTags ?? []);`,
+  },
+  {
+    // What patchConfig makes of settings that ensureConfig made in the same context: a copy
+    file: "@langchain/core/dist/runnables/config.js",
+    from: `function pickRunnableConfigKeys(config) {`,
+    to: `function copyOwnConfig(config) {
+	return {
+		tags: config.tags,
+		metadata: config.metadata,
+		recursionLimit: config.recursionLimit,
+		runId: void 0,
+		...config
+	};
+}
+function pickRunnableConfigKeys(config) {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/runnables/config.js",
+    from: `export { _getTracingInheritableMetadataFromConfig, ensureConfig,`,
+    to: `export { _getTracingInheritableMetadataFromConfig, copyOwnConfig, ensureConfig,`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `import { ensureConfig, getCallbackManagerForConfig,`,
+    to: `import { copyOwnConfig, ensureConfig, getCallbackManagerForConfig,`,
+  },
+  {
+    // Without callbacks a step gets a copy of the settings, which are complete already
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `				const promise = initialSteps[i].invoke(nextStepInput, usesOnlySend(initialSteps[i], config, nextStepInput) ? config : patchConfig(config,`,
+    to: `				const promise = initialSteps[i].invoke(nextStepInput, usesOnlySend(initialSteps[i], config, nextStepInput) ? config : runManager === void 0 ? copyOwnConfig(config) : patchConfig(config,`,
+  },
+  {
+    // The same for the last step
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `			finalOutput = await this.last.invoke(nextStepInput, usesOnlySend(this.last, config, nextStepInput) ? config : patchConfig(config,`,
+    to: `			finalOutput = await this.last.invoke(nextStepInput, usesOnlySend(this.last, config, nextStepInput) ? config : runManager === void 0 ? copyOwnConfig(config) : patchConfig(config,`,
+  },
+  {
+    // A store that is not there was a setting without a value, and settings with such a one are copied key by key
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `
+							tags: proc.tags,
+							store: extra.store ?? config.store
+`,
+    to: `
+							tags: proc.tags,
+							...storeOf(extra.store ?? config.store)
+`,
+  },
+  {
+    // A store that is not there was a setting without a value, and settings with such a one are copied key by key
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `
+								tags: proc.tags,
+								store: extra.store ?? config.store
+`,
+    to: `
+								tags: proc.tags,
+								...storeOf(extra.store ?? config.store)
+`,
+  },
+  {
+    // Used by the changes above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `function _prepareSingleTask(taskPath,`,
+    to: `const storeOf = (store) => store === void 0 ? void 0 : { store };
+function _prepareSingleTask(taskPath,`,
+  },
+  {
+    // Without a checkpointer nobody takes the writes as pairs: they went through a filter and two copies
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		let writesToSave = writesCopy;
+		if (this.hasUntrackedChannels) writesToSave =`,
+    to: `		let writesToSave = writesCopy;
+		const saves = this.checkpointer != null;
+		if (saves && this.hasUntrackedChannels) writesToSave =`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		this.checkpointPendingWrites = this.checkpointPendingWrites.filter((w) => w[0] !== taskId);
+		for (const [c, v] of writesToSave) this.checkpointPendingWrites.push([
+			taskId,
+			c,
+			v
+		]);`,
+    to: `		if (this.checkpointPendingWrites.length > 0) this.checkpointPendingWrites = this.checkpointPendingWrites.filter((w) => w[0] !== taskId);
+		for (const [c, v] of writesToSave) {
+			const untracked = !saves && this.hasUntrackedChannels;
+			if (untracked && this.channels[c]?.lc_graph_name === "UntrackedValue") continue;
+			this.checkpointPendingWrites.push([
+				taskId,
+				c,
+				untracked && c === "__pregel_tasks" && _isSend(v) ? sanitizeUntrackedValuesInSend(v, this.channels) : v
+			]);
+		}`,
+  },
+  {
+    // For invoke, which takes only the last state and the interrupts, when the run is over: a list in place of a ReadableStream
+    file: "@langchain/langgraph/dist/pregel/stream.js",
+    from: `var IterableReadableWritableStream = class`,
+    to: `var CollectedValues = class {
+	modes;
+	chunks = [];
+	lastValues = [];
+	closed = false;
+	constructor(modes) {
+		this.modes = modes;
+	}
+	push(chunk) {
+		if (!this.closed) this.chunks.push(chunk);
+	}
+	close() {
+		this.closed = true;
+	}
+	error() {
+		this.closed = true;
+	}
+};
+var IterableReadableWritableStream = class`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/stream.js",
+    from: `export { IterableReadableStreamWithAbortSignal,`,
+    to: `export { CollectedValues, IterableReadableStreamWithAbortSignal,`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `import { IterableReadableStreamWithAbortSignal,`,
+    to: `import { CollectedValues, IterableReadableStreamWithAbortSignal,`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `		const stream = new IterableReadableWritableStream({ modes: new Set(streamMode) });
+		if (reader === READ_BY_INVOKE && options.streamMode === "values" && streamModeSingle && streamMode.length === 1 && streamMode[0] === "values" && !streamSubgraphs && !("version" in options)) stream.lastValues = [];`,
+    to: `		const collected = reader === READ_BY_INVOKE && options.streamMode === "values" && streamModeSingle && streamMode.length === 1 && streamMode[0] === "values" && !streamSubgraphs && !("version" in options);
+		const stream = collected ? new CollectedValues(new Set(streamMode)) : new IterableReadableWritableStream({ modes: new Set(streamMode) });`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `			for await (const chunk of stream) {
+				if (chunk === void 0) throw new Error("Data structure error.");`,
+    to: `			if (collected) {
+				await runLoopPromise;
+				if (loopError) throw loopError;
+			}
+			for await (const chunk of collected ? stream.chunks : stream) {
+				if (chunk === void 0) throw new Error("Data structure error.");`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
