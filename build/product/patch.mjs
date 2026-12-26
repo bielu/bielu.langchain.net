@@ -579,6 +579,48 @@ var PregelNode = class PregelNode extends RunnableBinding {`,
 	}
 	const rightIds`,
   },
+  {
+    // The events with the writes of a task were made for every task, and dropped by _emit when nobody streams them, as in invoke
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `} else if (writes[0][0] !== "__error__") this._emit(gather`,
+    to: `} else if (writes[0][0] !== "__error__" && this.stream.modes.has("updates")) this._emit(gather`,
+  },
+  {
+    // The same for the events with the results of a task
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `			if (!cached) this._emit(gather`,
+    to: `			if (!cached && (this.stream.modes.has("tasks") || this.stream.modes.has("debug"))) this._emit(gather`,
+  },
+  {
+    // The values after a step come from a generator that never waits, so no async loop is needed to collect them
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `			const valuesOutput = await gatherIterator(prefixGenerator(mapOutputValues(this.outputKeys, writes, this.channels), "values"));`,
+    to: `			const valuesOutput = await gatherIteratorSync(prefixGenerator(mapOutputValues(this.outputKeys, writes, this.channels), "values"));`,
+  },
+  {
+    // Each run gets a version 7 UUID: the time, a counter and random digits. It was made as bytes and then written as text. This writes the text,
+    // and asks for random bytes for the counter only when the millisecond is a new one
+    file: "@langchain/core/dist/utils/uuid/v7.js",
+    from: `		const now = Date.now();
+		const rnds = rng();
+		updateV7State(_state, now, rnds);
+		bytes = v7Bytes(rnds, _state.msecs, _state.seq, buf, offset);
+`,
+    to: `		const now = Date.now();
+		if (!buf) {
+			if (_state.msecs === void 0 || now > _state.msecs) updateV7State(_state, now, rng());
+			else updateV7State(_state, now);
+			const { msecs, seq } = _state;
+			const time = msecs.toString(16).padStart(12, "0");
+			const random = crypto.randomUUID();
+			const middle = "0123456789abcdef"[seq >>> 2 & 15] + "0123456789abcdef"[(seq & 3) << 2 | parseInt(random[24], 16) & 3];
+			return \`\${time.slice(0, 8)}-\${time.slice(8)}-\${(28672 | seq >>> 20).toString(16)}-\${(32768 | seq >>> 6 & 16383).toString(16)}-\${middle}\${random.slice(26)}\`;
+		}
+		const rnds = rng();
+		updateV7State(_state, now, rnds);
+		bytes = v7Bytes(rnds, _state.msecs, _state.seq, buf, offset);
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
