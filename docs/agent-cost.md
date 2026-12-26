@@ -909,6 +909,8 @@ Over HTTP the difference is within the noise. A first version without the change
 
 Node with the same facade and patches: 0.43 to 0.415 ms (4 runs). `run.sh`, which gives Node LangChain as published, three runs: 1.20, 1.22, 1.19 ms against 0.96, 0.97, 0.97 ms, 1.2 times.
 
+Tried and dropped: callback managers made with their contents in one go, in `@langchain/core`. An answer copies 12 managers and makes 12 for what runs inside, each first empty and then filled. Made at once they gave the same results in 60,000 random sequences, and 17 KB less was allocated, but the time did not fall: 1.22, 1.22 ms against 1.21, 1.21 ms in a screen of three rounds. The full twenty rounds were not run. The profile showed a saving of 0.005 ms at most.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
