@@ -45,7 +45,8 @@ internal sealed class JavaScriptThread : IDisposable
     /// <summary>
     /// Calls an export of the facade; the task has its result as a string. An argument is a string, or a function JavaScript can call:
     /// <c>Action&lt;string, bool&gt;</c> at once, <c>Func&lt;string, Task&lt;string&gt;&gt;</c> as a promise, and
-    /// <c>Func&lt;string, Action&lt;string, bool&gt;, Task&gt;</c> as a stream. The bool says that the string is plain text, not JSON. JavaScript sees the message of an exception, nothing else.
+    /// <c>Func&lt;string, bool, Action&lt;string, bool&gt;, Task&lt;string?&gt;&gt;</c> as a stream. The bool of a piece says that it is plain text, not JSON; that of a
+    /// stream, that the function may give text to the caller itself and return it whole. JavaScript sees the message of an exception, nothing else.
     /// <paramref name="providers"/> are the DLLs of provider packages the call needs, loaded and initialised the first time.
     /// </summary>
     public Task<string> CallAsync(string export, object[] arguments, string[] providers)
@@ -115,15 +116,16 @@ internal sealed class JavaScriptThread : IDisposable
             Settle(() => answer(args[0].ToStringJS()), task => ((Task<string>)task).Result, args[1], args[2]);
             return JSValue.Undefined;
         }, "host", 3)),
-        Func<string, Action<string, bool>, Task> stream => JSValue.FromObject(new JSNativeFunction((_, args) =>
+        Func<string, bool, Action<string, bool>, Task<string?>> stream => JSValue.FromObject(new JSNativeFunction((_, args) =>
         {
-            // The JavaScript side passes (input, onChunk, done, fail)
+            // The JavaScript side passes (input, onChunk, done, fail, direct)
             var input = args[0].ToStringJS();
             Action<string, bool> onChunk = (piece, isText) =>
                 _work.Add(() => args[1].Call(JSValue.Undefined, [JSValue.FromString(piece), JSValue.FromBool(isText)]));
-            Settle(() => Task.Run(() => stream(input, onChunk)), _ => null, args[2], args[3]);
+            var direct = args.Length > 4 && args[4].ToBoolean();
+            Settle(() => Task.Run(() => stream(input, direct, onChunk)), task => ((Task<string?>)task).Result, args[2], args[3]);
             return JSValue.Undefined;
-        }, "streamHost", 4)),
+        }, "streamHost", 5)),
         _ => throw new ArgumentException($"JavaScript cannot be given a {argument.GetType()}", nameof(argument)),
     };
 

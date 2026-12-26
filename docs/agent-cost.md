@@ -789,6 +789,24 @@ Looked at in the profile and not built:
 - The checkpoint after each step when nothing stores it: LangGraph already leaves out the values of the channels then, and only small things are left.
 - Lookups of properties that miss the first entry of the inline cache: 0.16 ms per answer, but spread over 286 functions, of which the top 20 have a third.
 
+### Text goes straight from the model to the caller
+
+Each piece of text that a model in C# streams went to the JavaScript thread, through the callback handler and back to C#, where the caller reads it. JavaScript only added it to the text of the answer. When C# streams an agent, the pieces now go from the model to the caller at once, and JavaScript gets the whole text when the model is done. Tool calls, results of tools and all other messages go through JavaScript as before, and so does the text of an agent that is a step of a chain, of a model on its own, and of a model of a provider package. A piece with text and a tool call is split, so the order stays.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | Straight to the caller |
+| --- | --- | --- |
+| Per answer, two copies | 1.44, 1.43 ms | 1.41, 1.41 ms |
+| Allocated per answer | 1,255 KB | 1,227 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.405 ms | 0.40 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 385 / 707 / 600 answers/s | 376 / 699 / 602 answers/s |
+| The same, time to the first token, 10 / 50 users | 14 / 82 ms | 12 / 67 ms |
+
+The first token comes sooner when the JavaScript thread is busy. With one user and an instant model the API service answers about 2% fewer requests, in all three rounds; why was not looked into. With a model that takes 200 ms to begin and 15 ms per token, 50 and 100 users at once, nothing changes: 405 and 406 ms to the first token before and after. The JavaScript thread is not busy enough there for a piece to wait.
+
+`run.sh`, which gives Node LangChain as published, three runs: 1.42, 1.40, 1.43 ms against 0.95, 0.94, 0.93 ms, 1.5 times. Node still sends each piece through JavaScript there, as it has no other way. A service of Windows used about two cores for about a minute of the twenty rounds.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.

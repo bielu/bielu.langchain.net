@@ -38,8 +38,9 @@ class AgentRunnable extends Runnable<any, any> {
    * Runs the agent and calls each with every message at the moment it is made. C# takes the messages this way: a stream
    * would carry each of them through a queue, two generators and a ReadableStream to the same function.
    * When each throws, no more messages come and the promise is rejected with that error.
+   * With direct, each only passes messages on to the caller in C#, so a model in C# may give the caller its text without each.
    */
-  streamTo(input: any, each: (message: any) => void): Promise<void> {
+  streamTo(input: any, each: (message: any) => void, direct = false): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       let open = true;
       const push = (message: any) => {
@@ -51,18 +52,19 @@ class AgentRunnable extends Runnable<any, any> {
           reject(error);
         }
       };
-      this.agent.invoke({ messages: conversation(input) }, { callbacks: [this.handler(push)] }).then(
+      this.agent.invoke({ messages: conversation(input) }, { callbacks: [this.handler(push, direct)] }).then(
         () => { open = false; resolve(); },
         (error: unknown) => { open = false; reject(error); },
       );
     });
   }
 
-  private handler(push: (message: any) => void): any {
+  private handler(push: (message: any) => void, direct: boolean): any {
     // Made a real handler here, once: LangChain would wrap a plain object again for each step and each piece of a stream
     return BaseCallbackHandler.fromMethods({
       // Tells the model to hand over its tokens as they come; see HostChatModel
       bielu_stream: true,
+      bielu_direct: direct,
       // Tells a model of a provider package the same. Not the model in C#, which then would put its message together from chunks
       lc_prefer_streaming: this.provider,
       // Called at once, not through the queue of LangChain for handlers in the background: these only put a message in a list

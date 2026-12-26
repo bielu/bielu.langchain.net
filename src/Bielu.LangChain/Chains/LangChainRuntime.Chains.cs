@@ -45,8 +45,6 @@ public sealed partial class LangChainRuntime
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(chain);
-        using var call = new ChainCall(chain.Steps(), cancellationToken);
-        var json = JsonSerializer.Serialize(input, Json);
         var chunks = Channel.CreateUnbounded<TChunk>();
         Action<string, bool> onChunk = (chunk, isText) =>
         {
@@ -59,6 +57,8 @@ public sealed partial class LangChainRuntime
                 chunks.Writer.TryComplete(ex);
             }
         };
+        using var call = new ChainCall(chain.Steps(), cancellationToken) { OnText = text => onChunk(text, true) };
+        var json = JsonSerializer.Serialize(input, Json);
         var run = CallAsync("stream", call.Providers, [call.Spec, json, onChunk, .. call.Functions()]);
         _ = run.ContinueWith(
             finished => chunks.Writer.TryComplete(finished.IsFaulted ? finished.Exception!.GetBaseException() : call.Failure(finished.Result)),
