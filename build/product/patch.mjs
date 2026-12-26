@@ -882,6 +882,142 @@ function withStateMessageIds(value, ids) {
 			if (version > maxVersion) maxVersion = version;
 		} else maxVersion = maxChannelVersion(maxVersion, version);`,
   },
+  {
+    // invoke returns the last values of the graph. Those of each step went through a stream before, together with a note on its checkpoint that invoke drops
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `				generator: this._streamIterator(input, ownConfig),
+`,
+    to: `				generator: this._streamIterator(input, ownConfig, READ_BY_INVOKE),
+`,
+  },
+  {
+    // Used by the change above: such a stream keeps the last values, see _emitValuesWithCheckpointMeta
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `	async *_streamIterator(input, options) {
+`,
+    to: `	async *_streamIterator(input, options, reader) {
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `		const stream = new IterableReadableWritableStream({ modes: new Set(streamMode) });
+`,
+    to: `		const stream = new IterableReadableWritableStream({ modes: new Set(streamMode) });
+		if (reader === READ_BY_INVOKE && options.streamMode === "values" && streamModeSingle && streamMode.length === 1 && streamMode[0] === "values" && !streamSubgraphs && !("version" in options)) stream.lastValues = [];
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `					else yield payload;
+				}
+			}
+		} catch (e) {
+			await runManager?.handleChainError(loopError);
+`,
+    to: `					else yield payload;
+				}
+			}
+			if (stream.lastValues?.length === 1) yield stream.lastValues[0];
+		} catch (e) {
+			await runManager?.handleChainError(loopError);
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `	_emitValuesWithCheckpointMeta(entries) {
+`,
+    to: `	_emitValuesWithCheckpointMeta(entries) {
+		const { lastValues } = this.stream;
+		if (lastValues !== void 0 && entries.every(([mode, payload]) => mode === "values" && !isInterrupted(payload))) {
+			if (entries.length > 0) lastValues[0] = entries[entries.length - 1][1];
+			return;
+		}
+`,
+  },
+  {
+    // Schemas without a rule, which accept every value and return it as it is
+    file: "@langchain/langgraph/dist/constants.js",
+    from: `export { CACHE_NS_WRITES`,
+    to: `const ACCEPTS_ALL = /* @__PURE__ */ new WeakSet();
+export { ACCEPTS_ALL, CACHE_NS_WRITES`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/state/prebuilt/messages.js",
+    from: `import { z } from "zod/v4";
+`,
+    to: `import { ACCEPTS_ALL } from "../../constants.js";
+import { z } from "zod/v4";
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/state/prebuilt/messages.js",
+    from: `const messagesInputSchema = z.custom();
+`,
+    to: `const messagesInputSchema = z.custom();
+ACCEPTS_ALL.add(messagesValueSchema).add(messagesInputSchema);
+`,
+  },
+  {
+    // Used by the change above. An undefined value is left to the schema, because one has a default
+    file: "@langchain/langgraph/dist/state/schema.js",
+    from: `			if (schema) {
+				let validationResult = schema["~standard"].validate(value);
+`,
+    to: `			if (schema && !(value !== void 0 && ACCEPTS_ALL.has(schema))) {
+				let validationResult = schema["~standard"].validate(value);
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/state/schema.js",
+    from: `import { OVERWRITE, _getOverwriteValue } from "../constants.js";
+`,
+    to: `import { ACCEPTS_ALL, OVERWRITE, _getOverwriteValue } from "../constants.js";
+`,
+  },
+  {
+    // Used by a change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `_isSend, isCommand, isTaskOutput } from "../constants.js";
+`,
+    to: `_isSend, isCommand, isInterrupted, isTaskOutput } from "../constants.js";
+`,
+  },
+  {
+    // Ids of the same millisecond start with the same text, up to 64 of them
+    file: "@langchain/core/dist/utils/uuid/v7.js",
+    from: `const _state = {};
+`,
+    to: `const _state = {};
+let startMsecs;
+let startSeq;
+let start;
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/utils/uuid/v7.js",
+    from: `			const time = msecs.toString(16).padStart(12, "0");
+			const random = crypto.randomUUID();
+			const middle = "0123456789abcdef"[seq >>> 2 & 15] + "0123456789abcdef"[(seq & 3) << 2 | parseInt(random[24], 16) & 3];
+			return \`\${time.slice(0, 8)}-\${time.slice(8)}-\${(28672 | seq >>> 20).toString(16)}-\${(32768 | seq >>> 6 & 16383).toString(16)}-\${middle}\${random.slice(26)}\`;
+`,
+    to: `			if (msecs !== startMsecs || seq >>> 6 !== startSeq) {
+				const time = msecs.toString(16).padStart(12, "0");
+				start = \`\${time.slice(0, 8)}-\${time.slice(8)}-\${(28672 | seq >>> 20).toString(16)}-\${(32768 | seq >>> 6 & 16383).toString(16)}-\`;
+				startMsecs = msecs;
+				startSeq = seq >>> 6;
+			}
+			const random = crypto.randomUUID();
+			const digit = random.charCodeAt(24);
+			return start + "0123456789abcdef"[seq >>> 2 & 15] + "0123456789abcdef"[(seq & 3) << 2 | digit + (digit >>> 6) & 3] + random.slice(26);
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
