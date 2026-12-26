@@ -668,6 +668,80 @@ function readWritten(channels, task, select, updated) {
 }
 function _localRead(checkpoint, channels, task, select, fresh = false) {`,
   },
+  {
+    // Every node and step is raced with the abort signal of the run: an async function, a catch, a race of two promises and a finally around each. One promise does the same.
+    // An error or an abort still arrives after as many turns of the queue as before, because which of two errors comes first decides what the callbacks see
+    file: "@langchain/core/dist/utils/signal.js",
+    from: `async function raceWithSignal(promise, signal) {
+	if (signal === void 0) return promise;
+	let listener;
+	return Promise.race([promise.catch((err) => {
+		if (!signal?.aborted) throw err;
+		else return;
+	}), new Promise((_, reject) => {
+		listener = () => {
+			reject(getAbortSignalError(signal));
+		};
+		signal.addEventListener("abort", listener, { once: true });
+		if (signal.aborted) reject(getAbortSignalError(signal));
+	})]).finally(() => signal.removeEventListener("abort", listener));
+}`,
+    to: `/** Rejects after that many turns of the queue */
+function rejectLater(reject, error, turns) {
+	if (turns === 0) reject(error);
+	else Promise.resolve().then(() => rejectLater(reject, error, turns - 1));
+}
+async function raceWithNothing(promise) {
+	return promise;
+}
+function raceWithSignal(promise, signal) {
+	if (signal === void 0) return raceWithNothing(promise);
+	let aborted = false;
+	return new Promise((resolve, reject) => {
+		const listener = () => {
+			if (aborted) return;
+			aborted = true;
+			rejectLater(reject, getAbortSignalError(signal), 5);
+		};
+		signal.addEventListener("abort", listener, { once: true });
+		if (signal.aborted) {
+			signal.removeEventListener("abort", listener);
+			listener();
+		}
+		promise.then((value) => {
+			signal.removeEventListener("abort", listener);
+			if (!aborted) resolve(value);
+		}, (err) => {
+			signal.removeEventListener("abort", listener);
+			if (!signal.aborted) rejectLater(reject, err, 5);
+			else if (!aborted) resolve(void 0);
+		});
+	});
+}`,
+  },
+  {
+    // A node mostly writes one channel. Then the check of its output needs no set of keys, and no Promise.all over an array of promises
+    file: "@langchain/langgraph/dist/graph/state.js",
+    from: `				const schemaKeys = new Set(schemaDef.getChannelKeys());
+				return Promise.all(`,
+    to: `				if (updates.length === 1) {
+					const [k, v] = updates[0];
+					if (!schemaDef.getChannelKeys().includes(k)) return [[k, v]];
+					const parsed = await schemaDef.validateInput({ [k]: v });
+					return [[k, Object.prototype.hasOwnProperty.call(parsed, k) ? parsed[k] : v]];
+				}
+				const schemaKeys = new Set(schemaDef.getChannelKeys());
+				return Promise.all(`,
+  },
+  {
+    // Most schemas answer at once, so there is nothing to wait for
+    file: "@langchain/langgraph/dist/state/schema.js",
+    from: `			if (schema) {
+				const validationResult = await schema["~standard"].validate(value);`,
+    to: `			if (schema) {
+				let validationResult = schema["~standard"].validate(value);
+				if (typeof validationResult?.then === "function") validationResult = await validationResult;`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
