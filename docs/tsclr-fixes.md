@@ -1251,6 +1251,14 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 > An array pattern of only names, such as `[key, value]`, made a cursor object for each array it took apart. When the source is an array whose iterator nobody has replaced, the names now read its elements directly; patterns with defaults, nested patterns or a rest, and all other sources, keep the cursor. `JSArray` kept its elements in a `List`, an object of its own; they are now in the array. An array literal and the pairs of `Object.entries`, `Map` and `Set` keep the .NET array made for them instead of copying it. About 4.5% less time for an answer of an agent, and 141 KB less allocated.
 
+### 138. Numbers as text in another radix without a BigInteger for each digit
+
+- **Branch:** `feat/radix-without-bigint`
+- **Ready:** yes
+- **Test:** `test/e2e/number-to-radix.test.ts`; the compiler suite and all conformance packages are unchanged
+
+> `Number.prototype.toString` and `BigInt.prototype.toString` with a radix other than 10 divided a `BigInteger` once per digit, whatever the size of the number. Whole numbers of up to 64 bits now get their digits from plain 64-bit divisions; larger ones and the digits after the point are made as before. About 1.5% less time for an answer of an agent, whose ids are written this way.
+
 ### Seen, not fixed
 
 - A generator object made in a script that is not a module (outside strict mode) does not get the `prototype` of its function: `Object.getPrototypeOf(gen()) === gen.prototype` is false. Found while testing item 126; it was so before it too.
