@@ -1066,6 +1066,12 @@ Over HTTP there is no gain with one user (the difference is within the noise), a
 
 **A check that checked nothing.** For the two changes before this one, the 1,500 conversations through the wrapper ran with the new packages on both sides: the script was made for a change of the wrapper. Repeated with the packages of each side, from before those two changes to this one: nothing differs.
 
+### Finished tasks handed over by a call: no gain, dropped
+
+`PregelRunner` gets each finished task from an async generator. With a plain call instead, and the settings of a task copied once and not twice before it runs, three rounds with two copies gave 0.82, 0.83 ms before and 0.84, 0.83 ms after.
+
+It also changed behaviour, because a task is committed a few promise steps earlier. With parallel tasks of which one fails, another one is aborted that finished in time before (events differed in up to 10 of 2,500 random graphs). In 55 of 1,500 runs of agents the results or events differed, for example a callback handler saw a tool message with its id already set. So the generator stays.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
