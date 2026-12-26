@@ -825,6 +825,63 @@ function _prepareSingleTask(taskPath, `,
 			index.toString()
 		]), checkpoint.id);`,
   },
+  {
+    // Each write to a list of messages is searched for messages without an id, through closures and a second list.
+    // When all are messages that have one, as mostly, there is nothing to change
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `function withStateMessageIds(value, ids) {
+`,
+    to: `function hasMessageId(item) {
+	return BaseMessage.isInstance(item) && !!item.id;
+}
+function withStateMessageIds(value, ids) {
+	if (Array.isArray(value) ? value.every(hasMessageId) : hasMessageId(value)) return value;
+`,
+  },
+  {
+    // These settings are for the checkpointer only
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		const config = patchConfigurable(this.checkpointConfig, {
+			[CONFIG_KEY_CHECKPOINT_NS]: this.config.configurable?.checkpoint_ns ?? "",
+			[CONFIG_KEY_CHECKPOINT_ID]: this.checkpoint.id
+		});
+		if (this.durability !== "exit" && this.checkpointer != null) {
+`,
+    to: `		if (this.durability !== "exit" && this.checkpointer != null) {
+			const config = patchConfigurable(this.checkpointConfig, {
+				[CONFIG_KEY_CHECKPOINT_NS]: this.config.configurable?.checkpoint_ns ?? "",
+				[CONFIG_KEY_CHECKPOINT_ID]: this.checkpoint.id
+			});
+`,
+  },
+  {
+    // Without a checkpointer nobody sees the time of a checkpoint, so it keeps the first one
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `			id: exiting ? this.checkpoint.id : void 0,
+`,
+    to: `			id: exiting ? this.checkpoint.id : void 0,
+			ts: this.checkpointer == null ? this.checkpoint.ts : void 0,
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/channels/base.js",
+    from: `		id: options?.id ?? uuid6(step),
+		ts: (/* @__PURE__ */ new Date()).toISOString(),`,
+    to: `		id: options?.id ?? uuid6(step),
+		ts: options?.ts ?? (/* @__PURE__ */ new Date()).toISOString(),`,
+  },
+  {
+    // Versions are mostly numbers. The function for two of them takes any number of versions, as an array that it reduces with a closure
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `		if (maxVersion == null) maxVersion = channelVersions[chan];
+		else maxVersion = maxChannelVersion(maxVersion, channelVersions[chan]);`,
+    to: `		const version = channelVersions[chan];
+		if (maxVersion == null) maxVersion = version;
+		else if (typeof maxVersion === "number" && typeof version === "number") {
+			if (version > maxVersion) maxVersion = version;
+		} else maxVersion = maxChannelVersion(maxVersion, version);`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
