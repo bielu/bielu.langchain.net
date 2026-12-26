@@ -742,6 +742,30 @@ function raceWithSignal(promise, signal) {
 				let validationResult = schema["~standard"].validate(value);
 				if (typeof validationResult?.then === "function") validationResult = await validationResult;`,
   },
+  {
+    // Never waits, and everybody who calls it does, so it needs no promise. To await its value takes the same one turn of the queue
+    file: "@langchain/core/dist/runnables/config.js",
+    from: `async function getCallbackManagerForConfig(config) {`,
+    to: `function getCallbackManagerForConfig(config) {`,
+  },
+  {
+    // When every handler ignores chains, as the one that streams tokens does, the start of a run has nobody to tell
+    file: "@langchain/core/dist/callbacks/manager.js",
+    from: `		await Promise.all(this.handlers.map((handler) => {
+			if (handler.ignoreChain) return;
+			if (isBaseTracer(handler)) handler._createRunForChainStart(`,
+    to: `		if (this.handlers.some((handler) => !handler.ignoreChain)) await Promise.all(this.handlers.map((handler) => {
+			if (handler.ignoreChain) return;
+			if (isBaseTracer(handler)) handler._createRunForChainStart(`,
+  },
+  {
+    // The same for the end of a run
+    file: "@langchain/core/dist/callbacks/manager.js",
+    from: `	async handleChainEnd(output, _runId, _parentRunId, _tags, kwargs) {
+		await Promise.all(`,
+    to: `	async handleChainEnd(output, _runId, _parentRunId, _tags, kwargs) {
+		if (this.handlers.some((handler) => !handler.ignoreChain)) await Promise.all(`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
