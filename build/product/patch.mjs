@@ -621,6 +621,53 @@ var PregelNode = class PregelNode extends RunnableBinding {`,
 		bytes = v7Bytes(rnds, _state.msecs, _state.seq, buf, offset);
 `,
   },
+  {
+    // A branch after a node reads the state with the writes of the node. For that, the machinery that ends a step ran over copies of the channels.
+    // For the two plain kinds of channel all it does is to update the copy; any other kind, and an update that is refused, goes the full way
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `	let values;
+	if (fresh && updated.size > 0) {
+		const localChannels`,
+    to: `	let values;
+	if (fresh && updated.size > 0) {
+		const written = readWritten(channels, task, select, updated);
+		if (written !== void 0) return readChannels(written, select);
+		const localChannels`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `function _localRead(checkpoint, channels, task, select, fresh = false) {`,
+    to: `/** The selected channels as they are after the writes of the task, or undefined when that needs the full way */
+function readWritten(channels, task, select, updated) {
+	const writes = /* @__PURE__ */ new Map();
+	for (const [chan, value] of task.writes) {
+		if (!updated.has(chan)) continue;
+		const values = writes.get(chan);
+		if (values !== void 0) values.push(value);
+		else {
+			const kind = Object.prototype.hasOwnProperty.call(channels, chan) ? channels[chan].lc_graph_name : void 0;
+			if (kind !== "BinaryOperatorAggregate" && kind !== "LastValue" || IGNORE.has(chan)) return;
+			writes.set(chan, [value]);
+		}
+	}
+	const read = {};
+	if (Array.isArray(select)) for (const k of select) read[k] = channels[k];
+	try {
+		for (const [chan, values] of writes) {
+			const channel = channels[chan];
+			const copy = channel.fromCheckpoint(channel.isAvailable() ? channel.checkpoint() : void 0);
+			copy.update(values);
+			read[chan] = copy;
+		}
+	} catch (error) {
+		if (error?.name !== InvalidUpdateError.unminifiable_name) throw error;
+		return;
+	}
+	return read;
+}
+function _localRead(checkpoint, channels, task, select, fresh = false) {`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object

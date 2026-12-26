@@ -807,6 +807,25 @@ The first token comes sooner when the JavaScript thread is busy. With one user a
 
 `run.sh`, which gives Node LangChain as published, three runs: 1.42, 1.40, 1.43 ms against 0.95, 0.94, 0.93 ms, 1.5 times. Node still sends each piece through JavaScript there, as it has no other way. A service of Windows used about two cores for about a minute of the twenty rounds.
 
+### A lighter read of the state after a node, and less on the JavaScript thread
+
+After each node of the agent a branch chooses the next step. It reads the state with what the node just wrote, and for that LangGraph ran the machinery that ends a step over copies of the written channels. For the two plain kinds of channel (`LastValue` and `BinaryOperatorAggregate`) all of that comes down to updating the copy, which a patch now does at once. Any other kind of channel, and an update that is refused, goes the full way.
+
+Two changes of our own C# are measured with it. Messages that JavaScript hands over as JSON are read by the caller, not on the JavaScript thread, and an export of the facade is looked up once, not by reflection for each call. Alone these two gave nothing that twenty rounds could show: 1.405, 1.395 ms before and 1.405, 1.39 ms after.
+
+20,000 random reads of the state and 2,500 random graphs, with aborts, timeouts, interrupts and stream modes, give the same results, errors, events and order in Node.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, two copies | 1.41, 1.41 ms | 1.375, 1.37 ms |
+| Allocated per answer | 1,227 KB | 1,206 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.40 ms | 0.39 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 368 / 681 / 603 answers/s | 380 / 724 / 621 answers/s |
+
+Node gains too: 0.505 to 0.485 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.35, 1.38, 1.36 ms against 0.96, 0.98, 0.95 ms, 1.4 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
