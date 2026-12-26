@@ -762,8 +762,12 @@ Two copies of each, alternating, pin cc4ea7b (not moved). A game started during 
 | --- | --- | --- |
 | Per answer, two copies | 1.60, 1.62 ms | 1.58, 1.59 ms |
 | Allocated per answer | 1,312 KB | 1,270 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.455 ms | 0.44 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 357 / 646 / 551 answers/s | 363 / 660 / 568 answers/s |
 
-The gain is close to the bar of 0.5%, and the rounds were less even than usual (1.48 to 2.55 ms). The timings with four threads, over HTTP and against Node were taken while the game ran and are left out.
+The gain is close to the bar of 0.5%, and the rounds were less even than usual (1.48 to 2.55 ms). The timings with four threads, over HTTP and against Node were taken again later, on a quiet machine.
+
+Node gains more: 0.57 to 0.53 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.51, 1.50, 1.47 ms against 1.01, 0.99, 1.00 ms, 1.5 times.
 
 ### The GC: DATAS
 
