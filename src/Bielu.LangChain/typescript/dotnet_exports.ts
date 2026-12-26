@@ -26,7 +26,7 @@ export function stream(spec: string, input: string, onChunk: (chunk: string, isT
       count++;
     };
     // An agent hands its messages over itself
-    if (typeof chain.streamTo === "function") await chain.streamTo(fromData(input), pass);
+    if (typeof chain.streamTo === "function") await chain.streamTo(fromData(input), pass, true);
     else for await (const chunk of await chain.stream(fromData(input))) pass(chunk);
     return count;
   }));
