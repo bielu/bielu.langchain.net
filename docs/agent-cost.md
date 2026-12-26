@@ -909,6 +909,32 @@ Over HTTP the difference is within the noise. A first version without the change
 
 Node with the same facade and patches: 0.43 to 0.415 ms (4 runs). `run.sh`, which gives Node LangChain as published, three runs: 1.20, 1.22, 1.19 ms against 0.96, 0.97, 0.97 ms, 1.2 times.
 
+Tried and dropped: callback managers made with their contents in one go, in `@langchain/core`. An answer copies 12 managers and makes 12 for what runs inside, each first empty and then filled. Made at once they gave the same results in 60,000 random sequences, and 17 KB less was allocated, but the time did not fall: 1.22, 1.22 ms against 1.21, 1.21 ms in a screen of three rounds. The full twenty rounds were not run. The profile showed a saving of 0.005 ms at most.
+
+### Only the last state for `invoke`, and no check without a rule
+
+After each step LangGraph read the whole state and sent it through a ReadableStream, with a note on the checkpoint before it. `invoke` reads that stream, drops the notes and returns the last state. Now a run of `invoke` with the stream mode `values` keeps the last state and sends nothing. Interrupts still go through the stream. With other stream modes, with subgraphs streamed or a version of the stream events asked for, everything stays as it was.
+
+Two small patches are measured with it:
+
+- The two schemas of `MessagesValue` are `z.custom()` without a rule. They accept every value and return it as it is, and ran on the output of each node. Now only an undefined value goes through them, because one has a default.
+- Run ids of the same millisecond start with the same text, up to 64 of them. It is kept, not made again.
+
+**One change of behaviour:** LangChain does not always report the error of a whole run that was aborted. It now does so in 23 more of the 1,201 failed runs of 2,500 random graphs, and in none fewer. Callbacks of runs that go in parallel, as in `batch`, may come in another order. Otherwise the results, events and order are the same in Node: 4,000 graphs run by `invoke` in all stream modes, with interrupts, aborts and nested graphs; the 2,500 graphs with and without a checkpointer; 1,500 runs of real agents; 4,000 runs with messages of many forms; and 60,000 ids with the same clock and random numbers.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, two copies | 1.235, 1.22 ms | 1.14, 1.135 ms |
+| Allocated per answer | 1,084 KB | 1,022 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.34 ms | 0.32 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 405 / 809 / 678 answers/s | 413 / 860 / 735 answers/s |
+
+With 50 users one of the three rounds after the change gave 639 answers/s.
+
+Node with the same patches: 0.40 to 0.38 ms (4 runs). `run.sh`, which gives Node LangChain as published, three runs: 1.11, 1.17, 1.12 ms against 0.94, 0.95, 0.94 ms, 1.2 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
