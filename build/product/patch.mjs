@@ -1018,6 +1018,208 @@ let start;
 			return start + "0123456789abcdef"[seq >>> 2 & 15] + "0123456789abcdef"[(seq & 3) << 2 | digit + (digit >>> 6) & 3] + random.slice(26);
 `,
   },
+  {
+    // Most settings are complete when they come here: one copy, not a list of entries and a closure for each. An undefined value takes the long way, except the run id, which has no default
+    file: "@langchain/core/dist/runnables/config.js",
+    from: `	if (config) empty = Object.entries(config).reduce(`,
+    to: `	if (config && !implicitConfig && isComplete(config)) empty = {
+		...empty,
+		...config
+	};
+	else if (config) empty = Object.entries(config).reduce(`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/runnables/config.js",
+    from: `function ensureConfig(config) {
+`,
+    to: `function isComplete(config) {
+	const values = Object.values(config);
+	const first = values.indexOf(void 0);
+	return first === -1 || values.indexOf(void 0, first + 1) === -1 && "runId" in config && config.runId === void 0;
+}
+function ensureConfig(config) {
+`,
+  },
+  {
+    // A list, not a generator around another iterator, for the one or two nodes of a step
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `function* candidateNodes(checkpoint, processes, extra) {
+`,
+    to: `function candidateNodes(checkpoint, processes, extra) {
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `		yield* [...triggeredNodes].sort();
+		return;
+	}
+	if ((() => {
+		for (const chan in checkpoint.channel_versions) if (checkpoint.channel_versions[chan] !== null) return false;
+		return true;
+	})()) return;
+	for (const name in processes) {
+		if (!Object.prototype.hasOwnProperty.call(processes, name)) continue;
+		yield name;
+	}
+`,
+    to: `		return [...triggeredNodes].sort();
+	}
+	if ((() => {
+		for (const chan in checkpoint.channel_versions) if (checkpoint.channel_versions[chan] !== null) return false;
+		return true;
+	})()) return [];
+	const names = [];
+	for (const name in processes) {
+		if (!Object.prototype.hasOwnProperty.call(processes, name)) continue;
+		names.push(name);
+	}
+	return names;
+`,
+  },
+  {
+    // At most one value, which went through two generators into a list
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `			const valuesOutput = await gatherIteratorSync(prefixGenerator(mapOutputValues(this.outputKeys, writes, this.channels), "values"));
+`,
+    to: `			const valuesOutput = await outputValues(this.outputKeys, writes, this.channels);
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `function hasMessageId(item) {
+`,
+    to: `function outputValues(outputKeys, writes, channels) {
+	const isWritten = Array.isArray(outputKeys) ? writes.some(([chan]) => outputKeys.includes(chan)) : writes.some(([chan]) => chan === outputKeys);
+	if (!isWritten) return [];
+	return [["values", Array.isArray(outputKeys) ? readChannels(channels, outputKeys) : readChannel(channels, outputKeys)]];
+}
+function hasMessageId(item) {
+`,
+  },
+  {
+    // Used by a change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `mapOutputValues, readChannels } from "./io.js";
+`,
+    to: `mapOutputValues, readChannel, readChannels } from "./io.js";
+`,
+  },
+  {
+    // Asked for each step: no list and no closure for four names
+    file: "@langchain/core/dist/utils/callbacks.js",
+    from: `	return !![
+		"LANGSMITH_TRACING_V2",
+		"LANGCHAIN_TRACING_V2",
+		"LANGSMITH_TRACING",
+		"LANGCHAIN_TRACING"
+	].find((envVar) => getEnvironmentVariable(envVar) === "true");
+`,
+    to: `	return getEnvironmentVariable("LANGSMITH_TRACING_V2") === "true" || getEnvironmentVariable("LANGCHAIN_TRACING_V2") === "true" || getEnvironmentVariable("LANGSMITH_TRACING") === "true" || getEnvironmentVariable("LANGCHAIN_TRACING") === "true";
+`,
+  },
+  {
+    // stream has a signal of its own, with which its caller can stop it. invoke gives it to nobody, but each step raced and was combined with it.
+    // With a signal in the surrounding run it stays, because it hides that signal from this run
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `	async stream(input, options, reader) {
+		const abortController = new AbortController();
+		const ambientConfigurable = getConfig()?.configurable;
+`,
+    to: `	async stream(input, options, reader) {
+		const ambient = getConfig();
+		const needsNoSignal = reader === READ_BY_INVOKE && this.config?.signal === void 0 && (options?.signal !== void 0 || ambient?.signal === void 0);
+		const abortController = needsNoSignal ? void 0 : new AbortController();
+		const ambientConfigurable = ambient?.configurable;
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `			signal: combineAbortSignals(options?.signal, abortController.signal).signal
+		};
+		if (reader === READ_BY_INVOKE) {
+`,
+    to: `			signal: needsNoSignal ? options?.signal : combineAbortSignals(options?.signal, abortController.signal).signal
+		};
+		if (reader === READ_BY_INVOKE) {
+`,
+  },
+  {
+    // Whether a handler gets what a run starts with. Mostly none does, and then the description of the model, tool or graph need not be made
+    file: "@langchain/core/dist/callbacks/manager.js",
+    from: `function parseCallbackConfigArg(arg) {
+`,
+    to: `function isStartRead(manager, ignore, method, other) {
+	return manager.constructor !== CallbackManager || manager.handlers.some((handler) => !handler[ignore] && (handler[method] !== void 0 || other !== void 0 && handler[other] !== void 0 || isBaseTracer(handler)));
+}
+function parseCallbackConfigArg(arg) {
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/callbacks/manager.js",
+    from: `CallbackManagerForToolRun, ensureHandler, manager_exports,`,
+    to: `CallbackManagerForToolRun, ensureHandler, isStartRead, manager_exports,`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/language_models/chat_models.js",
+    from: `import { CallbackManager } from "../callbacks/manager.js";
+`,
+    to: `import { CallbackManager, isStartRead } from "../callbacks/manager.js";
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/language_models/chat_models.js",
+    from: `				batch_size: 1
+			};
+			runManagers = await callbackManager_?.handleChatModelStart(this.toJSON(), baseMessages`,
+    to: `				batch_size: 1
+			};
+			runManagers = await callbackManager_?.handleChatModelStart(isStartRead(callbackManager_, "ignoreLLM", "handleChatModelStart", "handleLLMStart") ? this.toJSON() : void 0, baseMessages`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/tools/index.js",
+    from: `import { CallbackManager, parseCallbackConfigArg } from "../callbacks/manager.js";
+`,
+    to: `import { CallbackManager, isStartRead, parseCallbackConfigArg } from "../callbacks/manager.js";
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/tools/index.js",
+    from: `await callbackManager_?.handleToolStart(this.toJSON(), callbackInput,`,
+    to: `await callbackManager_?.handleToolStart(isStartRead(callbackManager_, "ignoreAgent", "handleToolStart") ? this.toJSON() : void 0, callbackInput,`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `import { CallbackManager } from "../callbacks/manager.js";
+`,
+    to: `import { CallbackManager, isStartRead } from "../callbacks/manager.js";
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `		const runManager = await (await getCallbackManagerForConfig(config))?.handleChainStart(this.toJSON(), _coerceToDict(input, "input"), config.runId,`,
+    to: `		const callbackManager_ = await getCallbackManagerForConfig(config);
+		const runManager = await callbackManager_?.handleChainStart(isStartRead(callbackManager_, "ignoreChain", "handleChainStart") ? this.toJSON() : void 0, _coerceToDict(input, "input"), config.runId,`,
+  },
+  {
+    // The text of a message with text was made into a block, brought from three formats into one, filtered and put together again
+    file: "@langchain/core/dist/messages/base.js",
+    from: `	get text() {
+`,
+    to: `	get text() {
+		if (typeof this.content === "string" && !(this.response_metadata && ("output_version" in this.response_metadata || "model_provider" in this.response_metadata))) return this.content;
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
