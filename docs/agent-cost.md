@@ -1057,8 +1057,12 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 | Per answer, 20 rounds, two copies | 0.835, 0.84 ms | **0.80, 0.80 ms** |
 | Allocated per answer | 688 KB | 645 KB |
 | Per answer with four JavaScript threads, median of 4 rounds | 0.235 ms | 0.22 ms |
+| HTTP, 1 user, median of 5 | 477 answers/s | 470 answers/s |
+| HTTP, 10 users, median of 5 | 1,174 answers/s | 1,200 answers/s |
+| HTTP, 50 users, median of 5 | 995 answers/s | 1,028 answers/s |
+| Node with all patches, median of 4 | 0.235 ms | 0.225 ms |
 
-The timings over HTTP, against Node as published and of Node with the patches were disturbed by another program and are not given. They follow with the next change.
+Over HTTP there is no gain with one user (the difference is within the noise), about 2% with 10 and 3% with 50. Against Node with LangChain as published (`run.sh`): 0.82–0.83 ms against 0.63–0.66 ms, about 1.3 times.
 
 **A check that checked nothing.** For the two changes before this one, the 1,500 conversations through the wrapper ran with the new packages on both sides: the script was made for a change of the wrapper. Repeated with the packages of each side, from before those two changes to this one: nothing differs.
 
