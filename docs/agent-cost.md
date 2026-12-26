@@ -864,6 +864,25 @@ Node with the same patches does not gain: 0.47 ms before and after (median of 4 
 
 Left out, because they change the order of events in some runs: the same kind of change to the async functions around `consumeCallback`, around the function of a node (in LangGraph and in the agent) and around the write of what a node returned. Each is an async function that only calls another one, and without it the value comes three turns sooner. They were not measured.
 
+### Random task ids when nothing can be resumed
+
+LangGraph names each task with a SHA-1 of its place in the graph and the id of the checkpoint, so that a run that is resumed finds its tasks again. Without a checkpointer nothing can be resumed, and the id of the checkpoint is random, so the hash is as good as a random id. The loop of a run without a checkpointer, its own or one of a graph around it, now asks for random ids, in the same form (a UUID with version 5).
+
+`getState` and `updateState` prepare tasks as well, do not pass on the checkpointer and match the tasks by id. That is why the loop has to ask, and everything else keeps the hash.
+
+2,500 random graphs with a checkpointer, the same graphs without one, and 1,500 runs of real agents in Node give the same results and the same events in the same order. The ids are unique, are the same in the stream, the namespace and the settings of a node, and an interrupted graph inside another one still resumes.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, two copies | 1.29, 1.29 ms | 1.25, 1.245 ms |
+| Allocated per answer | 1,123 KB | 1,108 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.36 ms | 0.35 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 393 / 767 / 652 answers/s | 398 / 778 / 656 answers/s |
+
+Node gains more: 0.46 to 0.42 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.24, 1.24, 1.23 ms against 0.98, 0.94, 0.94 ms, 1.3 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
