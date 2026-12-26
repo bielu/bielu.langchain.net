@@ -1001,7 +1001,7 @@ Measured with it, all of it work without a reader since there is no callback han
 - Some events of cancelled runs, or of steps and runs in parallel, come in another order: in 15 of 1,500 runs of agents, 5 of 2,500 random graphs and 6 of 4,000 graphs run by `invoke`.
 - In one of the 2,500 graphs, a run that failed, a callback got one more report of an "Abort" error. No report went missing.
 
-The results are the same in Node in all of them, and in 4,000 runs with messages of many forms, 60,000 random settings and 1,500 conversations through the wrapper.
+The results are the same in Node in all of them, and in 4,000 runs with messages of many forms, 60,000 random settings and 1,500 conversations through the wrapper (repeated later, see "A check that checked nothing").
 
 Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 
@@ -1025,7 +1025,7 @@ Measured with it:
 - The options of a model call were copied and then lost ten keys one by one. Now one pattern splits them.
 - One update to a field that takes any value, as `messages` does, no longer goes through an asynchronous check that lets everything through.
 
-Nothing differs in Node, also not in the order of the events: 4,000 graphs run by `invoke`, 2,500 random graphs with and without a checkpointer, 1,500 runs of agents, 4,000 runs with messages of many forms, 60,000 random settings, 1,500 conversations through the wrapper.
+Nothing differs in Node, also not in the order of the events: 4,000 graphs run by `invoke`, 2,500 random graphs with and without a checkpointer, 1,500 runs of agents, 4,000 runs with messages of many forms, 60,000 random settings, 1,500 conversations through the wrapper (repeated later, see "A check that checked nothing").
 
 Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 
@@ -1037,6 +1037,30 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 | API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 459 / 1,090 / 890 answers/s | 470 / 1,160 / 971 answers/s |
 
 Node with the same patches: 0.265 to 0.235 ms (4 runs). `run.sh`, which gives Node LangChain as published, three runs: 0.84, 0.82, 0.83 ms against 0.65, 0.66, 0.63 ms, 1.3 times.
+
+### One merge per message, and the settings of a task in one step
+
+The routers of the agent read only the last message. For it, all messages of the conversation were merged with the one that the task wrote, and merged again when the writes were applied. Now a router gets the written message itself, when it is one whole message with an id that is new. In all other cases the messages are merged as before.
+
+Measured with it:
+
+- The settings of a task were merged, made complete, copied, and copied again. `taskSettings` makes them in one step when they are complete already, there are no callbacks and the graph does not run inside another run.
+- `getNode` keeps the node of the last task, and finds it without a copy of its writers. The node for the input was made again for each answer.
+- `_applyWrites` lists the names of the channels once, not for each loop, and the highest version is found without a look at each name.
+
+Nothing differs in Node, also not in the order of the events: 4,000 graphs run by `invoke`, 2,500 random graphs with and without a checkpointer, 1,500 runs of agents, 4,000 runs with messages of many forms, 60,000 random settings, 1,500 conversations through the wrapper.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies | 0.835, 0.84 ms | **0.80, 0.80 ms** |
+| Allocated per answer | 688 KB | 645 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.235 ms | 0.22 ms |
+
+The timings over HTTP, against Node as published and of Node with the patches were disturbed by another program and are not given. They follow with the next change.
+
+**A check that checked nothing.** For the two changes before this one, the 1,500 conversations through the wrapper ran with the new packages on both sides: the script was made for a change of the wrapper. Repeated with the packages of each side, from before those two changes to this one: nothing differs.
 
 ### The GC: DATAS
 

@@ -1535,6 +1535,401 @@ const READS_ONLY_STATE = Symbol.for("langgraph.readsOnlyState");
     from: `					if (!schemaDef.getChannelKeys().includes(k)) return [[k, v]];`,
     to: `					if (schemaDef.takesAsIs?.(k, v) || !schemaDef.getChannelKeys().includes(k)) return [[k, v]];`,
   },
+  {
+    // Of the state these routers read only the last message
+    file: "langchain/dist/agents/ReactAgent.js",
+    from: `Object.defineProperty(router, Symbol.for("langgraph.readsOnlyState"), { value: true });`,
+    to: `Object.defineProperties(router, {
+	[Symbol.for("langgraph.readsOnlyState")]: { value: true },
+	[Symbol.for("langgraph.readsLastMessage")]: { value: true }
+});`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/graph/graph.js",
+    from: `const READS_ONLY_STATE = Symbol.for("langgraph.readsOnlyState");`,
+    to: `const READS_ONLY_STATE = Symbol.for("langgraph.readsOnlyState");
+const READS_LAST_MESSAGE = Symbol.for("langgraph.readsLastMessage");`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/graph/graph.js",
+    from: `this.path.func(reader(config)) : await`,
+    to: `this.path.func(reader(config, this.path.func[READS_LAST_MESSAGE] === true ? "lastMessage" : true)) : await`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/graph/state.js",
+    from: `(config) => ChannelRead.doRead(config, this.streamChannels ?? this.outputChannels, true)`,
+    to: `(config, fresh = true) => ChannelRead.doRead(config, this.streamChannels ?? this.outputChannels, fresh)`,
+  },
+  {
+    // The last message is the one the task wrote, when it is new. All messages were merged for it, and again when the writes were applied
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `function _localRead(checkpoint, channels, task, select, fresh = false) {
+`,
+    to: `function stateWithLastMessage(channels, task, select) {
+	const channel = channels.messages;
+	if (!Array.isArray(select) || !select.includes("messages") || !isBinaryOperatorAggregate(channel) || !isMessagesStateReducer(channel.operator) || !Array.isArray(channel.value)) return;
+	let written;
+	for (const [chan, value] of task.writes) if (chan === "messages") {
+		if (written !== void 0 || !Array.isArray(value) || value.length !== 1) return;
+		written = value[0];
+	}
+	if (!BaseMessage.isInstance(written) || BaseMessageChunk.isInstance(written) || RemoveMessage.isInstance(written) || typeof written.id !== "string") return;
+	for (const message of channel.value) if (message.id === written.id) return;
+	return { messages: [written] };
+}
+function _localRead(checkpoint, channels, task, select, fresh = false) {
+	if (fresh === "lastMessage") {
+		const state = stateWithLastMessage(channels, task, select);
+		if (state !== void 0) return state;
+	}
+`,
+  },
+  {
+    // Used by the change above and the next one
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `import { mergeConfigs, patchConfig } from "@langchain/core/runnables";
+`,
+    to: `import { mergeConfigs, patchConfig } from "@langchain/core/runnables";
+import { BaseMessage, BaseMessageChunk, RemoveMessage } from "@langchain/core/messages";
+import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
+import { isBinaryOperatorAggregate } from "../channels/binop.js";
+import { isMessagesStateReducer } from "../graph/messages_reducer.js";
+`,
+  },
+  {
+    // The settings of a task in one step. They were merged, made complete, copied and copied again. Only for settings that are complete already, without callbacks and outside of another run
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `const storeOf = (store) =>`,
+    to: `function taskSettings(config, options, patch, executionInfo) {
+	const values = Object.values(config);
+	if (patch.callbacks !== void 0 || values.includes(void 0) || values.includes(null) || typeof config.recursionLimit !== "number" || config.timeout !== void 0 || !Array.isArray(config.tags) || typeof config.configurable?.model === "string" || AsyncLocalStorageProviderSingleton.getRunnableConfig() !== void 0) return {
+		...patchConfig(mergeConfigs(config, options), patch),
+		executionInfo
+	};
+	const settings = {
+		tags: void 0,
+		metadata: void 0,
+		recursionLimit: config.recursionLimit,
+		runId: void 0,
+		...config
+	};
+	settings.tags = config.tags.length === 0 && !options.tags?.length ? [] : [...new Set(config.tags.concat(options.tags ?? []))];
+	settings.metadata = {
+		...config.metadata,
+		...options.metadata
+	};
+	if (options.store !== void 0) settings.store = options.store;
+	settings.runName = patch.runName;
+	settings.configurable = {
+		...config.configurable,
+		...patch.configurable
+	};
+	settings.executionInfo = executionInfo;
+	return settings;
+}
+const storeOf = (store) =>`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `config: {
+						...patchConfig(mergeConfigs(config, {
+							metadata,
+							tags: proc.tags,
+							...storeOf(extra.store ?? config.store)
+						}), {
+							runName: packet.node,
+							callbacks: manager?.getChild(\`graph:step:\${step}\`),
+							configurable: {
+								[CONFIG_KEY_TASK_ID]: taskId,
+								[CONFIG_KEY_SEND]: (writes_) => _localWrite((items) => writes.push(...items), processes, writes_),
+								[CONFIG_KEY_READ]: (select_, fresh_ = false) => _localRead(checkpoint, channels, {
+									name: packet.node,
+									writes,
+									triggers,
+									path: translatedTaskPath
+								}, select_, fresh_),
+								[CONFIG_KEY_CHECKPOINTER]: checkpointer ?? configurable["__pregel_checkpointer"],
+								[CONFIG_KEY_CHECKPOINT_MAP]: {
+									...configurable[CONFIG_KEY_CHECKPOINT_MAP],
+									[parentNamespace]: checkpoint.id
+								},
+								[CONFIG_KEY_SCRATCHPAD]: _scratchpad({
+									pendingWrites: pendingWrites ?? [],
+									taskId,
+									currentTaskInput: packet.args,
+									resumeMap: config.configurable?.[CONFIG_KEY_RESUME_MAP],
+									taskCheckpointNamespace,
+									pendingWritesIndex: extra.pendingWritesIndex
+								}),
+								[CONFIG_KEY_PREVIOUS_STATE]: checkpoint.channel_values[PREVIOUS],
+								checkpoint_id: void 0,
+								checkpoint_ns: taskCheckpointNamespace
+							}
+						}),
+						executionInfo
+					},`,
+    to: `config: taskSettings(config, {
+							metadata,
+							tags: proc.tags,
+							...storeOf(extra.store ?? config.store)
+						}, {
+							runName: packet.node,
+							callbacks: manager?.getChild(\`graph:step:\${step}\`),
+							configurable: {
+								[CONFIG_KEY_TASK_ID]: taskId,
+								[CONFIG_KEY_SEND]: (writes_) => _localWrite((items) => writes.push(...items), processes, writes_),
+								[CONFIG_KEY_READ]: (select_, fresh_ = false) => _localRead(checkpoint, channels, {
+									name: packet.node,
+									writes,
+									triggers,
+									path: translatedTaskPath
+								}, select_, fresh_),
+								[CONFIG_KEY_CHECKPOINTER]: checkpointer ?? configurable["__pregel_checkpointer"],
+								[CONFIG_KEY_CHECKPOINT_MAP]: {
+									...configurable[CONFIG_KEY_CHECKPOINT_MAP],
+									[parentNamespace]: checkpoint.id
+								},
+								[CONFIG_KEY_SCRATCHPAD]: _scratchpad({
+									pendingWrites: pendingWrites ?? [],
+									taskId,
+									currentTaskInput: packet.args,
+									resumeMap: config.configurable?.[CONFIG_KEY_RESUME_MAP],
+									taskCheckpointNamespace,
+									pendingWritesIndex: extra.pendingWritesIndex
+								}),
+								[CONFIG_KEY_PREVIOUS_STATE]: checkpoint.channel_values[PREVIOUS],
+								checkpoint_id: void 0,
+								checkpoint_ns: taskCheckpointNamespace
+							}
+						}, executionInfo),`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `config: {
+							...patchConfig(mergeConfigs(config, {
+								metadata,
+								tags: proc.tags,
+								...storeOf(extra.store ?? config.store)
+							}), {
+								runName: name,
+								callbacks: manager?.getChild(\`graph:step:\${step}\`),
+								configurable: {
+									[CONFIG_KEY_TASK_ID]: taskId,
+									[CONFIG_KEY_SEND]: (writes_) => _localWrite((items) => {
+										writes.push(...items);
+									}, processes, writes_),
+									[CONFIG_KEY_READ]: (select_, fresh_ = false) => _localRead(checkpoint, channels, {
+										name,
+										writes,
+										triggers: [trigger],
+										path: taskPath
+									}, select_, fresh_),
+									[CONFIG_KEY_CHECKPOINTER]: checkpointer ?? configurable["__pregel_checkpointer"],
+									[CONFIG_KEY_CHECKPOINT_MAP]: {
+										...configurable[CONFIG_KEY_CHECKPOINT_MAP],
+										[parentNamespace]: checkpoint.id
+									},
+									[CONFIG_KEY_SCRATCHPAD]: _scratchpad({
+										pendingWrites: pendingWrites ?? [],
+										taskId,
+										currentTaskInput: val,
+										resumeMap: config.configurable?.[CONFIG_KEY_RESUME_MAP],
+										taskCheckpointNamespace,
+										pendingWritesIndex: extra.pendingWritesIndex
+									}),
+									[CONFIG_KEY_PREVIOUS_STATE]: checkpoint.channel_values[PREVIOUS],
+									checkpoint_id: void 0,
+									checkpoint_ns: taskCheckpointNamespace
+								}
+							}),
+							executionInfo
+						},`,
+    to: `config: taskSettings(config, {
+								metadata,
+								tags: proc.tags,
+								...storeOf(extra.store ?? config.store)
+							}, {
+								runName: name,
+								callbacks: manager?.getChild(\`graph:step:\${step}\`),
+								configurable: {
+									[CONFIG_KEY_TASK_ID]: taskId,
+									[CONFIG_KEY_SEND]: (writes_) => _localWrite((items) => {
+										writes.push(...items);
+									}, processes, writes_),
+									[CONFIG_KEY_READ]: (select_, fresh_ = false) => _localRead(checkpoint, channels, {
+										name,
+										writes,
+										triggers: [trigger],
+										path: taskPath
+									}, select_, fresh_),
+									[CONFIG_KEY_CHECKPOINTER]: checkpointer ?? configurable["__pregel_checkpointer"],
+									[CONFIG_KEY_CHECKPOINT_MAP]: {
+										...configurable[CONFIG_KEY_CHECKPOINT_MAP],
+										[parentNamespace]: checkpoint.id
+									},
+									[CONFIG_KEY_SCRATCHPAD]: _scratchpad({
+										pendingWrites: pendingWrites ?? [],
+										taskId,
+										currentTaskInput: val,
+										resumeMap: config.configurable?.[CONFIG_KEY_RESUME_MAP],
+										taskCheckpointNamespace,
+										pendingWritesIndex: extra.pendingWritesIndex
+									}),
+									[CONFIG_KEY_PREVIOUS_STATE]: checkpoint.channel_values[PREVIOUS],
+									checkpoint_id: void 0,
+									checkpoint_ns: taskCheckpointNamespace
+								}
+							}, executionInfo),`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `config: {
+			...patchConfig(mergeConfigs(config, {
+				metadata,
+				tags: proc.tags,
+				store: extra.store ?? config.store
+			}), {
+				runName: handlerNodeName,
+				callbacks: manager?.getChild(\`graph:step:\${step}\`),
+				configurable: {
+					[CONFIG_KEY_TASK_ID]: taskId,
+					[CONFIG_KEY_SEND]: (writes_) => _localWrite((items) => writes.push(...items), processes, writes_),
+					[CONFIG_KEY_READ]: (select_, fresh_ = false) => _localRead(checkpoint, channels, {
+						name: handlerNodeName,
+						writes,
+						triggers,
+						path: taskPath
+					}, select_, fresh_),
+					[CONFIG_KEY_CHECKPOINTER]: checkpointer ?? configurable["__pregel_checkpointer"],
+					[CONFIG_KEY_CHECKPOINT_MAP]: {
+						...configurable[CONFIG_KEY_CHECKPOINT_MAP],
+						[parentNamespace]: checkpoint.id
+					},
+					[CONFIG_KEY_SCRATCHPAD]: _scratchpad({
+						pendingWrites: pendingWrites ?? [],
+						taskId,
+						currentTaskInput: failedTask.input,
+						resumeMap: config.configurable?.[CONFIG_KEY_RESUME_MAP],
+						taskCheckpointNamespace
+					}),
+					[CONFIG_KEY_PREVIOUS_STATE]: checkpoint.channel_values[PREVIOUS],
+					[CONFIG_KEY_NODE_ERROR]: new NodeError(String(failedTask.name), error),
+					checkpoint_id: void 0,
+					checkpoint_ns: taskCheckpointNamespace
+				}
+			}),
+			executionInfo
+		},`,
+    to: `config: taskSettings(config, {
+				metadata,
+				tags: proc.tags,
+				store: extra.store ?? config.store
+			}, {
+				runName: handlerNodeName,
+				callbacks: manager?.getChild(\`graph:step:\${step}\`),
+				configurable: {
+					[CONFIG_KEY_TASK_ID]: taskId,
+					[CONFIG_KEY_SEND]: (writes_) => _localWrite((items) => writes.push(...items), processes, writes_),
+					[CONFIG_KEY_READ]: (select_, fresh_ = false) => _localRead(checkpoint, channels, {
+						name: handlerNodeName,
+						writes,
+						triggers,
+						path: taskPath
+					}, select_, fresh_),
+					[CONFIG_KEY_CHECKPOINTER]: checkpointer ?? configurable["__pregel_checkpointer"],
+					[CONFIG_KEY_CHECKPOINT_MAP]: {
+						...configurable[CONFIG_KEY_CHECKPOINT_MAP],
+						[parentNamespace]: checkpoint.id
+					},
+					[CONFIG_KEY_SCRATCHPAD]: _scratchpad({
+						pendingWrites: pendingWrites ?? [],
+						taskId,
+						currentTaskInput: failedTask.input,
+						resumeMap: config.configurable?.[CONFIG_KEY_RESUME_MAP],
+						taskCheckpointNamespace
+					}),
+					[CONFIG_KEY_PREVIOUS_STATE]: checkpoint.channel_values[PREVIOUS],
+					[CONFIG_KEY_NODE_ERROR]: new NodeError(String(failedTask.name), error),
+					checkpoint_id: void 0,
+					checkpoint_ns: taskCheckpointNamespace
+				}
+			}, executionInfo),`,
+  },
+  {
+    // The names of the channels were listed again for each loop, with a check of each
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `	if (bumpStep) for (const chan in onlyChannels) {
+		if (!Object.prototype.hasOwnProperty.call(onlyChannels, chan)) continue;
+		const channel`,
+    to: `	const names = bumpStep ? Object.keys(onlyChannels) : [];
+	for (const chan of names) {
+		const channel`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `triggerToNodes)) for (const chan in onlyChannels) {
+		if (!Object.prototype.hasOwnProperty.call(onlyChannels, chan)) continue;
+`,
+    to: `triggerToNodes)) for (const chan of names) {
+`,
+  },
+  {
+    // Without a look at each name
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `	for (const chan in channelVersions) {
+		if (!Object.prototype.hasOwnProperty.call(channelVersions, chan)) continue;
+		const version = channelVersions[chan];
+		if (maxVersion == null)`,
+    to: `	for (const version of Object.values(channelVersions)) {
+		if (maxVersion == null)`,
+  },
+  {
+    // The node of the last task, when nothing it is made of changed. It was found only after its writers were copied, and the node for the input was made again for each run
+    file: "@langchain/langgraph/dist/pregel/read.js",
+    from: `	getNode() {
+		const writers = this.getWriters();`,
+    to: `	getNode() {
+		const made = madeNodes.get(this);
+		if (made !== void 0 && made.bound === this.bound && made.tracePolicy === this.tracePolicy && made.writers.length === this.writers.length) {
+			let same = true;
+			for (let i = 0; same && i < made.writers.length; i += 1) same = made.writers[i] === this.writers[i];
+			if (same) return made.node;
+		}
+		const node = this._makeNode();
+		madeNodes.set(this, {
+			bound: this.bound,
+			tracePolicy: this.tracePolicy,
+			writers: [...this.writers],
+			node
+		});
+		return node;
+	}
+	_makeNode() {
+		const writers = this.getWriters();`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/read.js",
+    from: `const keptSequences = /* @__PURE__ */ new WeakMap();`,
+    to: `const keptSequences = /* @__PURE__ */ new WeakMap();
+const madeNodes = /* @__PURE__ */ new WeakMap();`,
+  },
+  {
+    // callbacks without a value are left out once here, not by each task
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `		const { runId, ...restConfig } = inputConfig;
+`,
+    to: `		if (inputConfig.callbacks === void 0) delete inputConfig.callbacks;
+		const { runId, ...restConfig } = inputConfig;
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
