@@ -1386,6 +1386,155 @@ var IterableReadableWritableStream = class`,
 			for await (const chunk of collected ? stream.chunks : stream) {
 				if (chunk === void 0) throw new Error("Data structure error.");`,
   },
+  {
+    // The routers of the agent read only the state: no settings, neither as an argument nor through getConfig. They are marked, so that LangGraph can call them as plain functions
+    file: "langchain/dist/agents/ReactAgent.js",
+    from: `var ReactAgent = class`,
+    to: `const readsOnlyState = (router) => Object.defineProperty(router, Symbol.for("langgraph.readsOnlyState"), { value: true });
+var ReactAgent = class`,
+  },
+  {
+    // Used by the change above
+    file: "langchain/dist/agents/ReactAgent.js",
+    from: `, this.#createToolsRouter(shouldReturnDirect, exitNode, toolReturnTarget),`,
+    to: `, readsOnlyState(this.#createToolsRouter(shouldReturnDirect, exitNode, toolReturnTarget)),`,
+  },
+  {
+    // Used by the change above
+    file: "langchain/dist/agents/ReactAgent.js",
+    from: `, this.#createModelRouter(exitNode),`,
+    to: `, readsOnlyState(this.#createModelRouter(exitNode)),`,
+  },
+  {
+    // A branch with such a function needs no settings of its own when there are no callbacks
+    file: "@langchain/langgraph/dist/graph/graph.js",
+    from: `			usesOnlySend: !reader && this.path.usesOnlySend === true,`,
+    to: `			usesOnlySend: !reader && this.path.usesOnlySend === true,
+			readsOnlyState: reader !== void 0 && this.path.constructor === RunnableLambda && this.path.func?.[READS_ONLY_STATE] === true,`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/graph/graph.js",
+    from: `import { Runnable, _coerceToRunnable } from "@langchain/core/runnables";
+`,
+    to: `import { Runnable, RunnableLambda, _coerceToRunnable } from "@langchain/core/runnables";
+const READS_ONLY_STATE = Symbol.for("langgraph.readsOnlyState");
+`,
+  },
+  {
+    // The function is called at once. As a runnable it made settings three times and entered a context, for a function that reads neither
+    file: "@langchain/langgraph/dist/graph/graph.js",
+    from: `		let result = await this.path.invoke(reader ? reader(config) : input, config);`,
+    to: `		let result = reader !== void 0 && config.callbacks === void 0 && config.signal?.aborted !== true && this.path.constructor === RunnableLambda && this.path.func?.[READS_ONLY_STATE] === true ? this.path.func(reader(config)) : await this.path.invoke(reader ? reader(config) : input, config);`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/utils.js",
+    from: `		this.usesOnlySend = fields.usesOnlySend === true;`,
+    to: `		this.usesOnlySend = fields.usesOnlySend === true;
+		if (fields.readsOnlyState === true) this.readsOnlyState = true;`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/utils.js",
+    from: `		if (this.usesOnlySend && !this.trace`,
+    to: `		if ((this.usesOnlySend || this.readsOnlyState && options?.callbacks === void 0) && !this.trace`,
+  },
+  {
+    // Such a step takes the settings of the sequence when the run has no callbacks
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `const usesOnlySend = (step, config, input) => step.usesOnlySend === true && !step.trace`,
+    to: `const usesOnlySend = (step, config, input, runManager) => (step.usesOnlySend === true || step.readsOnlyState === true && runManager === void 0) && !step.trace`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `usesOnlySend(initialSteps[i], config, nextStepInput)`,
+    to: `usesOnlySend(initialSteps[i], config, nextStepInput, runManager)`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `usesOnlySend(this.last, config, nextStepInput)`,
+    to: `usesOnlySend(this.last, config, nextStepInput, runManager)`,
+  },
+  {
+    // Without a value it made every task copy its settings key by key
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `		if (config.serverInfo == null) config.serverInfo = _buildServerInfo(config);`,
+    to: `		if (config.serverInfo == null) {
+			const serverInfo = _buildServerInfo(config);
+			if (serverInfo !== void 0 || "serverInfo" in config) config.serverInfo = serverInfo;
+		}`,
+  },
+  {
+    // Also with settings of the surrounding run, and without closures
+    file: "@langchain/core/dist/runnables/config.js",
+    from: `		const { runId, runName, ...rest } = implicitConfig;
+		empty = Object.entries(rest).reduce((currentConfig, [key, value]) => {
+			if (value !== void 0) currentConfig[key] = value;
+			return currentConfig;
+		}, empty);`,
+    to: `		for (const key of Object.keys(implicitConfig)) {
+			if (key === "runId" || key === "runName") continue;
+			const value = implicitConfig[key];
+			if (value !== void 0) empty[key] = value;
+		}`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/runnables/config.js",
+    from: `	if (config && !implicitConfig && isComplete(config)) empty = {
+		...empty,
+		...config
+	};
+	else if (config) empty = Object.entries(config).reduce((currentConfig, [key, value]) => {
+		if (value !== void 0) currentConfig[key] = value;
+		return currentConfig;
+	}, empty);`,
+    to: `	if (config && isComplete(config)) empty = {
+		...empty,
+		...config
+	};
+	else if (config) for (const key of Object.keys(config)) {
+		const value = config[key];
+		if (value !== void 0) empty[key] = value;
+	}`,
+  },
+  {
+    // The options of a call were copied and then lost ten keys one by one
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `		const callOptions = { ...options };
+		delete callOptions.callbacks;
+		delete callOptions.tags;
+		delete callOptions.metadata;
+		delete callOptions.runName;
+		delete callOptions.configurable;
+		delete callOptions.recursionLimit;
+		delete callOptions.maxConcurrency;
+		delete callOptions.runId;
+		delete callOptions.timeout;
+		delete callOptions.signal;
+		return [runnableConfig, callOptions];`,
+    to: `		const { callbacks: _callbacks, tags: _tags, metadata: _metadata, runName: _runName, configurable: _configurable, recursionLimit: _recursionLimit, maxConcurrency: _maxConcurrency, runId: _runId, timeout: _timeout, signal: _signal, ...callOptions } = options ?? {};
+		return [runnableConfig, callOptions];`,
+  },
+  {
+    // Whether a value goes into a field as it is: the field takes any value
+    file: "@langchain/langgraph/dist/state/schema.js",
+    from: `	async validateInput(data) {`,
+    to: `	takesAsIs(key, value) {
+		const fieldDef = this.fields[key];
+		return value !== void 0 && ReducedValue.isInstance(fieldDef) && ACCEPTS_ALL.has(fieldDef.inputSchema) && !_getOverwriteValue(value)[0];
+	}
+	async validateInput(data) {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/graph/state.js",
+    from: `					if (!schemaDef.getChannelKeys().includes(k)) return [[k, v]];`,
+    to: `					if (schemaDef.takesAsIs?.(k, v) || !schemaDef.getChannelKeys().includes(k)) return [[k, v]];`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
