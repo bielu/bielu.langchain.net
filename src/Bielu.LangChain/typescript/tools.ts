@@ -4,6 +4,7 @@ import { RunnableLambda } from "@langchain/core/runnables";
 import { z } from "zod";
 import { hostError } from "./host.js";
 import type { Host } from "./host.js";
+import type { Listener } from "./listener.js";
 
 
 /**
@@ -13,12 +14,17 @@ import type { Host } from "./host.js";
  */
 export type ToolDefinition = { name: string; description: string; host: number; schema?: any };
 
-export function makeTools(definitions: ToolDefinition[], hosts: any[], schemas = false): any[] {
+export function makeTools(definitions: ToolDefinition[], hosts: any[], schemas = false, listener?: Listener): any[] {
   return definitions.map(definition => {
     // Looked up at each call, see reuse.ts
     const host: Host = (input, resolve, reject) => hosts[definition.host](input, resolve, reject);
     return tool(
-      (input: any) => new Promise<string>((resolve, reject) => host(JSON.stringify(input), resolve, id => reject(hostError(id)))),
+      (input: any, config: any) => new Promise<string>((resolve, reject) => host(JSON.stringify(input), result => {
+        const id = config?.toolCall?.id;
+        // As LangChain does: without the id of a call the result is no message
+        if (id) listener?.push?.({ type: "tool", content: result, tool_call_id: id });
+        resolve(result);
+      }, id => reject(hostError(id)))),
       { name: definition.name, description: definition.description, schema: schemas ? definition.schema ?? { type: "object", properties: {} } : z.any() } as any,
     );
   });

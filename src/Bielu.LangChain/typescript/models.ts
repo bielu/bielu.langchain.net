@@ -4,8 +4,10 @@ import type { BaseMessage } from "@langchain/core/messages";
 import { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { ChatGenerationChunk } from "@langchain/core/outputs";
 import type { ChatResult } from "@langchain/core/outputs";
+import { v7 } from "@langchain/core/utils/uuid";
 import { hostError } from "./host.js";
 import type { Host, StreamHost } from "./host.js";
+import type { Listener, Push } from "./listener.js";
 import { wireMessage } from "./messages.js";
 
 /** A chat model whose answers come from C#, where an IChatClient produces them */
@@ -13,6 +15,8 @@ export class HostChatModel extends BaseChatModel {
   /** Looked up at each call, because a chain is used again with the functions of the next one (reuse.ts) */
   host: Host;
   streamHost: StreamHost;
+  /** Set by the agent that this model belongs to */
+  listener?: Listener;
 
   /** Its pair of functions is at position first of hosts */
   constructor(hosts: any[], first: number) {
@@ -33,6 +37,8 @@ export class HostChatModel extends BaseChatModel {
   /** C# answers with JSON: the text, and the tool calls the model asked for */
   async _generate(messages: BaseMessage[], _options?: unknown, runManager?: any): Promise<ChatResult> {
     const payload = toPayload(messages);
+    const push = this.listener?.push;
+    if (push !== undefined) return await this.answerTo(push, payload, runManager);
     // An agent that streams asks for the tokens as they come, and still gets a whole message back. A message that
     // is put together from chunks stops the graph of the agent after its first call once it is compiled.
     if (runManager?.handlers?.some((handler: any) => handler.bielu_stream)) {
@@ -52,6 +58,25 @@ export class HostChatModel extends BaseChatModel {
     const answer = JSON.parse(await new Promise<string>((resolve, reject) => this.host(payload, resolve, id => reject(hostError(id)))));
     const toolCalls = answer.toolCalls.map((call: any) => ({ id: call.id, name: call.name, args: call.args, type: "tool_call" }));
     return { generations: [{ text: answer.text, message: new AIMessage({ content: answer.text, tool_calls: toolCalls }) }] };
+  }
+
+  /** Answers for an agent that takes its messages without callbacks. Handlers are there only when something else asked for them, as tracing does. */
+  private async answerTo(push: Push, payload: string, runManager?: any): Promise<ChatResult> {
+    const observed = runManager?.handlers?.length > 0;
+    const result = answerOf(await this.passOn(payload, {
+      bielu_direct: !observed,
+      handleLLMNewToken: (token: string) => {
+        push({ type: "ai", content: token });
+        // Handlers report their own errors, and the answer does not wait for them
+        if (observed) void runManager.handleLLMNewToken(token);
+      },
+    }));
+    const message = result.generations[0].message as AIMessage;
+    // LangChain names a message after its run, and without callbacks there is none
+    if (runManager === undefined) message.id = "run-" + v7();
+    // The text was handed over already, so a message that asks for tools carries only its calls
+    if (message.tool_calls!.length > 0) push({ type: "ai", content: "", tool_calls: message.tool_calls });
+    return result;
   }
 
   /** Hands each piece of text that C# streams to the handler, and returns the whole answer */

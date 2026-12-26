@@ -959,6 +959,32 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 
 Node with the same patches: 0.39 to 0.36 ms (4 runs). `run.sh`, which gives Node LangChain as published, three runs: 1.10, 1.08, 1.07 ms against 0.95, 0.93, 0.95 ms, 1.15 times.
 
+### No callback handler for our own model and tools
+
+The stream of an agent took its messages from a callback handler: tokens, the tool calls of a turn and the results of tools. It was the only handler, but for it LangChain made a manager of callbacks for each step, run and tool, and sent it the events. In the profile that was up to 0.15 ms of 1.09 ms.
+
+The model and the tools of such an agent are our own code. Now they hand over their messages themselves, through a `Listener` (`listener.ts`) that the agent sets for the time of a run. One is enough, because a chain serves one call at a time. The handler stays for models of a provider package and for an agent inside a chain. LangChain names a message after its run in the callbacks; without them the model gives its message such an id itself.
+
+The old and the new wrapper gave the same in Node in 1,500 conversations, also in the order of the messages: tools in parallel that finish in another order, tools and models that fail, unknown tools, callers that stop in the middle, agents in chains, batches, and 300 runs with another handler.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies | 1.09, 1.10 ms | **0.965, 0.95 ms** |
+| Allocated per answer | 962 KB | 827 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.31 ms | 0.26 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 422 / 881 / 755 answers/s | 462 / 1,048 / 862 answers/s |
+
+**This moves the target.** The benchmark on Node runs the same wrapper, so Node gains too, and more:
+
+| Node, median of 4 runs | Old wrapper | New wrapper |
+| --- | --- | --- |
+| LangChain as published | 0.95 ms | 0.635 ms |
+| With the patches of the product build | 0.36 ms | 0.275 ms |
+
+`run.sh`, three runs: 0.96, 0.96, 0.93 ms against 0.65, 0.64, 0.63 ms, 1.5 times. It was 1.15 times before, with a slower answer on both sides. Compare only runs with the same wrapper.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
