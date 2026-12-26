@@ -1105,7 +1105,7 @@ A call of the model went through `invoke`, `generatePrompt`, `generate` and `_ge
 
 The way through LangChain stays for all other cases, among them tools with a schema, a cache, and models of provider packages.
 
-Nothing differs in 1,500 conversations through the wrapper, with failing, slow and parallel tools, stops by the caller, chains and an extra handler, also not in the order of what C# is asked. The comparison ran ten times. One run differed in the order of one conversation, while three comparisons ran at once; the others did not. A first version did start parallel tools in another order when one of the calls had no id; now such a call takes the short way too.
+Nothing differs in 1,500 conversations through the wrapper, with failing, slow and parallel tools, stops by the caller, chains and an extra handler, also not in the order of what C# is asked. The comparison ran six times. One run differed in the order of one conversation, while three comparisons ran at once; the others did not. A first version did start parallel tools in another order when one of the calls had no id; now such a call takes the short way too.
 
 Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 
