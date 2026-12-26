@@ -1930,6 +1930,182 @@ const madeNodes = /* @__PURE__ */ new WeakMap();`,
 		const { runId, ...restConfig } = inputConfig;
 `,
   },
+  {
+    // What a write is, is found once for each run, not up to four times. The order and the number of the promises stay
+    file: "@langchain/langgraph/dist/pregel/write.js",
+    from: `		const writes = this.writes.map((write) => {
+			if (_isChannelWriteTupleEntry(write) && _isPassthrough(write.value)) return {`,
+    to: `		const kinds = _isPassthrough(input) ? void 0 : kindsOf(this.writes);
+		const writes = kinds !== void 0 ? this.writes.map((write, i) => {
+			if (kinds[i] === "send" || !_isPassthrough(write.value)) return write;
+			return kinds[i] === "tuple" ? {
+				mapper: write.mapper,
+				value: input
+			} : {
+				channel: write.channel,
+				value: input,
+				skipNone: write.skipNone,
+				mapper: write.mapper
+			};
+		}) : this.writes.map((write) => {
+			if (_isChannelWriteTupleEntry(write) && _isPassthrough(write.value)) return {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/write.js",
+    from: `		await ChannelWrite.doWrite(config, writes);
+		return input;`,
+    to: `		await ChannelWrite.doWrite(config, writes, kinds);
+		return input;`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/write.js",
+    from: `	static async doWrite(config, writes) {
+		for (const w of writes) {`,
+    to: `	static async doWrite(config, writes, kinds) {
+		if (kinds === void 0) for (const w of writes) {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/write.js",
+    from: `		for (const w of writes) if (_isSend(w)) writeEntries.push([TASKS, w]);
+		else if (_isChannelWriteTupleEntry(w)) {`,
+    to: `		let next = 0;
+		for (const w of writes) {
+			const kind = kinds?.[next++];
+			if (kind === void 0 ? _isSend(w) : kind === "send") writeEntries.push([TASKS, w]);
+			else if (kind === void 0 ? _isChannelWriteTupleEntry(w) : kind === "tuple") {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/write.js",
+    from: `		} else if (_isChannelWriteEntry(w)) {
+			const mappedValue`,
+    to: `		} else if (kind === "entry" || _isChannelWriteEntry(w)) {
+			const mappedValue`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/write.js",
+    from: `		} else throw new Error(\`Invalid write entry: \${JSON.stringify(w)}\`);
+`,
+    to: `		} else throw new Error(\`Invalid write entry: \${JSON.stringify(w)}\`);
+		}
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/write.js",
+    from: `const IS_WRITER = Symbol("IS_WRITER");`,
+    to: `const IS_WRITER = Symbol("IS_WRITER");
+/** Without a value when a write is not allowed: then each check runs, and throws */
+function kindsOf(writes) {
+	const kinds = [];
+	for (const write of writes) if (_isSend(write)) kinds.push("send");
+	else if (_isChannelWriteEntry(write)) {
+		if (write.channel === "__pregel_tasks") return;
+		kinds.push("entry");
+	} else if (_isChannelWriteTupleEntry(write)) kinds.push("tuple");
+	else return;
+	return kinds;
+}`,
+  },
+  {
+    // The symbol was looked up for each value
+    file: "@langchain/langgraph/dist/pregel/write.js",
+    from: `function _isSkipWrite(x) {
+	return typeof x === "object" && x?.[Symbol.for("LG_SKIP_WRITE")] !== void 0;`,
+    to: `const SKIP_WRITE = Symbol.for("LG_SKIP_WRITE");
+const IS_PASSTHROUGH = Symbol.for("LG_PASSTHROUGH");
+function _isSkipWrite(x) {
+	return typeof x === "object" && x?.[SKIP_WRITE] !== void 0;`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/write.js",
+    from: `	return typeof x === "object" && x?.[Symbol.for("LG_PASSTHROUGH")] !== void 0;`,
+    to: `	return typeof x === "object" && x?.[IS_PASSTHROUGH] !== void 0;`,
+  },
+  {
+    // One signal is found without a set and two arrays
+    file: "@langchain/langgraph/dist/pregel/utils/index.js",
+    from: `function combineAbortSignals(...x) {
+`,
+    to: `function combineAbortSignals(...x) {
+	let only;
+	let several = false;
+	for (const signal of x) if (signal) {
+		if (only === void 0) only = signal;
+		else if (only !== signal) several = true;
+	}
+	if (!several) return {
+		signal: only,
+		dispose: void 0
+	};
+`,
+  },
+  {
+    // The tool call is copied only when something is left out
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `	if (typeof packet.args !== "object" || packet.args === null) return packet;
+`,
+    to: `	if (typeof packet.args !== "object" || packet.args === null) return packet;
+	if (packet.timeout === void 0 && !Object.keys(packet.args).some((key) => channels[key]?.lc_graph_name === "UntrackedValue")) return packet;
+`,
+  },
+  {
+    // Without delta channels there is nothing to count
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `			newCounters = advanceDeltaCounters(`,
+    to: `			newCounters = !this.hasDeltaChannels ? {} : advanceDeltaCounters(`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		this.hasUntrackedChannels =`,
+    to: `		this.hasDeltaChannels = Object.keys(this.deltaChannels).length > 0;
+		this.hasUntrackedChannels =`,
+  },
+  {
+    // Without a check of each name and an object for the mark
+    file: "@langchain/langgraph/dist/channels/base.js",
+    from: `	for (const k in filteredChannels) {
+		if (!Object.prototype.hasOwnProperty.call(filteredChannels, k)) continue;
+		const channelValue = checkpoint.channel_values[k];
+		newChannels[k] = filteredChannels[k].fromCheckpoint(channelValue);
+	}
+	Object.assign(newChannels, { [IS_ONLY_BASE_CHANNEL]: true });`,
+    to: `	for (const k of Object.keys(filteredChannels)) {
+		const channelValue = checkpoint.channel_values[k];
+		newChannels[k] = filteredChannels[k].fromCheckpoint(channelValue);
+	}
+	newChannels[IS_ONLY_BASE_CHANNEL] = true;`,
+  },
+  {
+    // The high part changes every seven minutes
+    file: "@langchain/langgraph-checkpoint/dist/id.js",
+    from: `		const high = (time / 4294967296 * 1e4 & 0xfffffff).toString(16).padStart(7, "0");
+		const low = (((time & 0xfffffff) * 1e4 + lastNsecs) % 4294967296).toString(16).padStart(8, "0");`,
+    to: `		const highBits = time / 4294967296 * 1e4 & 0xfffffff;
+		if (highBits !== lastHighBits) {
+			lastHighBits = highBits;
+			lastHigh = highBits.toString(16).padStart(7, "0");
+		}
+		const high = lastHigh;
+		let low = (((time & 0xfffffff) * 1e4 + lastNsecs) % 4294967296).toString(16);
+		if (low.length < 8) low = low.padStart(8, "0");`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph-checkpoint/dist/id.js",
+    from: `let lastNsecs = 0;
+`,
+    to: `let lastNsecs = 0;
+let lastHighBits = -1;
+let lastHigh = "";
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
