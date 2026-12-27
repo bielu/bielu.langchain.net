@@ -1167,6 +1167,32 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 
 The gain is small and shows only in the twenty rounds: with four threads, over HTTP and in Node the difference is within the noise. Against Node with LangChain as published (`run.sh`, three runs): 0.69–0.70 ms against 0.58–0.59 ms, about 1.2 times.
 
+### No bookkeeping for checkpoints that nobody saves
+
+- Without a checkpointer, `_putCheckpoint` only gives the step its new id. The id stays because nodes can read it (`executionInfo.checkpointId`). The work on versions and counters was for saving.
+- `channelsFromCheckpoint` returns at once for a new checkpoint without a saver: there is nothing to replay.
+- `messagesStateReducer` takes the first messages of a state as they are when they are whole and each has its own id.
+- `candidateNodes` does not sort a single node, `_scratchpad` makes no copy of an empty list, and the check for message ids is a loop, not a callback.
+
+In the benchmark all of these apply in every call. Compared in Node: 4,000 graphs run by `invoke`, 2,500 random graphs with and without a checkpointer, 1,500 runs of agents, 4,000 runs with messages of many forms, 60,000 random settings, 1,500 conversations through the wrapper.
+
+**One run differed once.** In the first of four comparisons one of the 4,000 graphs, one with a saver, resumed from an older checkpoint. It did not come back in three more comparisons, nor in 1,500 repeats of that graph. The likely cause is a step back of the clock in the container: checkpoint ids hold the time, and the saver takes the highest id as the latest. With the clock set back on purpose the code before this change gives the same wrong result, at the same rate in three of four settings (5, 1,497 and 1,499 of 1,500) and 0 against 108 of 1,500 in the fourth. This weakness is in LangGraph and is not changed here.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies | 0.70, 0.70 ms | **0.69, 0.68 ms** |
+| The same, mean of the rounds | 0.700, 0.699 ms | 0.689, 0.683 ms |
+| Allocated per answer | 560 KB | 545 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.18 ms | 0.175 ms |
+| HTTP, 1 user, median of 3 | 526 answers/s | 524 answers/s |
+| HTTP, 10 users, median of 3 | 1,416 answers/s | 1,432 answers/s |
+| HTTP, 50 users, median of 3 | 1,203 answers/s | 1,193 answers/s |
+| Node with all patches, median of 4 | 0.195 ms | 0.19 ms |
+
+With four threads, over HTTP and in Node the difference is within the noise. Against Node with LangChain as published (`run.sh`, three runs): 0.68–0.69 ms against 0.58–0.61 ms, about 1.2 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
