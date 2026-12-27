@@ -3,6 +3,7 @@ import { createAgent } from "langchain";
 import { BaseCallbackHandler } from "@langchain/core/callbacks/base";
 import { coerceMessageLikeToMessage } from "@langchain/core/messages";
 import { Runnable } from "@langchain/core/runnables";
+import type { Listener } from "./listener.js";
 import { HostChatModel } from "./models.js";
 import { makeTools } from "./tools.js";
 import type { ToolDefinition } from "./tools.js";
@@ -37,11 +38,14 @@ class AgentRunnable extends Runnable<any, any> {
   agent: any;
   /** A model of a provider package, which streams only when a handler prefers it */
   provider: boolean;
+  /** Where the model and the tools in C# leave their messages */
+  listener: Listener;
 
-  constructor(agent: any, provider: boolean) {
+  constructor(agent: any, provider: boolean, listener: Listener) {
     super();
     this.agent = agent;
     this.provider = provider;
+    this.listener = listener;
   }
 
   async invoke(input: any): Promise<any> {
@@ -53,6 +57,8 @@ class AgentRunnable extends Runnable<any, any> {
    * would carry each of them through a queue, two generators and a ReadableStream to the same function.
    * When each throws, no more messages come and the promise is rejected with that error.
    * With direct, each only passes messages on to the caller in C#, so a model in C# may give the caller its text without each.
+   * Such a model and its tools also hand over the messages themselves: with a handler, LangChain makes a manager of callbacks
+   * and several events for every step.
    */
   streamTo(input: any, each: (message: any) => void, direct = false): Promise<void> {
     return new Promise<void>((resolve, reject) => {
@@ -66,9 +72,15 @@ class AgentRunnable extends Runnable<any, any> {
           reject(error);
         }
       };
-      this.agent.invoke({ messages: conversation(input) }, { callbacks: [this.handler(push, direct)] }).then(
-        () => { open = false; resolve(); },
-        (error: unknown) => { open = false; reject(error); },
+      const listens = direct && !this.provider && this.listener.push === undefined;
+      if (listens) this.listener.push = push;
+      const close = () => {
+        open = false;
+        if (listens) this.listener.push = undefined;
+      };
+      this.agent.invoke({ messages: conversation(input) }, listens ? undefined : { callbacks: [this.handler(push, direct)] }).then(
+        () => { close(); resolve(); },
+        (error: unknown) => { close(); reject(error); },
       );
     });
   }
@@ -128,5 +140,7 @@ class AgentRunnable extends Runnable<any, any> {
 }
 
 export function buildAgent(model: HostChatModel, definitions: ToolDefinition[], hosts: any[], provider = false): any {
-  return new AgentRunnable(createAgent({ model: model as any, tools: makeTools(definitions, hosts, provider) }), provider);
+  const listener: Listener = {};
+  if (!provider) model.listener = listener;
+  return new AgentRunnable(createAgent({ model: model as any, tools: makeTools(definitions, hosts, provider, listener) }), provider, listener);
 }
