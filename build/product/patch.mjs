@@ -492,6 +492,93 @@ import { AsyncGeneratorWithSetup } from "@langchain/core/utils/stream";
 var Pregel = class extends PartialRunnable {
 `,
   },
+  {
+    // LangGraph names each checkpoint with a version 6 UUID: a time, the number of the step and random digits. It was made as the bytes
+    // of version 1, put in another order in new bytes, and written as text. This writes the text
+    file: "@langchain/langgraph-checkpoint/dist/id.js",
+    from: `	lastMsecs = msecs;
+	return v6({
+`,
+    to: `	lastMsecs = msecs;
+	if (typeof clockseq === "number") {
+		// The arithmetic of v1.js and the layout of version 6: 28 high and 32 low bits of the time, from the highest to the lowest
+		const time = msecs + 122192928e5;
+		const high = (time / 4294967296 * 1e4 & 0xfffffff).toString(16).padStart(7, "0");
+		const low = (((time & 0xfffffff) * 1e4 + lastNsecs) % 4294967296).toString(16).padStart(8, "0");
+		const sequence = (((clockseq >>> 8 | 128) & 255) << 8 | clockseq & 255).toString(16);
+		return \`\${high}\${low.slice(0, 1)}-\${low.slice(1, 5)}-6\${low.slice(5)}-\${sequence}-\${crypto.randomUUID().slice(24)}\`;
+	}
+	return v6({
+`,
+  },
+  {
+    // Most steps run one task, and one task needs no key to be sorted by
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `	const sortKeys = /* @__PURE__ */ new Map();
+	for (const task of tasks) sortKeys.set(task, writesSortKey(taskPathStr(task.path)));
+	tasks.sort((a, b) => compareWritesSortKeys(sortKeys.get(a), sortKeys.get(b)));
+	const onlyChannels`,
+    to: `	if (tasks.length !== 1) {
+		const sortKeys = /* @__PURE__ */ new Map();
+		for (const task of tasks) sortKeys.set(task, writesSortKey(taskPathStr(task.path)));
+		tasks.sort((a, b) => compareWritesSortKeys(sortKeys.get(a), sortKeys.get(b)));
+	}
+	const onlyChannels`,
+  },
+  {
+    // Each task made a new sequence of the same node and writers. The sequence is kept while the node, its writers and its trace policy stay the same.
+    // Two writers that were joined into one are a new object each time, so those are made again as before
+    file: "@langchain/langgraph/dist/pregel/read.js",
+    from: `		else if (writers.length > 0) return new RunnableSequence({
+			first: this.bound,
+			middle: writers.slice(0, writers.length - 1),
+			last: writers[writers.length - 1],
+			omitSequenceTags: true,
+			tracePolicy: this.tracePolicy
+		});
+		else return this.bound;`,
+    to: `		else if (writers.length > 0) {
+			const kept = keptSequences.get(this);
+			if (kept !== void 0 && kept.first === this.bound && kept.tracePolicy === this.tracePolicy && kept.writers.length === writers.length && kept.writers.every((writer, i) => writer === writers[i])) return kept.sequence;
+			const sequence = new RunnableSequence({
+				first: this.bound,
+				middle: writers.slice(0, writers.length - 1),
+				last: writers[writers.length - 1],
+				omitSequenceTags: true,
+				tracePolicy: this.tracePolicy
+			});
+			keptSequences.set(this, {
+				first: this.bound,
+				tracePolicy: this.tracePolicy,
+				writers,
+				sequence
+			});
+			return sequence;
+		}
+		else return this.bound;`,
+  },
+  {
+    // The sequences of the change above, outside the node so that a node has the same properties as before
+    file: "@langchain/langgraph/dist/pregel/read.js",
+    from: `var PregelNode = class PregelNode extends RunnableBinding {`,
+    to: `const keptSequences = /* @__PURE__ */ new WeakMap();
+var PregelNode = class PregelNode extends RunnableBinding {`,
+  },
+  {
+    // One new message, which is the usual case, needs no maps and sets of ids: it replaces the last message with its id, or goes to the end
+    file: "@langchain/langgraph/dist/graph/messages_reducer.js",
+    from: `	const merged = [...leftMessages];
+	const rightIds`,
+    to: `	const merged = [...leftMessages];
+	if (rightMessages.length === 1 && !RemoveMessage.isInstance(rightMessages[0])) {
+		const message = rightMessages[0];
+		let index = merged.length - 1;
+		while (index >= 0 && merged[index].id !== message.id) index -= 1;
+		merged[index < 0 ? merged.length : index] = message;
+		return merged;
+	}
+	const rightIds`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
