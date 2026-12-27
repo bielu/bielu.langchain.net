@@ -10,8 +10,22 @@ for (const file of fs.readdirSync(process.argv[2])) fs.writeFileSync(path.join(o
 fs.writeFileSync(path.join(out, "package.json"), '{"type":"module"}');
 const { stream } = await import(pathToFileURL(path.join(out, "dotnet_exports.js")));
 const soon = action => setImmediate(action); // C# hands each piece over as one item of work
+// As ModelHost.ReadMessages in C#
+const read = payload => {
+  const messages = [];
+  for (let at = 0; at < payload.length;) {
+    const end = payload.indexOf("\n", at);
+    const [role, text, id, calls] = payload.slice(at, end).split(" ");
+    at = end + 1;
+    const next = length => length < 0 ? undefined : payload.slice(at, at += length);
+    const message = { role, content: next(+text), toolCallId: next(+id) };
+    if (+calls > 0) message.toolCalls = JSON.parse(next(+calls));
+    messages.push(message);
+  }
+  return messages;
+};
 const host = (payload, onChunk, done) => {
-  const messages = JSON.parse(payload);
+  const messages = read(payload);
   if (messages.at(-1).role !== "tool") soon(() => onChunk('{"toolCalls":[{"id":"call_1","name":"add","args":{"a":17,"b":25}}],"text":""}', false));
   else for (let i = 0; i < 30; i++) soon(() => onChunk("word ", true));
   soon(done);

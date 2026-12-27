@@ -47,9 +47,10 @@ internal sealed class JavaScriptThread : IDisposable
 
     /// <summary>
     /// Calls an export of the facade; the task has its result as a string. An argument is a string, or a function JavaScript can call:
-    /// <c>Action&lt;string, bool&gt;</c> at once, <c>Func&lt;string, Task&lt;string&gt;&gt;</c> as a promise, and
+    /// <c>Action&lt;string, bool&gt;</c> at once, <c>Func&lt;string, Task&lt;string&gt;&gt;</c> as a promise,
+    /// <c>Func&lt;string, string?, Task&lt;string&gt;&gt;</c> as a tool, which gives its result to the caller itself when it gets the id of the call, and
     /// <c>Func&lt;string, bool, Action&lt;string, bool&gt;, Task&lt;string?&gt;&gt;</c> as a stream. The bool of a piece says that it is plain text, not JSON; that of a
-    /// stream, that the function may give text to the caller itself and return it whole. JavaScript sees the message of an exception, nothing else.
+    /// stream, that the function may give its answer to the caller itself and return the whole text. JavaScript sees the message of an exception, nothing else.
     /// <paramref name="providers"/> are the DLLs of provider packages the call needs, loaded and initialised the first time.
     /// </summary>
     public Task<string> CallAsync(string export, object[] arguments, string[] providers)
@@ -129,6 +130,13 @@ internal sealed class JavaScriptThread : IDisposable
             Settle(() => answer(args[0].ToStringJS()), task => ((Task<string>)task).Result, args[1], args[2]);
             return JSValue.Undefined;
         }, "host", 3)),
+        Func<string, string?, Task<string>> tool => JSValue.FromObject(new JSNativeFunction((_, args) =>
+        {
+            // The JavaScript side passes (arguments, resolve, reject, id)
+            var id = args.Length > 3 && args[3].Type != JSType.Undefined ? args[3].ToStringJS() : null;
+            Settle(() => tool(args[0].ToStringJS(), id), task => ((Task<string>)task).Result, args[1], args[2], handedOver: id is not null);
+            return JSValue.Undefined;
+        }, "tool", 4)),
         Func<string, bool, Action<string, bool>, Task<string?>> stream => JSValue.FromObject(new JSNativeFunction((_, args) =>
         {
             // The JavaScript side passes (input, onChunk, done, fail, direct)
@@ -143,7 +151,7 @@ internal sealed class JavaScriptThread : IDisposable
     };
 
     /// <summary>Whatever thread finishes the task, the JavaScript functions are called on this one.</summary>
-    private void Settle(Func<Task> start, Func<Task, string?> resultOf, JSValue resolve, JSValue reject)
+    private void Settle(Func<Task> start, Func<Task, string?> resultOf, JSValue resolve, JSValue reject, bool handedOver = false)
     {
         Task task;
         try
@@ -160,7 +168,7 @@ internal sealed class JavaScriptThread : IDisposable
             if (!finished.IsCompletedSuccessfully)
                 reject.Call(JSValue.Undefined, [JSValue.FromString((finished.Exception?.GetBaseException() ?? new TaskCanceledException(finished)).Message)]);
             else if (resultOf(finished) is { } text)
-                resolve.Call(JSValue.Undefined, [JSValue.FromString(text)]);
+                resolve.Call(JSValue.Undefined, handedOver ? [JSValue.FromString(text), JSValue.FromBool(true)] : [JSValue.FromString(text)]);
             else
                 resolve.Call(JSValue.Undefined, []);
         }), TaskScheduler.Default);

@@ -1,4 +1,5 @@
-﻿using Shouldly;
+﻿using System.Text.Json;
+using Shouldly;
 
 namespace Bielu.LangChain.Tests;
 
@@ -73,6 +74,53 @@ public sealed class AgentTests(LangChainRuntimeTests.Fixture fixture)
         var said = model.Received[1].Messages[^2];
         said.Content.ShouldBe("Let me add.");
         said.ToolCalls!.ShouldHaveSingleItem().Id.ShouldBe("call-1");
+    }
+
+    [Fact]
+    public async Task StreamAgent_HandsOverToolCallsAndResultsAsTheyAre()
+    {
+        const string text = "12 3 -1 0\n{\"a\\b\"} \"quoted\"\r\n\u0001 żółć 日本 😀\n";
+        var echo = Tool.Create("echo", "Says the same", (arguments, _) => Task.FromResult(arguments.GetProperty("text").GetString()!));
+        var silent = Tool.Create("silent", "Says nothing", (_, _) => Task.FromResult(""));
+        var model = new ScriptedModel(_ =>
+        {
+            // A client may dispose the document that the arguments are in
+            using var arguments = JsonDocument.Parse(JsonSerializer.Serialize(new { text }));
+            return new ModelReply("") { ToolCalls = [new("call-1", "echo", arguments.RootElement.Clone()), new("call-2", "silent", JsonSerializer.SerializeToElement(new { }))] };
+        }, _ => new ModelReply("Done."));
+
+        var messages = new List<Message>();
+        await foreach (var message in Runtime.StreamAgentAsync(new Agent(model, [echo, silent]), new PromptValue(text)).WithCancellation(CancellationToken.None))
+            messages.Add(message);
+
+        messages.RemoveAll(m => m is { Type: "ai", Content: "", ToolCalls: null });
+        var calls = messages[0].ToolCalls!;
+        calls.Select(c => (c.Id, c.Name)).ShouldBe([("call-1", "echo"), ("call-2", "silent")]);
+        calls[0].Args.GetProperty("text").GetString().ShouldBe(text);
+        messages[1..3].OrderBy(m => m.ToolCallId).Select(m => (m.Type, m.Content, m.Text, m.ToolCallId))
+            .ShouldBe([("tool", text, text, "call-1"), ("tool", "", "", "call-2")]);
+        messages[3].Content.ShouldBe("Done.");
+        // The model gets the same conversation
+        var received = model.Received[1].Messages;
+        received.Select(m => (m.Type, m.Content, m.ToolCallId)).ShouldBe([("human", text, null), ("ai", "", null), ("tool", text, "call-1"), ("tool", "", "call-2")]);
+        received[1].ToolCalls!.Select(c => c.Id).ShouldBe(["call-1", "call-2"]);
+        received[1].ToolCalls![0].Args.GetProperty("text").GetString().ShouldBe(text);
+    }
+
+    [Fact]
+    public async Task StreamAgent_WhenAToolFails_TellsTheModel_AndYieldsNoResult()
+    {
+        var broken = Tool.Create("add", "Fails", (_, _) => Task.FromException<string>(new InvalidOperationException("no such file")));
+        var model = new ScriptedModel(_ => Adding.Call("call-1", 1, 2), _ => new ModelReply("Sorry."));
+        var messages = new List<Message>();
+
+        await foreach (var message in Runtime.StreamAgentAsync(new Agent(model, [broken]), new PromptValue("Add")).WithCancellation(CancellationToken.None))
+            messages.Add(message);
+
+        messages.SelectMany(m => m.ToolCalls ?? []).ShouldHaveSingleItem().Id.ShouldBe("call-1");
+        messages.ShouldNotContain(m => m.Type == "tool");
+        messages[^1].Content.ShouldBe("Sorry.");
+        model.Received[1].Messages[^1].ToolCallId.ShouldBe("call-1");
     }
 
     [Fact]

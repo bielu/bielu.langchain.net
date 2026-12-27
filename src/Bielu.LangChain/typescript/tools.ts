@@ -18,12 +18,12 @@ export type ToolDefinition = { name: string; description: string; host: number; 
 export function makeTools(definitions: ToolDefinition[], hosts: any[], schemas = false, listener?: Listener): any[] {
   return definitions.map(definition => {
     // Looked up at each call, see reuse.ts
-    const host: Host = (input, resolve, reject) => hosts[definition.host](input, resolve, reject);
-    const run = (input: any, id: string | undefined) => new Promise<string>((resolve, reject) => host(JSON.stringify(input), result => {
+    const host: Host = (input, resolve, reject, callId) => hosts[definition.host](input, resolve, reject, callId);
+    const run = (input: any, id: string | undefined) => new Promise<string>((resolve, reject) => host(JSON.stringify(input), (result, handedOver) => {
       // As LangChain does: without the id of a call the result is no message
-      if (id) listener?.push?.({ type: "tool", content: result, tool_call_id: id });
+      if (id && handedOver !== true) listener?.push?.({ type: "tool", content: result, tool_call_id: id });
       resolve(result);
-    }, id => reject(hostError(id))));
+    }, id => reject(hostError(id)), id && listener?.push !== undefined ? id : undefined));
     const made: any = tool(
       (input: any, config: any) => run(input, config?.toolCall?.id),
       { name: definition.name, description: definition.description, schema: schemas ? definition.schema ?? { type: "object", properties: {} } : z.any() } as any,

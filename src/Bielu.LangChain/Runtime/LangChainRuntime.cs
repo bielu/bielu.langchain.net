@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Bielu.LangChain;
 
@@ -13,6 +14,9 @@ namespace Bielu.LangChain;
 public sealed partial class LangChainRuntime : IDisposable
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Made of <see cref="Json"/>, so it has to come after it in the same file</summary>
+    private static readonly JsonSerializerOptions WithoutNulls = new(Json) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     private readonly JavaScriptEngine[] _engines;
     private int _next;

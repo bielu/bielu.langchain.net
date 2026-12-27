@@ -1,11 +1,15 @@
 // What C# provides to JavaScript, and how errors cross the boundary.
 
-/** What C# provides for one answer: it settles the promise through resolve and reject (an id), on the JavaScript thread */
-export type Host = (input: string, resolve: (answer: string) => void, reject: (id: string) => void) => void;
+/**
+ * What C# provides for one answer: it settles the promise through resolve and reject (an id), on the JavaScript thread.
+ * With the id of a call, a tool may give its result to the caller of the run itself; resolve then gets true as well.
+ */
+export type Host = (input: string, resolve: (answer: string, handedOver?: boolean) => void, reject: (id: string) => void, callId?: string) => void;
 
 /**
  * What C# provides for a streamed answer: it calls onChunk for each piece, plain text or JSON, then done or fail (an id).
- * With direct, C# may give the pieces of text to its caller itself; done then gets the whole text, and onChunk only the rest.
+ * With direct, C# may give the pieces of text and the message with the tool calls to its caller itself; done then gets the
+ * whole text, and onChunk only the tool calls.
  */
 export type StreamHost = (input: string, onChunk: (piece: string, isText: boolean) => void, done: (text?: string) => void, fail: (id: string) => void, direct: boolean) => void;
 
