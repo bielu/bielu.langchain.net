@@ -769,6 +769,26 @@ The gain is close to the bar of 0.5%, and the rounds were less even than usual (
 
 Node gains more: 0.57 to 0.53 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.51, 1.50, 1.47 ms against 1.01, 0.99, 1.00 ms, 1.5 times.
 
+### Numbers as text without a BigInteger (item 138)
+
+The runtime wrote a number in another radix, as in `toString(16)`, by way of a `BigInteger`: one division of it for each digit, also for a number of four digits. The ids that the patches above write as text call it several times per answer. Whole numbers of up to 64 bits now get their digits directly; larger ones go the old way. In the profile its cost went from 0.023 to 0.005 ms per answer. Node has no such slow way, so it gains nothing.
+
+Twenty rounds, two copies of each, alternating, LangChain built twice from the same sources:
+
+| | Pin cc4ea7b | Pin 2c2bb3b |
+| --- | --- | --- |
+| Per answer, two copies | 1.505, 1.51 ms | 1.485, 1.485 ms |
+| Allocated per answer | 1,270 KB | 1,255 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.415 ms | 0.41 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 375 / 669 / 586 answers/s | 373 / 691 / 586 answers/s |
+
+With four threads and over HTTP the difference is within the noise. `run.sh`, which gives Node LangChain as published, three runs: 1.39, 1.41, 1.39 ms against 0.94, 0.97, 0.97 ms, 1.4 to 1.5 times. A service of Windows used about two cores for a moment towards the end of the HTTP rounds or the start of `run.sh`; the twenty rounds were not touched.
+
+Looked at in the profile and not built:
+
+- The checkpoint after each step when nothing stores it: LangGraph already leaves out the values of the channels then, and only small things are left.
+- Lookups of properties that miss the first entry of the inline cache: 0.16 ms per answer, but spread over 286 functions, of which the top 20 have a third.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
