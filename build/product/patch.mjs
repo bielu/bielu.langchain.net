@@ -2208,6 +2208,46 @@ function messagesStateReducer(left, right) {
 		if (group === void 0) pendingWritesByChannel[chan] = [val];
 		else group.push(val);`,
   },
+  {
+    // invoke reads all of the run itself when no signal can stop it. An object that sets a context for each read stood in between
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `			const ownConfig = ensureConfig(config);
+			const values = new AsyncGeneratorWithSetup({`,
+    to: `			const ownConfig = ensureConfig(config);
+			if (ownConfig.signal === void 0) {
+				const all = [];
+				await AsyncLocalStorageProviderSingleton.runWithConfig(pickRunnableConfigKeys(ownConfig), async () => {
+					for await (const value of this._streamIterator(input, ownConfig, READ_BY_INVOKE)) all.push(value);
+				}, true);
+				return all;
+			}
+			const values = new AsyncGeneratorWithSetup({`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `		for await (const chunk of stream) if (streamMode === "values") if (isInterrupted(chunk)) interruptChunks.push(chunk[INTERRUPT]);
+		else latest = chunk;
+		else chunks.push(chunk);
+`,
+    to: `		const take = (chunk) => {
+			if (streamMode === "values") if (isInterrupted(chunk)) interruptChunks.push(chunk[INTERRUPT]);
+			else latest = chunk;
+			else chunks.push(chunk);
+		};
+		if (Array.isArray(stream)) stream.forEach(take);
+		else for await (const chunk of stream) take(chunk);
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `import { ensureConfig } from "@langchain/core/runnables";
+`,
+    to: `import { ensureConfig, pickRunnableConfigKeys } from "@langchain/core/runnables";
+import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
