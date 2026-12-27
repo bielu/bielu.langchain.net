@@ -2248,6 +2248,87 @@ function messagesStateReducer(left, right) {
 import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
 `,
   },
+  {
+    // Without a checkpointer nothing of a step is saved: the next checkpoint only gets a new id
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		const doCheckpoint = this.checkpointer != null && (this.durability !== "exit" || exiting);
+`,
+    to: `		if (!exiting && this.checkpointer == null && !this.hasDeltaChannels && !this._deltaWritesVersioned && inputMetadata.counters_since_delta_snapshot === void 0) {
+			this.checkpointMetadata = {
+				...inputMetadata,
+				step: this.step,
+				parents: this.config.configurable?.["checkpoint_map"] ?? {}
+			};
+			const last = this.checkpoint;
+			this.checkpoint = {
+				v: 4,
+				id: uuid6(this.step),
+				ts: last.ts ?? (/* @__PURE__ */ new Date()).toISOString(),
+				channel_values: last.channel_values,
+				channel_versions: last.channel_versions,
+				versions_seen: last.versions_seen
+			};
+			this.step += 1;
+			return;
+		}
+		const doCheckpoint = this.checkpointer != null && (this.durability !== "exit" || exiting);
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `copyCheckpoint, emptyCheckpoint, uuid5 } from`,
+    to: `copyCheckpoint, emptyCheckpoint, uuid5, uuid6 } from`,
+  },
+  {
+    // A new checkpoint without a saver has nothing to replay
+    file: "@langchain/langgraph/dist/channels/base.js",
+    from: `	const { saver, config } = options ?? {};
+	const filteredSpecs = getOnlyChannels(specs);`,
+    to: `	const { saver, config } = options ?? {};
+	if (saver === void 0 && Object.keys(checkpoint.channel_versions).length === 0) return channels;
+	const filteredSpecs = getOnlyChannels(specs);`,
+  },
+  {
+    // One node needs no sorting
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `		return [...triggeredNodes].sort();`,
+    to: `		return triggeredNodes.size < 2 ? [...triggeredNodes] : [...triggeredNodes].sort();`,
+  },
+  {
+    // Most tasks have nothing to resume
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `			const result = pendingWritesIndex ? (pendingWritesIndex.resumeByTaskId.get(taskId) ?? []).flat() :`,
+    to: `			const result = pendingWritesIndex ? pendingWritesIndex.resumeByTaskId.get(taskId)?.flat() ?? [] :`,
+  },
+  {
+    // A loop in place of a callback for each message
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `	if (Array.isArray(value) ? value.every(hasMessageId) : hasMessageId(value)) return value;`,
+    to: `	if (Array.isArray(value)) {
+		let i = 0;
+		while (i < value.length && (hasMessageId(value[i]) || !(i in value))) i += 1;
+		if (i >= value.length) return value;
+	} else if (hasMessageId(value)) return value;`,
+  },
+  {
+    // The first messages of a state are taken as they are when they are whole and each has its own id
+    file: "@langchain/langgraph/dist/graph/messages_reducer.js",
+    from: `	const leftArray = Array.isArray(left) ? left : [left];
+	const rightArray = Array.isArray(right) ? right : [right];
+	const leftMessages`,
+    to: `	if (Array.isArray(left) && left.length === 0 && Array.isArray(right) && right.length > 1) {
+		const ids = new Set();
+		for (const message of right) {
+			if (!isWholeMessage(message)) break;
+			ids.add(message.id);
+		}
+		if (ids.size === right.length) return [...right];
+	}
+	const leftArray = Array.isArray(left) ? left : [left];
+	const rightArray = Array.isArray(right) ? right : [right];
+	const leftMessages`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
