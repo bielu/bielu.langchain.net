@@ -2427,6 +2427,178 @@ import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
 		signal
 	};`,
   },
+  {
+    // Tells the sequence of the node that no other task runs: see RunnableSequence
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `		const settled = await new Promise((resolve) => {
+			started.barrier = { next: () => resolve(PROMISE_ADDED_SYMBOL) };`,
+    to: `		signal[ALONE] = true;
+		const settled = await new Promise((resolve) => {
+			started.barrier = { next: () => {
+				signal[ALONE] = false;
+				resolve(PROMISE_ADDED_SYMBOL);
+			} };`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `const PROMISE_ADDED_SYMBOL = Symbol.for("promiseAdded");`,
+    to: `const PROMISE_ADDED_SYMBOL = Symbol.for("promiseAdded");
+const ALONE = Symbol.for("langgraph.alone");`,
+  },
+  {
+    // The writes and routes after the only task of a step run at once, not each through several promises. runNow says whether it did the step; what it gives on is its input
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `			for (let i = 0; i < initialSteps.length; i += 1) {
+				const promise = initialSteps[i].invoke(nextStepInput, usesOnlySend(`,
+    to: `			for (let i = 0; i < initialSteps.length; i += 1) {
+				if (initialSteps[i].runNow !== void 0 && runsNow(config, nextStepInput, runManager) && initialSteps[i].runNow(nextStepInput, config)) continue;
+				const promise = initialSteps[i].invoke(nextStepInput, usesOnlySend(`,
+  },
+  {
+    // The same for the last step
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `			finalOutput = await this.last.invoke(nextStepInput, usesOnlySend(`,
+    to: `			if (this.last.runNow !== void 0 && runsNow(config, nextStepInput, runManager) && this.last.runNow(nextStepInput, config)) finalOutput = nextStepInput;
+			else finalOutput = await this.last.invoke(nextStepInput, usesOnlySend(`,
+  },
+  {
+    // Used by the changes above
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `const usesOnlySend = (step, config, input, runManager) =>`,
+    to: `const ALONE = Symbol.for("langgraph.alone");
+const runsNow = (config, input, runManager) => runManager === void 0 && config.callbacks === void 0 && config.signal?.[ALONE] === true && !config.signal.aborted && typeof config.configurable?.__pregel_send === "function" && !Runnable.isRunnable(input);
+const usesOnlySend = (step, config, input, runManager) =>`,
+  },
+  {
+    // Does all of a write at once, unless something in it may have to wait
+    file: "@langchain/langgraph/dist/pregel/write.js",
+    from: `	async _write(input, config) {`,
+    to: `	runNow(input, config) {
+		if (!this.usesOnlySend || _isPassthrough(input)) return false;
+		const entries = [];
+		for (const write of this.writes) if (_isSend(write)) entries.push([TASKS, write]);
+		else if (_isChannelWriteEntry(write)) {
+			if (write.channel === "__pregel_tasks" || write.mapper !== void 0) return false;
+			const value = _isPassthrough(write.value) ? input : write.value;
+			if (!_isSkipWrite(value) && !(write.skipNone && value === void 0)) entries.push([write.channel, value]);
+		} else {
+			const updates = _isChannelWriteTupleEntry(write) && _isPassthrough(write.value) ? write.mapper.func?.updatesNow?.(input) : void 0;
+			if (updates === void 0) return false;
+			for (const update of updates) entries.push(update);
+		}
+		config.configurable[CONFIG_KEY_SEND](entries);
+		return true;
+	}
+	async _write(input, config) {`,
+  },
+  {
+    // The updates of a plain object or of commands that need no validation, for runNow of ChannelWrite
+    file: "@langchain/langgraph/dist/graph/state.js",
+    from: `		const stateWriteEntries = [{`,
+    to: `		_getUpdates.updatesNow = (input) => {
+			const commands = Array.isArray(input) ? input : isCommand(input) ? [input] : void 0;
+			if (typeof input !== "object" || input === null || commands !== void 0 && (commands.length === 0 || !commands.every((command) => isCommand(command) && command.graph !== Command.PARENT))) return;
+			const schemaDef = this.builder._schemaRuntimeDefinition;
+			const isStateSchema = StateSchema.isInstance(schemaDef);
+			if (!isStateSchema && isInteropZodObject(schemaDef)) return;
+			const updates = (commands === void 0 ? Object.entries(input) : commands.length === 1 ? commands[0]._updateAsTuples() : commands.flatMap((command) => command._updateAsTuples())).filter(([k]) => outputKeys.includes(k));
+			if (isStateSchema && updates.length > 0 && !(updates.length === 1 && schemaDef.takesAsIs?.(updates[0][0], updates[0][1]))) return;
+			return updates;
+		};
+		const stateWriteEntries = [{`,
+  },
+  {
+    // What the writer of a branch writes, for runNow of a branch
+    file: "@langchain/langgraph/dist/graph/state.js",
+    from: `			await ChannelWrite.doWrite(config, writes);
+		};
+`,
+    to: `			await ChannelWrite.doWrite(config, writes);
+		};
+		branchWriter.entriesOf = (packets) => {
+			const entries = [];
+			for (const p of packets) if (_isSend(p)) entries.push([TASKS, p]);
+			else if (p !== END) entries.push([\`branch:to:\${p}\`, start]);
+			return entries;
+		};
+`,
+  },
+  {
+    // Used by _routeNow of a branch
+    file: "@langchain/langgraph/dist/graph/state.js",
+    from: `function _getControlBranch() {`,
+    to: `_controlBranch.neverWaits = true;
+function _getControlBranch() {`,
+  },
+  {
+    // Follows a branch at once when nothing in it has to wait: that of commands, and one that only reads the state
+    file: "@langchain/langgraph/dist/graph/graph.js",
+    from: `		return ChannelWrite.registerWriter(new RunnableCallable({
+			name: "<branch_run>",`,
+    to: `		return ChannelWrite.registerWriter(Object.defineProperty(new RunnableCallable({
+			name: "<branch_run>",`,
+  },
+  {
+    // The end of the change above
+    file: "@langchain/langgraph/dist/graph/graph.js",
+    from: `					if (e.name === NodeInterrupt.unminifiable_name) console.warn("[WARN]: 'NodeInterrupt' thrown in conditional edge. This is likely a bug in your graph implementation.\\nNodeInterrupt should only be thrown inside a node, not in edge conditions.");
+					throw e;
+				}
+			}
+		}));
+	}
+`,
+    to: `					if (e.name === NodeInterrupt.unminifiable_name) console.warn("[WARN]: 'NodeInterrupt' thrown in conditional edge. This is likely a bug in your graph implementation.\\nNodeInterrupt should only be thrown inside a node, not in edge conditions.");
+					throw e;
+				}
+			}
+		}), "runNow", { value: (input, config) => this._routeNow(input, config, writer, reader) }));
+	}
+	_routeNow(input, config, writer, reader) {
+		const func = this.path.func;
+		if (writer.entriesOf === void 0) return false;
+		let result;
+		if (reader === void 0) {
+			if (func?.neverWaits !== true) return false;
+			result = func(input);
+		} else {
+			if (this.path.constructor !== RunnableLambda || func?.[READS_ONLY_STATE] !== true) return false;
+			result = func(reader(config, func[READS_LAST_MESSAGE] === true ? "lastMessage" : true));
+		}
+		const entries = writer.entriesOf(this._destinations(result));
+		if (entries.length > 0) config.configurable.__pregel_send(entries);
+		return true;
+	}
+	_destinations(result) {
+		if (!Array.isArray(result)) result = [result];
+		let destinations;
+		if (this.ends) destinations = result.map((r) => _isSend(r) ? r : this.ends[r]);
+		else destinations = result;
+		if (destinations.some((dest) => !dest)) throw new Error("Branch condition returned unknown or null destination");
+		if (destinations.filter(_isSend).some((packet) => packet.node === "__end__")) throw new InvalidUpdateError("Cannot send a packet to the END node");
+		return destinations;
+	}
+`,
+  },
+  {
+    // The checks of a route are shared with the change above
+    file: "@langchain/langgraph/dist/graph/graph.js",
+    from: `		if (!Array.isArray(result)) result = [result];
+		let destinations;
+		if (this.ends) destinations = result.map((r) => _isSend(r) ? r : this.ends[r]);
+		else destinations = result;
+		if (destinations.some((dest) => !dest)) throw new Error("Branch condition returned unknown or null destination");
+		if (destinations.filter(_isSend).some((packet) => packet.node === "__end__")) throw new InvalidUpdateError("Cannot send a packet to the END node");
+		return await writer(destinations, config) ?? input;`,
+    to: `		return await writer(this._destinations(result), config) ?? input;`,
+  },
+  {
+    // Used by a change above
+    file: "@langchain/langgraph/dist/graph/state.js",
+    from: `SELF, START, TAG_HIDDEN, _getOverwriteValue, _isSend, isCommand, isInterrupted } from`,
+    to: `SELF, START, TAG_HIDDEN, TASKS, _getOverwriteValue, _isSend, isCommand, isInterrupted } from`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
