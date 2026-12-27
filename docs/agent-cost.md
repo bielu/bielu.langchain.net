@@ -1318,6 +1318,10 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 | HTTP, 50 users, median of 3 | 1,409 answers/s | 1,481 answers/s |
 | Node with all patches, median of 4 | 0.125 ms | 0.11 ms |
 
+### Settings made once and keys written out: no gain, dropped
+
+Three small patches of LangGraph and LangChain in one build: the settings that LangGraph makes for one run of a node were used without another copy, its keys that are constants (`config[CONFIG_KEY_SEND]`) were written as ordinary properties, which the compiler reads through a cache, and the random part of the ids of its steps was made once. Behaviour was the same in every comparison, among them 1,500 new random graphs whose nodes print the settings they get. The time was too: 0.57, 0.58 ms against 0.57, 0.57 ms in three rounds. The profile shows why: to check that the settings are complete costs what the copy cost, and the other two save about 0.004 ms together.
+
 ### Level with Node
 
 | 20 rounds by turns | Answers/s, mean (95%) | Range | Per answer |
@@ -1380,6 +1384,9 @@ Tried and not kept:
 - **`TieredPGO=0` with no delay**: the fastest first two seconds (6,835 answers in 5 s), but 12% slower from then on.
 - **One version bubble** (`crossgen2 --inputbubble`) for LangChain and the TsClr runtime, so that precompiled code has the helpers of the runtime inlined: LangChain's DLL grows from 32 to 41 MB, no faster with the delay of 1 ms, and the DLLs could then only be loaded as one set.
 - **No precompiled code** (`ReadyToRun=0`): 5,000 answers in the first 5 s, but the first answer after 1.2 s.
+
+- **Optimising after 400 calls instead of 30** (`System.Runtime.TieredCompilation.CallCountThreshold`), measured later on top of the 1 ms. The hottest functions then come first in the queue of the JIT: 6,886 instead of 6,322 answers in the first 5 s (7 and 9 starts), over HTTP 1,218 instead of 1,046 answers/s in that time. But once warm it was 1.3% slower: 1,728 ± 14 instead of 1,751 ± 13 answers/s (ten runs each, seconds 16 to 25), and about 1% over HTTP. A process that lives for less than about half a minute may want it; a service does not.
+- **A profile recorded at build time** (`dotnet-pgo`, `crossgen2 --mibc --embed-pgo-data`): no difference while .NET also makes its own profile (6,485 and 6,510 answers in 5 s). With `TieredPGO=0` 18% more answers in the first 5 s, and about 5% slower from then on.
 
 `sh spike/agent-cost/warm-up.sh` repeats the comparison with Node, with `CPUS=1` on one processor.
 
