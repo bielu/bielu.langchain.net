@@ -71,6 +71,18 @@ async function load(seconds) {
   }));
   return answers;
 }
+if (process.env.CURVE) {
+  const each = Array(+process.env.CURVE + 1).fill(0);
+  await Promise.all(Array.from({ length: +(process.env.USERS ?? 10) }, async () => {
+    for (let age = 0; age < each.length - 1;) {
+      await stream(spec, input, () => {}, () => {}, host.bind(null, () => {}), add.bind(null, () => {}), time);
+      age = Math.min(Math.floor(performance.now() / 1000), each.length - 1);
+      each[age]++;
+    }
+  }));
+  console.log("answers in each second: " + each.slice(0, -1).join(" "));
+  process.exit(0);
+}
 await load(+(process.env.WARM ?? 25));
 const run = +(process.env.RUN ?? 10);
 const count = await load(run);

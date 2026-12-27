@@ -1,5 +1,6 @@
 // The agent of the API service without HTTP and without a model client: what one answer costs in LangChain itself.
 // node.mjs runs the same facade on Node. Settings: WARM and RUN in seconds, USERS at once, THREADS of LangChain.
+// CURVE: only the answers in each of so many seconds since the process started (warm-up.sh).
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -15,6 +16,24 @@ Tool[] tools =
 ];
 var agent = new Agent(new Instant(), tools);
 var input = new PromptValue("add 17 and 25", [new("system", "You are a helpful assistant.", "You are a helpful assistant."), new("human", "add 17 and 25", "add 17 and 25")]);
+
+if (Setting("CURVE", 0) is > 0 and var curve)
+{
+    var started = Process.GetCurrentProcess().StartTime;
+    var each = new int[curve + 1];
+    var clocks = Enumerable.Range(0, Setting("USERS", 10)).Select(_ => Task.Run(async () =>
+    {
+        for (var age = 0; age < curve;)
+        {
+            await foreach (var message in langChain.StreamAgentAsync(agent, input)) { }
+            age = (int)(DateTime.Now - started).TotalSeconds;
+            Interlocked.Increment(ref each[Math.Min(age, curve)]);
+        }
+    }));
+    await Task.WhenAll(clocks);
+    Console.WriteLine($"answers in each second: {string.Join(" ", each.Take(curve))}");
+    return;
+}
 
 async Task<int> Load(int seconds)
 {
