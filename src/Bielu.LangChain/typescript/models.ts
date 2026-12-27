@@ -3,7 +3,6 @@ import { AIMessage, AIMessageChunk, BaseMessage } from "@langchain/core/messages
 import { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { ChatGenerationChunk } from "@langchain/core/outputs";
 import type { ChatResult } from "@langchain/core/outputs";
-import { v7 } from "@langchain/core/utils/uuid";
 import { hostError } from "./host.js";
 import type { Host, StreamHost } from "./host.js";
 import type { Listener, Push } from "./listener.js";
@@ -83,7 +82,7 @@ export class HostChatModel extends BaseChatModel {
     const result = answerOf(answer);
     const message = result.generations[0].message as AIMessage;
     // LangChain names a message after its run, and without callbacks there is none
-    if (runManager === undefined) message.id = "run-" + v7();
+    if (runManager === undefined) message.id = "run-" + crypto.randomUUID();
     // The text was handed over already, so a message that asks for tools carries only its calls
     if (!answer.handedOver && message.tool_calls!.length > 0) push({ type: "ai", content: "", tool_calls: message.tool_calls });
     return result;
@@ -159,7 +158,7 @@ function answerOf({ text, calls }: { text: string; calls: any[] }): ChatResult {
 }
 
 /**
- * A conversation for the model in C# (ModelHost reads it). For each message a line with its type and the lengths of its text, of the id of
+ * A conversation for the model in C# (MessageText.Read reads it). For each message a line with its type and the lengths of its text, of the id of
  * the call it answers (-1 for none) and of its tool calls, then these three. Only the tool calls are JSON: most of a
  * conversation is text, which would be escaped here and read back there for each request.
  */

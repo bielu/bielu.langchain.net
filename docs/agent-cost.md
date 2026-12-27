@@ -1196,7 +1196,7 @@ With four threads, over HTTP and in Node the difference is within the noise. Aga
 ### Tool calls and results straight to the caller
 
 - **Tool calls and results of tools go from C# to the caller of a streamed agent at once.** Both are made in C#. They went to JavaScript, and from there as JSON back to C#, only to be handed over. Text already took the short way. JavaScript still gets them for the conversation.
-- **The conversation for the model crosses as text with lengths, not as JSON.** `toPayload` writes it and `ModelHost.ReadMessages` reads it. Only the tool calls in it are JSON.
+- **The conversation for the model crosses as text with lengths, not as JSON.** `toPayload` writes it and `MessageText.Read` reads it. Only the tool calls in it are JSON.
 
 **Changed for the caller:** the arguments of a tool call in a streamed message are now as the client of the model gave them. Before, they had been through JavaScript, which writes 17.0 as 17 and rounds whole numbers above 2^53. The tool itself still gets the arguments from JavaScript.
 
@@ -1218,6 +1218,31 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved). The C# 
 Against Node with LangChain as published (`run.sh`, three runs): 0.66–0.67 ms against 0.59–0.61 ms, about 1.1 times. **Part of that is less work on the side of .NET:** the Node side of the benchmark still passes the tool call and the result of the tool through JavaScript to its caller, and the .NET side no longer does.
 
 Not done: `raceWithSignal` makes a promise for each step of a node (0.016 ms). It has to stay, because a node that starts tasks of its own must still be stopped when one of them fails.
+
+### The conversation for an agent without JSON
+
+- **The conversation for an agent comes from C# as text with lengths, not as JSON**, as the one for the model already goes. The usual messages are made at once, without the function that guesses what a message is meant to be. Only for a chain that starts with an agent; anything unusual still goes as JSON.
+- **The id of a message of the model is a plain random one.** It was a UUID that sorts by time (v7), which costs more to make, and nothing here sorts by it. C# does not get it.
+- **Small things:** a stream no longer returns a count that nobody read, and the result of a finished task is queued by the thread that finished it, not by another one.
+
+1,500 conversations through the wrapper, now also with system, tool and empty messages and with special characters in the input, give the same messages in the same order in Node, in two of three runs. In the third, one log of a run whose caller had stopped was shorter: the graph goes on for a moment after that, and the log is cut after 12 ms. Three comparisons ran at once then; it did not happen again without that load.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies | 0.67, 0.665 ms | **0.66, 0.66 ms** |
+| The same, mean of the rounds | 0.672, 0.666 ms | 0.658, 0.658 ms |
+| Allocated per answer | 522 KB | 517 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.17 ms | 0.17 ms |
+| HTTP, 1 user, median of 3 | 538 answers/s | 550 answers/s |
+| HTTP, 10 users, median of 3 | 1,492 answers/s | 1,528 answers/s |
+| HTTP, 50 users, median of 3 | 1,229 answers/s | 1,257 answers/s |
+| Node with all patches, median of 4 | 0.19 ms | 0.18 ms |
+
+Against Node with LangChain as published (`run.sh`, three runs): 0.65–0.66 ms against 0.58–0.60 ms, about 1.1 times. **The comparison is fair:** `node.mjs` can now hand the messages to the caller itself, as C# does (`DIRECT=1`), and `run.sh` measures both. Node takes the same time either way (0.59–0.60 ms), so what .NET no longer passes through JavaScript does not explain the numbers.
+
+Not done: fewer wake-ups of other threads by the JavaScript thread (0.012 ms). There are four per answer, two to start the model, one for the result of the tool and one for the end, and all are needed unless the code of the model runs on the JavaScript thread.
 
 ### The GC: DATAS
 

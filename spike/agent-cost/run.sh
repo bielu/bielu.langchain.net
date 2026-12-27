@@ -6,4 +6,4 @@ cd "$ROOT"
 dotnet build spike/agent-cost -c Release -v q -nologo
 MSYS_NO_PATHCONV=1 docker run --rm --cpuset-cpus 0-7 --memory 6g -v "$ROOT/spike/agent-cost:/cost:ro" -v "$ROOT/src/Bielu.LangChain/typescript:/facade:ro" ${IMAGE:-bielu-langchain-build} sh -c '
   (cd /cost/bin/Release/net11.0 && dotnet AgentCost.dll)
-  mkdir /tmp/node && cd /tmp/node && ln -s /tmp/sdk/node_modules node_modules && cp /tmp/sdk/package.json . && node --no-warnings /cost/node.mjs /facade'
+  mkdir /tmp/node && cd /tmp/node && ln -s /tmp/sdk/node_modules node_modules && cp /tmp/sdk/package.json . && node --no-warnings /cost/node.mjs /facade && DIRECT=1 node --no-warnings /cost/node.mjs /facade'

@@ -13,9 +13,9 @@ public sealed partial class LangChainRuntime
     public async Task<TOut> InvokeAsync<TIn, TOut>(Runnable<TIn, TOut> chain, TIn input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(chain);
-        using var call = new ChainCall(chain.Steps(), cancellationToken);
-        var json = JsonSerializer.Serialize(input, Json);
-        var result = await CallAsync("invoke", call.Providers, [call.Spec, json, .. call.Functions()])
+        var steps = chain.Steps();
+        using var call = new ChainCall(steps, cancellationToken);
+        var result = await CallAsync("invoke", call.Providers, [call.Spec, MessageText.Input(steps, input), .. call.Functions()])
             .WaitAsync(cancellationToken).ConfigureAwait(false);
         return call.Read<TOut>(result);
     }
@@ -48,9 +48,9 @@ public sealed partial class LangChainRuntime
         // Read as TChunk by the caller, further down: the JavaScript thread, which calls this, has other runs to serve
         var chunks = Channel.CreateUnbounded<(string? Json, Message? Message)>();
         Action<string, bool> onChunk = (chunk, isText) => chunks.Writer.TryWrite(isText ? (null, new Message("ai", chunk, chunk)) : (chunk, null));
-        using var call = new ChainCall(chain.Steps(), cancellationToken) { OnMessage = message => chunks.Writer.TryWrite((null, message)) };
-        var json = JsonSerializer.Serialize(input, Json);
-        var run = CallAsync("stream", call.Providers, [call.Spec, json, onChunk, .. call.Functions()]);
+        var steps = chain.Steps();
+        using var call = new ChainCall(steps, cancellationToken) { OnMessage = message => chunks.Writer.TryWrite((null, message)) };
+        var run = CallAsync("stream", call.Providers, [call.Spec, MessageText.Input(steps, input), onChunk, .. call.Functions()]);
         _ = run.ContinueWith(
             finished => chunks.Writer.TryComplete(finished.IsFaulted ? finished.Exception!.GetBaseException() : call.Failure(finished.Result)),
             TaskScheduler.Default);
