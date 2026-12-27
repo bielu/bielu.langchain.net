@@ -1322,6 +1322,21 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 
 Three small patches of LangGraph and LangChain in one build: the settings that LangGraph makes for one run of a node were used without another copy, its keys that are constants (`config[CONFIG_KEY_SEND]`) were written as ordinary properties, which the compiler reads through a cache, and the random part of the ids of its steps was made once. Behaviour was the same in every comparison, among them 1,500 new random graphs whose nodes print the settings they get. The time was too: 0.57, 0.58 ms against 0.57, 0.57 ms in three rounds. The profile shows why: to check that the settings are complete costs what the copy cost, and the other two save about 0.004 ms together.
 
+### One question whether anything traces
+
+For one answer LangChain asked twelve times whether something traces or listens: up to five variables of the environment, each through a function (52 calls for one answer), the run of LangSmith around it, and the hooks. Now one function reads all of it. When there is anything to tell, the normal way is taken. With it: a shorter check for LangGraph's `Command`, and the random part of a checkpoint id is made once for each JavaScript thread instead of for each id. Ids differ by their time and count; the random part is made again when the clock goes back.
+
+| | Before | Now |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies, medians | 0.580, 0.580 ms | 0.565, 0.570 ms |
+| The same, means | 0.579, 0.582 ms | 0.567, 0.569 ms (2.1% less) |
+| Four JavaScript threads, per answer | 0.14 ms | 0.13 ms |
+| Allocated per answer | 415 KB | 406 KB |
+| HTTP, 1, 10 and 50 users, answers per second | 579, 1,774, 1,485 | 570, 1,792, 1,493: no clear change |
+| Node with the same patches, four runs by turns | 0.12 ms | 0.12 ms |
+
+The new check gives the same managers, runs and settings in 20,000 random combinations of environment, surrounding run, hooks and handlers, compared in Node.
+
 ### Level with Node
 
 | 20 rounds by turns | Answers/s, mean (95%) | Range | Per answer |

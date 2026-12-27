@@ -2893,6 +2893,125 @@ import { LastValue } from "../channels/last_value.js";`,
 			state,
 			runtime: wrapperMiddleware.length === 0 ? void 0 : Object.freeze({`,
   },
+  {
+    // Twelve times per answer LangChain asks whether anything traces: up to five variables of the environment, each through a function, the run
+    // of LangSmith around it and the hooks. The last two are in the same storage. This asks for all of it once
+    file: "@langchain/core/dist/singletons/async_local_storage/context.js",
+    from: `export { _getConfigureHooks, getContextVariable, registerConfigureHook, setContextVariable };`,
+    to: `const isSet = (value) => value !== void 0 && value !== "";
+/** True when neither the run around this, nor the environment, nor a hook asks for tracing. Verbose is asked for apart */
+function nothingTraces() {
+	const store = globalThis[TRACING_ALS_KEY]?.getStore();
+	if (store !== void 0 && store !== null) {
+		const { tracingEnabled } = store;
+		if (tracingEnabled !== void 0 && tracingEnabled !== null) {
+			if (tracingEnabled) return false;
+		} else if (environmentTraces()) return false;
+		const hooks = store[_CONTEXT_VARIABLES_KEY]?.[LC_CONFIGURE_HOOKS_KEY];
+		return !hooks || !(hooks.length > 0);
+	}
+	return !environmentTraces();
+}
+function environmentTraces() {
+	if (typeof process === "undefined") return isTracingEnabled();
+	const { env } = process;
+	return env !== void 0 && env !== null && (env.LANGSMITH_TRACING_V2 === "true" || env.LANGCHAIN_TRACING_V2 === "true" || env.LANGSMITH_TRACING === "true" || env.LANGCHAIN_TRACING === "true");
+}
+/** True when CallbackManager._configureSync without handlers has nothing to make */
+function nothingListens() {
+	if (typeof process === "undefined" || process.env === void 0 || process.env === null) return false;
+	return process.env.LANGCHAIN_VERBOSE !== "true" && !isSet(process.env.LANGCHAIN_TRACING) && nothingTraces();
+}
+export { _getConfigureHooks, getContextVariable, nothingListens, nothingTraces, registerConfigureHook, setContextVariable };`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/singletons/async_local_storage/context.js",
+    from: `import { _CONTEXT_VARIABLES_KEY, getGlobalAsyncLocalStorageInstance } from "./globals.js";`,
+    to: `import { TRACING_ALS_KEY, _CONTEXT_VARIABLES_KEY, getGlobalAsyncLocalStorageInstance } from "./globals.js";
+import { isTracingEnabled } from "../../utils/callbacks.js";`,
+  },
+  {
+    // Uses the change above: without handlers there is a manager only when something asks for one
+    file: "@langchain/core/dist/callbacks/manager.js",
+    from: `		let callbackManager;
+		if (inheritableHandlers || localHandlers) {
+			if (Array.isArray(inheritableHandlers) || !inheritableHandlers) {`,
+    to: `		if (!inheritableHandlers && !localHandlers && !options?.verbose && nothingListens()) return;
+		let callbackManager;
+		if (inheritableHandlers || localHandlers) {
+			if (Array.isArray(inheritableHandlers) || !inheritableHandlers) {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/callbacks/manager.js",
+    from: `import { _getConfigureHooks, getContextVariable } from "../singletons/async_local_storage/context.js";`,
+    to: `import { _getConfigureHooks, getContextVariable, nothingListens } from "../singletons/async_local_storage/context.js";`,
+  },
+  {
+    // Uses the change above
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `	if ((LangChainTracer.getTraceableRunTree()?.tracingEnabled ?? isTracingEnabled()) || _getConfigureHooks().length > 0) return false;
+	return true;`,
+    to: `	return nothingTraces();`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `import { LangChainTracer } from "../../tracers/tracer_langchain.js";
+import { isTracingEnabled } from "../../utils/callbacks.js";
+import { _getConfigureHooks } from "./context.js";`,
+    to: `import { nothingTraces } from "./context.js";`,
+  },
+  {
+    // Fifteen times per answer: read at once instead of through two functions
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `		return this.getInstance().getStore()?.extra?.[LC_CHILD_KEY];`,
+    to: `		return globalThis[TRACING_ALS_KEY]?.getStore()?.extra?.[LC_CHILD_KEY];`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `import { _CONTEXT_VARIABLES_KEY, getGlobalAsyncLocalStorageInstance,`,
+    to: `import { TRACING_ALS_KEY, _CONTEXT_VARIABLES_KEY, getGlobalAsyncLocalStorageInstance,`,
+  },
+  {
+    // Eighteen times per answer: the same questions in one function
+    file: "@langchain/langgraph/dist/constants.js",
+    from: `	if (typeof x !== "object") return false;
+	if (x === null || x === void 0) return false;
+	if (!isPlainObject(x) && "lg_name" in x && x.lg_name === "Command") return true;
+	return false;`,
+    to: `	if (typeof x !== "object" || x === null) return false;
+	const prototype = Object.getPrototypeOf(x);
+	return prototype !== Object.prototype && prototype !== null && "lg_name" in x && x.lg_name === "Command";`,
+  },
+  {
+    // The random part of an id is made once: the time and the count within a millisecond already differ. When the clock goes back, a new one is made
+    file: "@langchain/langgraph-checkpoint/dist/id.js",
+    from: `crypto.randomUUID().slice(24)}\`;`,
+    to: `randomPart}\`;`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph-checkpoint/dist/id.js",
+    from: `	let msecs = Date.now();
+	if (msecs <= lastMsecs) {
+`,
+    to: `	let msecs = Date.now();
+	if (randomPart === "" || msecs < lastMsecs) randomPart = crypto.randomUUID().slice(24);
+	if (msecs <= lastMsecs) {
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph-checkpoint/dist/id.js",
+    from: `let lastHighBits = -1;
+`,
+    to: `let randomPart = "";
+let lastHighBits = -1;
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
