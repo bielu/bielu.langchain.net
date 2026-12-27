@@ -1146,6 +1146,27 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 
 The gain is small: by the medians the closest pair is 0.7% apart, just above the bar of 0.5%, and the means are 1.6% apart. Against Node with LangChain as published (`run.sh`, three runs): 0.71–0.73 ms against 0.60–0.61 ms, about 1.2 times, the same as before this change.
 
+### `invoke` reads the run itself
+
+`invoke` of a graph read its own run through `AsyncGeneratorWithSetup`, an object for streams that sets the context again for each read. Without a signal to stop the run, `invoke` now reads all of the run itself, in one context. Runs with a signal, `stream` and `streamEvents` go the old way.
+
+**The order between separate runs can change.** 4 of 4,000 random runs gave their events in another order, all four with `batch`, which starts several runs side by side: a run takes fewer promise steps now, so they interleave in another way. Results are the same in all of them, and no run without `batch` differs. Nothing else differs in Node: 2,500 random graphs with and without a checkpointer, 1,500 runs of agents, 4,000 runs with messages of many forms, 60,000 random settings, 1,500 conversations through the wrapper.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies | 0.72, 0.72 ms | **0.71, 0.71 ms** |
+| The same, mean of the rounds | 0.720, 0.719 ms | 0.710, 0.712 ms |
+| Allocated per answer | 564 KB | 560 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.18 ms | 0.185 ms |
+| HTTP, 1 user, median of 3 | 516 answers/s | 515 answers/s |
+| HTTP, 10 users, median of 3 | 1,363 answers/s | 1,388 answers/s |
+| HTTP, 50 users, median of 3 | 1,179 answers/s | 1,207 answers/s |
+| Node with all patches, median of 4 | 0.18 ms | 0.19 ms |
+
+The gain is small and shows only in the twenty rounds: with four threads, over HTTP and in Node the difference is within the noise. Against Node with LangChain as published (`run.sh`, three runs): 0.69–0.70 ms against 0.58–0.59 ms, about 1.2 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
