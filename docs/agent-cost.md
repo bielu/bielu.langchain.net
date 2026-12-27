@@ -1244,6 +1244,29 @@ Against Node with LangChain as published (`run.sh`, three runs): 0.65–0.66 ms 
 
 Not done: fewer wake-ups of other threads by the JavaScript thread (0.012 ms). There are four per answer, two to start the model, one for the result of the tool and one for the end, and all are needed unless the code of the model runs on the JavaScript thread.
 
+### A step with one task
+
+- **A step with one task awaits that task.** The runner of LangGraph is made for several tasks at once: an async generator, a `Promise.race` over all tasks and a barrier that wakes it when a task starts another. A plain agent has one task per step. As soon as the task starts another one, or fails, the original code takes over with the tasks that run.
+- **Only for a step of the outermost graph without a timeout or a signal of the caller.** All else goes the original way from the start.
+- **The settings of a task are copied once less** before it runs (`_runWithRetry`).
+
+1,200 random programs in which tasks start tasks (functional API, graphs, nested graphs; with retries, failures, interrupts, savers, signals, timeouts and limits) give the same events, chunks, results and states in the same order, twice. 2,723 of their 2,861 steps end up in the original code, 138 do not. The timers of the retries are replaced for this: with real ones, a first try differed in 21 programs, also in some whose steps all went the original way. The comparisons of the rounds before (graphs, agents, wrapper, messages, settings) find no difference, except that separate runs inside a `batch` may interleave differently (2 of 4,000), as since #159.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies | 0.66, 0.66 ms | **0.64, 0.64 ms** |
+| The same, mean of the rounds | 0.657, 0.660 ms | 0.637, 0.640 ms |
+| Allocated per answer | 517 KB | 499 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.17 ms | 0.16 ms |
+| HTTP, 1 user, median of 3 | 548 answers/s | 554 answers/s |
+| HTTP, 10 users, median of 3 | 1,532 answers/s | 1,569 answers/s |
+| HTTP, 50 users, median of 3 | 1,255 answers/s | 1,332 answers/s |
+| Node with all patches, median of 4 | 0.18 ms | 0.15 ms |
+
+Against Node with LangChain as published (`run.sh`, three runs): 0.63–0.65 ms against 0.60–0.61 ms, or 0.57–0.59 ms when the Node host hands over the messages itself. That is 1.07 and 1.1 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
