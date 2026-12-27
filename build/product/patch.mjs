@@ -2106,6 +2106,108 @@ let lastHighBits = -1;
 let lastHigh = "";
 `,
   },
+  {
+    // One complete config is copied as a whole, not key by key
+    file: "@langchain/core/dist/runnables/config.js",
+    from: `function mergeConfigs(...configs) {
+`,
+    to: `/** The copy of the only config, when copying each key would give the same */
+function copyOfOne(options) {
+	if (Object.values(options).includes(null) || "callbacks" in options && !options.callbacks || "tags" in options && !Array.isArray(options.tags)) return;
+	const copy = { ...options };
+	if ("metadata" in options) copy.metadata = { ...options.metadata };
+	if ("tags" in options) copy.tags = options.tags.length === 0 ? [] : [...new Set(options.tags)];
+	if ("configurable" in options) copy.configurable = { ...options.configurable };
+	return copy;
+}
+function mergeConfigs(...configs) {
+	const only = configs.length === 2 && !configs[0] ? configs[1] : configs.length === 1 ? configs[0] : void 0;
+	if (only) {
+		const copied = copyOfOne(only);
+		if (copied !== void 0) return copied;
+	}
+`,
+  },
+  {
+    // One new message is put after messages that are complete already, without a look for other forms of each
+    file: "@langchain/langgraph/dist/graph/messages_reducer.js",
+    from: `function messagesStateReducer(left, right) {
+`,
+    to: `/** Classes of whole messages: no chunk, which is made a message, and no RemoveMessage */
+const WHOLE_MESSAGES = new Set([
+	HumanMessage,
+	AIMessage,
+	SystemMessage,
+	ToolMessage
+]);
+function isWholeMessage(message) {
+	return typeof message === "object" && message !== null && WHOLE_MESSAGES.has(message.constructor) && typeof message.id === "string";
+}
+function withOneMessage(left, message) {
+	if (!isWholeMessage(message)) return;
+	let index = left.length;
+	for (let i = 0; i < left.length; i += 1) {
+		if (!isWholeMessage(left[i])) return;
+		if (left[i].id === message.id) index = i;
+	}
+	const merged = [...left];
+	merged[index] = message;
+	return merged;
+}
+function messagesStateReducer(left, right) {
+	if (Array.isArray(left) && Array.isArray(right) && right.length === 1) {
+		const merged = withOneMessage(left, right[0]);
+		if (merged !== void 0) return merged;
+	}
+`,
+  },
+  {
+    // Used by the change below
+    file: "@langchain/langgraph/dist/graph/messages_reducer.js",
+    from: `export { REMOVE_ALL_MESSAGES, inputMessageId,`,
+    to: `export { REMOVE_ALL_MESSAGES, isWholeMessage, inputMessageId,`,
+  },
+  {
+    // A whole message with an id is known by its class
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `	return BaseMessage.isInstance(item) && !!item.id;`,
+    to: `	return isWholeMessage(item) && item.id !== "" || BaseMessage.isInstance(item) && !!item.id;`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `isMessagesStateReducer, isUuid } from "../graph/messages_reducer.js";`,
+    to: `isMessagesStateReducer, isUuid, isWholeMessage } from "../graph/messages_reducer.js";`,
+  },
+  {
+    // Channels that hold no messages are left out at once
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		const channel = channels[String(channelName)];
+		const newValue = channelName`,
+    to: `		const channel = channels[String(channelName)];
+		if (channelName !== "__start__" && channel !== void 0 && channel.lc_graph_name !== "DeltaChannel" && channel.lc_graph_name !== "BinaryOperatorAggregate") continue;
+		const newValue = channelName`,
+  },
+  {
+    // The tags were for mappers, and these writes have none
+    file: "@langchain/langgraph/dist/graph/state.js",
+    from: `			await ChannelWrite.doWrite({
+				...config,
+				tags: (config.tags ?? []).concat([TAG_HIDDEN])
+			}, writes);
+		};`,
+    to: `			await ChannelWrite.doWrite(config, writes);
+		};`,
+  },
+  {
+    // Each group of writes was looked up twice
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `		pendingWritesByChannel[chan] ??= [];
+		pendingWritesByChannel[chan].push(val);`,
+    to: `		const group = pendingWritesByChannel[chan];
+		if (group === void 0) pendingWritesByChannel[chan] = [val];
+		else group.push(val);`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
