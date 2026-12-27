@@ -31,6 +31,9 @@ internal sealed class JavaScriptThread : IDisposable
     /// <summary>The DLLs of provider packages that are initialised. Used on the JavaScript thread only.</summary>
     private readonly HashSet<string> _providers = [];
 
+    /// <summary>The getters of the exports that were called. Used on the JavaScript thread only.</summary>
+    private readonly Dictionary<string, Func<JSValue>> _exports = [];
+
     /// <param name="langChain">The compiled LangChain, loaded in the same context as this class.</param>
     public JavaScriptThread(Assembly langChain)
     {
@@ -64,9 +67,7 @@ internal sealed class JavaScriptThread : IDisposable
                     _providers.Add(provider);
                 }
 
-                var getter = _langChain.GetType(FacadeModule, throwOnError: true)!.GetMethod("$GetExport$" + export)!;
-                var function = (JSValue)getter.Invoke(null, null)!;
-                var value = function.Call(JSValue.Undefined, Array.ConvertAll(arguments, ToJavaScript));
+                var value = Export(export).Call(JSValue.Undefined, Array.ConvertAll(arguments, ToJavaScript));
                 if (value.Type == JSType.Object && value.AsObject() is JSPromise promise)
                 {
                     // The worker loop keeps running the event loop, so the promise settles later
@@ -94,6 +95,18 @@ internal sealed class JavaScriptThread : IDisposable
             }
         });
         return result.Task;
+    }
+
+    /// <summary>An export of the facade. Its getter is looked up once.</summary>
+    private JSValue Export(string name)
+    {
+        if (!_exports.TryGetValue(name, out var getter))
+        {
+            getter = _langChain.GetType(FacadeModule, throwOnError: true)!.GetMethod("$GetExport$" + name)!.CreateDelegate<Func<JSValue>>();
+            _exports.Add(name, getter);
+        }
+
+        return getter();
     }
 
     public void Dispose()

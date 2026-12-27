@@ -45,18 +45,9 @@ public sealed partial class LangChainRuntime
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(chain);
-        var chunks = Channel.CreateUnbounded<TChunk>();
-        Action<string, bool> onChunk = (chunk, isText) =>
-        {
-            try
-            {
-                chunks.Writer.TryWrite(isText ? TextOfAModel<TChunk>(chunk) : JsonSerializer.Deserialize<TChunk>(chunk, Json)!);
-            }
-            catch (Exception ex)
-            {
-                chunks.Writer.TryComplete(ex);
-            }
-        };
+        // Read as TChunk by the caller, further down: the JavaScript thread, which calls this, has other runs to serve
+        var chunks = Channel.CreateUnbounded<(string Chunk, bool IsText)>();
+        Action<string, bool> onChunk = (chunk, isText) => chunks.Writer.TryWrite((chunk, isText));
         using var call = new ChainCall(chain.Steps(), cancellationToken) { OnText = text => onChunk(text, true) };
         var json = JsonSerializer.Serialize(input, Json);
         var run = CallAsync("stream", call.Providers, [call.Spec, json, onChunk, .. call.Functions()]);
@@ -65,8 +56,8 @@ public sealed partial class LangChainRuntime
             TaskScheduler.Default);
         try
         {
-            await foreach (var chunk in chunks.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
-                yield return chunk;
+            await foreach (var (chunk, isText) in chunks.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+                yield return isText ? TextOfAModel<TChunk>(chunk) : JsonSerializer.Deserialize<TChunk>(chunk, Json)!;
         }
         finally
         {
