@@ -8,6 +8,8 @@
 | Per answer, on the one JavaScript thread | 7.9 ms | 7.3 ms | 1.5 ms |
 | Allocated per answer | 6.7 MB | 5.6 MB | |
 
+**27 December 2026: .NET is level with Node**, with LangChain patched in .NET and as published in Node, see [the comparison](#level-with-node).
+
 The difference is five times, not three: the Node service of the load test streams in another way, which costs it more.
 
 Item 120 made it faster again, see [the second round](#second-round). The numbers up to there are from before it.
@@ -1290,6 +1292,43 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 | Node with all patches, median of 4 | 0.15 ms | 0.135 ms |
 
 Against Node with LangChain as published (`run.sh`, three runs): 1,655–1,704 answers/s (0.59–0.60 ms) against 1,682–1,743 (0.57–0.59 ms), or 1,695–1,717 (0.58–0.59 ms) when the Node host hands over the messages itself. On average .NET is about 2% behind.
+
+### A plain invoke without a generator
+
+- **`invoke` of a plain run is one function.** LangGraph runs it as a generator whose values `invoke` then collects. `_collect` does the same steps in the same order without the generator. A run inside another one, with a signal, `subgraphs` or a version of events still takes the generator.
+- **Nothing waits for values that are already there**, but only where nobody can see the order: not for a stream, a signal, a checkpointer or a run inside another one (`waits` in `pregel/loop.js`).
+- **Work without a use is left out:** looking for nodes to stop at when there are none, listing tasks and channels again, telling channels about a finished step that cannot change by it, a frozen runtime for middleware that is not there.
+
+- The first version left out the waiting for streams, signals and checkpointers too. The comparisons found that an aborted run then got further and saved another state, and that the chunks of a stream came in another order. That is why `waits` exists.
+- New: 3,000 random graphs whose parallel nodes start graphs themselves, with errors, interrupts, checkpointers and streams: every event in the same order.
+- What nodes return (6,000 graphs), graphs with callbacks, agents, the wrapper and settings: no difference. Messages: 2 of 1,500 differ, both in streams, none in the result.
+- 4,000 cases of `invoke`, `stream`, `resume` and `batch`: 31 differ, all in the order in which separate runs inside a `batch` interleave. As since #159, this can decide which error of a `batch` is thrown.
+- Tasks that start tasks: 2 of 1,200 programs differ, in the order of work that is left over after the run has failed.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies | 0.60, 0.60 ms | **0.57, 0.57 ms** |
+| The same, mean of the rounds | 0.601, 0.604 ms | 0.569, 0.570 ms |
+| Allocated per answer | 446 KB | 413 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.15 ms | 0.13 ms |
+| HTTP, 1 user, median of 3 | 575 answers/s | 580 answers/s |
+| HTTP, 10 users, median of 3 | 1,701 answers/s | 1,773 answers/s |
+| HTTP, 50 users, median of 3 | 1,409 answers/s | 1,481 answers/s |
+| Node with all patches, median of 4 | 0.125 ms | 0.11 ms |
+
+### Level with Node
+
+| 20 rounds by turns | Answers/s, mean (95%) | Range | Per answer |
+| --- | --- | --- | --- |
+| .NET | **1,761** (± 14) | 1,683–1,810 | 0.568 ms |
+| Node, messages through the wrapper | 1,720 (± 7) | 1,690–1,745 | 0.581 ms |
+| Node, messages handed over by the host, as in .NET | 1,726 (± 13) | 1,654–1,783 | 0.580 ms |
+
+The rule was set before the run: level when the mean of .NET is at least that of both ways of Node. `sh spike/agent-cost/alternate.sh` repeats it.
+
+**What this does and does not say.** The wrapper is the same on both sides, and Node has LangChain as published, while .NET has it with the patches of the product build. With the same patches Node takes about 0.11 ms, about five times less than .NET: compiled JavaScript is still slower than V8, it only has less to do. It is one program, an agent with one tool call and 30 tokens, without callbacks or a checkpointer, on one computer; what does not take the short ways gains less. It also holds only after the warm-up of 25 s: after 3 s (three short rounds) .NET gave about 1,090 answers/s and Node about 1,600.
 
 ### The GC: DATAS
 

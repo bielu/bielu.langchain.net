@@ -2599,6 +2599,300 @@ function _getControlBranch() {`,
     from: `SELF, START, TAG_HIDDEN, _getOverwriteValue, _isSend, isCommand, isInterrupted } from`,
     to: `SELF, START, TAG_HIDDEN, TASKS, _getOverwriteValue, _isSend, isCommand, isInterrupted } from`,
   },
+  {
+    // invoke of a run that is not inside another one collects its values without a generator: see _collect
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `				await AsyncLocalStorageProviderSingleton.runWithConfig(pickRunnableConfigKeys(ownConfig), async () => {
+					for await (`,
+    to: `				const collects = ownConfig.streamMode === "values" && !ownConfig.subgraphs && !("version" in ownConfig) && ownConfig.configurable?.["__pregel_read"] === void 0 && this._streamIterator === Pregel.prototype._streamIterator;
+				await AsyncLocalStorageProviderSingleton.runWithConfig(pickRunnableConfigKeys(ownConfig), collects ? () => this._collect(input, ownConfig, all) : async () => {
+					for await (`,
+  },
+  {
+    // What _streamIterator does for invoke with the values of the whole run, as one function: the same steps in the same order
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `	async *_streamIterator(input, options, reader) {`,
+    to: `	async _collect(input, options, all) {
+		const inputConfig = ensureLangGraphConfig(this.config, options);
+		if (inputConfig.recursionLimit === void 0 || inputConfig.recursionLimit < 1) throw new Error(\`Passed "recursionLimit" must be at least 1.\`);
+		if (this.checkpointer !== void 0 && this.checkpointer !== false && inputConfig.configurable === void 0) throw new Error(\`Checkpointer requires one or more of the following "configurable" keys: "thread_id", "checkpoint_ns", "checkpoint_id"\`);
+		const validInput = await this._validateInput(input);
+		if (inputConfig.callbacks === void 0) delete inputConfig.callbacks;
+		const { runId, ...restConfig } = inputConfig;
+		const [debug, streamMode, , outputKeys, config, interruptBefore, interruptAfter, checkpointer, store, , cache, durability] = this._defaults(restConfig);
+		config.metadata = {
+			ls_integration: "langgraph",
+			...config.metadata
+		};
+		if (typeof config.context !== "undefined") config.context = await this._validateContext(config.context);
+		else config.configurable = await this._validateContext(config.configurable);
+		const stream = new CollectedValues(new Set(streamMode));
+		config.configurable = this._ownCheckpointConfig(config).configurable;
+		config.writer ??= (chunk) => {};
+		config.interrupt ??= this.userInterrupt ?? interrupt;
+		if (config.serverInfo == null) {
+			const serverInfo = _buildServerInfo(config);
+			if (serverInfo !== void 0 || "serverInfo" in config) config.serverInfo = serverInfo;
+		}
+		config.control ??= new RunControl();
+		const callbackManagerOptions = { tracerInheritableMetadata: _getTracingMetadataDefaults(config) };
+		const runManager = await (await CallbackManager._configureSync(config?.callbacks, void 0, config?.tags, void 0, config?.metadata, void 0, callbackManagerOptions))?.handleChainStart(this.toJSON(), _coerceToDict(input, "input"), runId, void 0, void 0, void 0, config?.runName ?? this.getName());
+		const dispatchGraphCallbacks = getGraphCallbackDispatcher(runManager);
+		const channelSpecs = getOnlyChannels(this.channels);
+		let loop;
+		let loopError;
+		try {
+			loop = await PregelLoop.initialize({
+				input: validInput,
+				config,
+				checkpointer,
+				nodes: this.nodes,
+				channelSpecs,
+				outputKeys,
+				streamKeys: this.streamChannelsAsIs,
+				store,
+				cache,
+				stream,
+				interruptAfter,
+				interruptBefore,
+				manager: runManager,
+				hasGraphCallbacks: dispatchGraphCallbacks !== void 0,
+				debug: this.debug,
+				triggerToNodes: this.triggerToNodes,
+				durability
+			});
+			const runner = new PregelRunner({
+				loop,
+				nodeFinished: config.configurable?.[CONFIG_KEY_NODE_FINISHED]
+			});
+			await this._runLoop({
+				loop,
+				runner,
+				debug,
+				config,
+				emitLifecycleEvents: dispatchGraphCallbacks
+			});
+			if (durability === "sync") await Promise.all(loop.checkpointerPromises ?? []);
+		} catch (e) {
+			loopError = e;
+		}
+		try {
+			if (loop?.store) await loop.store.stop();
+			if (loop?.cache) await loop.cache.stop();
+			if (loop?.checkpointerPromises?.length) await Promise.all(loop.checkpointerPromises);
+		} catch (e) {
+			loopError = loopError ?? e;
+		}
+		stream.close();
+		if (loopError) {
+			await runManager?.handleChainError(loopError);
+			throw loopError;
+		}
+		for (const chunk of stream.chunks) {
+			if (chunk === void 0) throw new Error("Data structure error.");
+			if (streamMode.includes(chunk[1])) all.push(chunk[2]);
+		}
+		if (stream.lastValues?.length === 1) all.push(stream.lastValues[0]);
+		if (runManager !== void 0) await runManager.handleChainEnd(loop?.output ?? {}, runId, void 0, void 0, void 0);
+	}
+	async *_streamIterator(input, options, reader) {`,
+  },
+  {
+    // Without a cache there are no cached writes to wait for
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `				for (const { task } of await loop._matchCachedWrites())`,
+    to: `				if (loop.cache !== void 0 || loop.waits) for (const { task } of await loop._matchCachedWrites())`,
+  },
+  {
+    // Only debug wants the writes of the step as one list
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `					onStepWrite: (step, writes) => {
+						if (debug) printStepWrites(step, writes, this.streamChannelsList);
+					},`,
+    to: `					onStepWrite: debug ? (step, writes) => {
+						printStepWrites(step, writes, this.streamChannelsList);
+					} : void 0,`,
+  },
+  {
+    // The values are there at once, so only a run that somebody can watch, stop or save waits as before: see waits
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `			const valuesOutput = await outputValues(this.outputKeys, writes, this.channels);
+			if (this._exitDeltaWrites`,
+    to: `			let valuesOutput = outputValues(this.outputKeys, writes, this.channels);
+			if (this.waits) valuesOutput = await valuesOutput;
+			if (this._exitDeltaWrites`,
+  },
+  {
+    // The same: _putCheckpoint returns nothing to wait for
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `			await this._putCheckpoint({ source: "loop" });`,
+    to: `			this._putCheckpoint({ source: "loop" });
+			if (this.waits) await void 0;`,
+  },
+  {
+    // The same for the input
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `			const inputWrites = await gatherIterator(mapInput(inputKeys, this.input));`,
+    to: `			const inputWrites = this.waits ? await gatherIterator(mapInput(inputKeys, this.input)) : [...mapInput(inputKeys, this.input)];`,
+  },
+  {
+    // The same for the snapshot of the input
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `				await this._putCheckpoint({ source: "input" });
+				this.input = INPUT_DONE;
+			} else if`,
+    to: `				this._putCheckpoint({ source: "input" });
+				if (this.waits) await void 0;
+				this.input = INPUT_DONE;
+			} else if`,
+  },
+  {
+    // Whether the order of the promises of this run can be seen: by a reader of its stream, an abort, a checkpointer or the run around it
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		this.isNested = params.isNested;`,
+    to: `		this.isNested = params.isNested;
+		this.waits = params.isNested || params.stream?.lastValues === void 0 || params.checkpointer != null || params.config.signal !== void 0;`,
+  },
+  {
+    // Compares instead of making a list for it
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		if (![INPUT_DONE, INPUT_RESUMING].includes(this.input)) await`,
+    to: `		let finishTaskList;
+		if (this.input !== INPUT_DONE && this.input !== INPUT_RESUMING) await`,
+  },
+  {
+    // Lists the tasks once
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		} else if (Object.values(this.tasks).every((task) => task.writes.length > 0)) {
+			const finishTaskList = Object.values(this.tasks);
+			const writes = finishTaskList.flatMap((t) => t.writes);`,
+    to: `		} else if ((finishTaskList = Object.values(this.tasks)).every((task) => task.writes.length > 0)) {
+			const writes = finishTaskList.length === 1 ? finishTaskList[0].writes : finishTaskList.flatMap((t) => t.writes);`,
+  },
+  {
+    // Looks for writes to delta channels only when there are such channels
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `			for (const [ch, v] of deltaChannelWrites(this.channels, writes)) if (_isOverwriteValue(v)) this._deltaChannelsForcedSnapshot.add(ch);
+			if (this._resume`,
+    to: `			if (this.hasDeltaChannels) for (const [ch, v] of deltaChannelWrites(this.channels, writes)) if (_isOverwriteValue(v)) this._deltaChannelsForcedSnapshot.add(ch);
+			if (this._resume`,
+  },
+  {
+    // Nothing reads it
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `			isResuming: this.isResuming,
+			manager: this.manager,
+			store: this.store,
+			stream: this.stream,
+			triggerToNodes`,
+    to: `			manager: this.manager,
+			store: this.store,
+			stream: this.stream,
+			triggerToNodes`,
+  },
+  {
+    // Looks for both kinds of channels in one pass
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		this.deltaChannels = Object.fromEntries(Object.entries(this.channels).filter(([, c]) => isDeltaChannel(c)));
+		this.hasDeltaChannels = Object.keys(this.deltaChannels).length > 0;`,
+    to: `		this.deltaChannels = {};
+		this.hasDeltaChannels = false;
+		this.hasUntrackedChannels = false;
+		for (const k of Object.keys(this.channels)) {
+			const kind = this.channels[k].lc_graph_name;
+			if (kind === "DeltaChannel") {
+				this.deltaChannels[k] = this.channels[k];
+				this.hasDeltaChannels = true;
+			} else if (kind === "UntrackedValue") this.hasUntrackedChannels = true;
+		}`,
+  },
+  {
+    // Done above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		this.hasUntrackedChannels = Object.values(this.channels).some((c) => c.lc_graph_name === "UntrackedValue");
+`,
+    to: ``,
+  },
+  {
+    // No nodes to stop at, nothing to find out
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `function shouldInterrupt(checkpoint, interruptNodes, tasks) {`,
+    to: `function shouldInterrupt(checkpoint, interruptNodes, tasks) {
+	if (Array.isArray(interruptNodes) && interruptNodes.length === 0) return false;`,
+  },
+  {
+    // Mostly one node follows: a set and sorting only for more
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `		const triggeredNodes = /* @__PURE__ */ new Set();
+		for (const channel of extra.updatedChannels) {
+			const nodeIds = extra.triggerToNodes[channel];
+			for (const id of nodeIds ?? []) triggeredNodes.add(id);
+		}
+		return triggeredNodes.size < 2 ? [...triggeredNodes] : [...triggeredNodes].sort();`,
+    to: `		const found = [];
+		for (const channel of extra.updatedChannels) {
+			const nodeIds = extra.triggerToNodes[channel];
+			if (nodeIds != null) for (const id of nodeIds) if (found.length === 0 || found[0] !== id) found.push(id);
+		}
+		return found.length < 2 ? found : [...new Set(found)].sort();`,
+  },
+  {
+    // Without pending writes the index is always the same
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `function _indexPendingWrites(pendingWrites) {`,
+    to: `const NO_PENDING_WRITES = {
+	nullResume: void 0,
+	resumeByTaskId: /* @__PURE__ */ new Map(),
+	successfulWriteTaskIds: /* @__PURE__ */ new Set()
+};
+function _indexPendingWrites(pendingWrites) {
+	if (!pendingWrites || pendingWrites.length === 0) return NO_PENDING_WRITES;`,
+  },
+  {
+    // Tells only the channels about a finished step that can change by it
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `	const names = bumpStep ? Object.keys(onlyChannels) : [];
+	for (const chan of names) {
+		const channel = onlyChannels[chan];
+		if (channel`,
+    to: `	const names = bumpStep ? channelsOfStep(onlyChannels) : [];
+	for (const chan of names) {
+		const channel = onlyChannels[chan];
+		if (channel`,
+  },
+  {
+    // Used by the change above: an update without values and finish do nothing in the other channels
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `function _applyWrites(checkpoint, channels, tasks,`,
+    to: `const CHANNELS_OF_STEP = Symbol("channelsOfStep");
+function channelsOfStep(channels) {
+	let names = channels[CHANNELS_OF_STEP];
+	if (names === void 0) {
+		names = Object.keys(channels).filter((k) => channels[k].finish !== BaseChannel.prototype.finish || channels[k].update !== LastValue.prototype.update && channels[k].update !== BinaryOperatorAggregate.prototype.update);
+		Object.defineProperty(channels, CHANNELS_OF_STEP, { value: names });
+	}
+	return names;
+}
+function _applyWrites(checkpoint, channels, tasks,`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `import { createCheckpoint, emptyChannels, getOnlyChannels, isDeltaChannel } from "../channels/base.js";`,
+    to: `import { BaseChannel, createCheckpoint, emptyChannels, getOnlyChannels, isDeltaChannel } from "../channels/base.js";
+import { BinaryOperatorAggregate } from "../channels/binop.js";
+import { LastValue } from "../channels/last_value.js";`,
+  },
+  {
+    // Only the middleware around the model call reads the state and the runtime of the request
+    file: "langchain/dist/agents/nodes/AgentNode.js",
+    from: `			tools: this.#options.toolClasses,
+			state,
+			runtime: Object.freeze({`,
+    to: `			tools: this.#options.toolClasses,
+			state,
+			runtime: wrapperMiddleware.length === 0 ? void 0 : Object.freeze({`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
