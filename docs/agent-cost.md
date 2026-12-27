@@ -702,7 +702,7 @@ Twenty rounds, two copies of each, alternating, pin cc4ea7b (not moved):
 
 Node runs the same facade and gains too: 0.705 to 0.61 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.61, 1.70, 1.64 ms against 1.05, 1.05, 1.03 ms, 1.5 to 1.6 times.
 
-Tried and dropped: `raceWithSignal`, which races each step with the abort signal, made of one promise instead of a catch, a race and a finally. 1.98, 1.94 ms against 1.99, 1.965 ms in twenty rounds: one copy was above one baseline. It also changed the order in which parallel branches of a graph take turns.
+Tried and dropped: `raceWithSignal`, which races each step with the abort signal, made of one promise instead of a catch, a race and a finally. 1.98, 1.94 ms against 1.99, 1.965 ms in twenty rounds: one copy was above one baseline. It also changed the order in which parallel branches of a graph take turns. (Kept later, together with a direct check of what a node returns and with errors and aborts at their old turns: see "One promise for each node".)
 
 ### invoke of a graph without its streams
 
@@ -844,6 +844,25 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 | API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 377 / 704 / 613 answers/s | 384 / 737 / 624 answers/s |
 
 Node with the same patches gains nothing that can be measured: 0.48 ms before and after (median of 4 runs). `run.sh`, which gives Node LangChain as published, three runs: 1.32, 1.33, 1.30 ms against 0.95, 0.95, 0.94 ms, 1.4 times.
+
+### No promises for events that every handler ignores
+
+At the start and the end of each run LangChain tells the callback handlers, with a `Promise.all` over all of them and an async function for each. The handler that streams tokens ignores those events, so when every handler does, this is now skipped. And `getCallbackManagerForConfig`, which each run calls, was async but never waits; it is a plain function now. All its callers await it, and to await a value takes the same one turn of the microtask queue.
+
+Nothing changes in behaviour: 2,500 random graphs and 1,500 runs of real agents in Node, with tools, errors, aborts and handlers that ignore chains or not, give the same results and the same events in the same order.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, two copies | 1.33, 1.33 ms | 1.30, 1.31 ms |
+| Allocated per answer | 1,149 KB | 1,123 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.38 ms | 0.37 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 385 / 728 / 624 answers/s | 387 / 744 / 653 answers/s |
+
+Node with the same patches does not gain: 0.47 ms before and after (median of 4 runs). `run.sh`, which gives Node LangChain as published, three runs: 1.31, 1.32, 1.26 ms against 1.00, 0.99, 0.97 ms, 1.3 times.
+
+Left out, because they change the order of events in some runs: the same kind of change to the async functions around `consumeCallback`, around the function of a node (in LangGraph and in the agent) and around the write of what a node returned. Each is an async function that only calls another one, and without it the value comes three turns sooner. They were not measured.
 
 ### The GC: DATAS
 
