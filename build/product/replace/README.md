@@ -24,3 +24,4 @@ Where only a few lines change, [`patch.mjs`](../patch.mjs) changes them in the p
 | `RunnableCallable.invoke` in `@langchain/langgraph/dist/utils.js`, and the marks in `pregel/write.js`, `graph/graph.js` and `graph/state.js` | LangGraph's own steps that use only the send function get the settings as they came, without a copy | 7% |
 | `RunnableSequence.invoke` again, and `_localRead` in `@langchain/langgraph/dist/pregel/algo.js` | No callback manager and settings for steps that use only the send function; no throwaway checkpoint to read the state for a branch | 3% |
 | `CallbackManager._configureSync` and `addTags`, and `getCallbackManagerForConfig` | No merging of tracers and duplicates with one handler that is no tracer; tracing metadata only for a tracer; no empty tags or metadata | 2.5% |
+| `Pregel.invoke` in `@langchain/langgraph/dist/pregel/index.js` | Reads the generator of its own stream directly, without two `ReadableStream`s in between | 3% |

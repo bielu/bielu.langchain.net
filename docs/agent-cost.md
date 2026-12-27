@@ -704,6 +704,25 @@ Node runs the same facade and gains too: 0.705 to 0.61 ms (4 runs, with all patc
 
 Tried and dropped: `raceWithSignal`, which races each step with the abort signal, made of one promise instead of a catch, a race and a finally. 1.98, 1.94 ms against 1.99, 1.965 ms in twenty rounds: one copy was above one baseline. It also changed the order in which parallel branches of a graph take turns.
 
+### invoke of a graph without its streams
+
+`invoke` of a graph starts `stream` and keeps the last value. On the way from the generator that makes the values to the loop in `invoke`, two `ReadableStream`s and a pump between them carried each value, although nobody else can see them. A patch lets `invoke` read the generator itself, with the same settings and abort signal. A subclass with its own `stream` is called as before, and `stream` itself does not change.
+
+Original and patched code gave the same results and errors in 2,500 random graphs in Node, with aborts, timeouts, interrupts and other stream modes among them, and the same events in all runs that succeed. In 3 runs that the caller aborts, the handlers now get the error event of the graph, which the original lost. The facade passes no abort signal.
+
+Twenty rounds, two copies of each, alternating, pin cc4ea7b (not moved):
+
+| | Before | Without the streams |
+| --- | --- | --- |
+| Per answer, two copies | 1.675, 1.685 ms | 1.635, 1.63 ms |
+| Allocated per answer | 1,403 KB | 1,358 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.46 ms | 0.455 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 326 / 589 / 507 answers/s | 350 / 625 / 535 answers/s |
+
+Another program used the processor during the last three of the twenty rounds; the 17 rounds before give the same gain, 1.67, 1.68 to 1.63, 1.62 ms. The timings with four threads, over HTTP and against Node were taken again later on a quiet machine. Over HTTP one of the runs before the change with one user was slow (287 answers/s; the others 326 and 352), so the gain there is not certain.
+
+Node gains too: 0.61 to 0.57 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.64, 1.67, 1.76 ms against 0.98, 1.00, 0.96 ms, 1.7 to 1.8 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.

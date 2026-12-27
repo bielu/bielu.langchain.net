@@ -439,6 +439,59 @@ var RunnableSequence = class RunnableSequence extends Runnable {
     from: `{ tracerInheritableMetadata: config ? _getTracingInheritableMetadataFromConfig(config) : void 0 }`,
     to: `config ? { tracingMetadataOf: _getTracingInheritableMetadataFromConfig, config } : void 0`,
   },
+  {
+    // invoke of a graph starts its stream and keeps the last value. Two ReadableStreams and the pump between them carried the values from
+    // the generator to the loop in invoke, which nobody else sees. It reads the generator itself, with the same settings and signal
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `import { CallbackManager } from "@langchain/core/callbacks/manager";
+`,
+    to: `import { CallbackManager } from "@langchain/core/callbacks/manager";
+import { ensureConfig } from "@langchain/core/runnables";
+import { AsyncGeneratorWithSetup } from "@langchain/core/utils/stream";
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `	async stream(input, options) {
+		const abortController = new AbortController();
+`,
+    to: `	async stream(input, options, reader) {
+		const abortController = new AbortController();
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `		const stream = await super.stream(input, config);
+`,
+    to: `		if (reader === READ_BY_INVOKE) {
+			const ownConfig = ensureConfig(config);
+			const values = new AsyncGeneratorWithSetup({
+				generator: this._streamIterator(input, ownConfig),
+				config: ownConfig
+			});
+			await values.setup;
+			return values;
+		}
+		const stream = await super.stream(input, config);
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `		const stream = await this.stream(input, config);
+		const interruptChunks = [];
+`,
+    to: `		const stream = await this.stream(input, config, READ_BY_INVOKE);
+		const interruptChunks = [];
+`,
+  },
+  {
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `var Pregel = class extends PartialRunnable {
+`,
+    to: `const READ_BY_INVOKE = Symbol("readByInvoke");
+var Pregel = class extends PartialRunnable {
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
