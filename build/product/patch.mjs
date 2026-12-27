@@ -2329,6 +2329,104 @@ import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
 	const rightArray = Array.isArray(right) ? right : [right];
 	const leftMessages`,
   },
+  {
+    // A step with one task needs no race between tasks: it is awaited directly, until it starts another task or fails
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `		const taskStream = this._executeTasksWithRetry(pendingTasks, {
+			signals,
+			retryPolicy,
+			maxConcurrency
+		});
+		for await (const { task, error, signalAborted } of taskStream) {
+			this._commit(task, error);
+			if (error !== void 0 && this.handledExceptions.has(error)) continue;`,
+    to: `		const settle = ({ task, error, signalAborted }) => {
+			this._commit(task, error);
+			if (error !== void 0 && this.handledExceptions.has(error)) return;`,
+  },
+  {
+    // The end of the change above
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `				if (!isInvalidResume(error)) exceptionSignalController.abort();
+				nodeErrors.add(error);
+			}
+		}
+`,
+    to: `				if (!isInvalidResume(error)) exceptionSignalController.abort();
+				nodeErrors.add(error);
+			}
+		};
+		const alone = pendingTasks.length === 1 && !this.loop.isNested && signals.externalAbortSignal === void 0 && signals.timeoutAbortSignal === void 0 && (maxConcurrency === void 0 || maxConcurrency > 0);
+		const started = alone ? await this._executeOnlyTask(pendingTasks[0], signals.composedAbortSignal, retryPolicy, settle) : void 0;
+		if (!alone || started !== void 0) for await (const settled of this._executeTasksWithRetry(pendingTasks, {
+			signals,
+			retryPolicy,
+			maxConcurrency
+		}, started)) settle(settled);
+`,
+  },
+  {
+    // Used by the changes above. What it returns is taken over by the general way: the tasks that run, when there are others or the only one failed
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `	async *_executeTasksWithRetry(tasks, options) {
+		const { retryPolicy, maxConcurrency, signals } = options ?? {};
+		const barrier = createPromiseBarrier();
+		const executingTasksMap = /* @__PURE__ */ new Map();
+		const thisCall = {`,
+    to: `	async _executeOnlyTask(task, signal, retryPolicy, settle) {
+		const executingTasksMap = /* @__PURE__ */ new Map();
+		const started = {
+			executingTasksMap,
+			barrier: void 0,
+			retryPolicy,
+			scheduleTask: async (task, writeIdx, call) => this.loop.acceptPush(task, writeIdx, call)
+		};
+		const settled = await new Promise((resolve) => {
+			started.barrier = { next: () => resolve(PROMISE_ADDED_SYMBOL) };
+			const running = _runWithRetry(task, retryPolicy, { [CONFIG_KEY_CALL]: call?.bind(started, this, task) }, signal).catch((error) => {
+				return {
+					task,
+					error,
+					signalAborted: signal?.aborted
+				};
+			});
+			executingTasksMap.set(task.id, running);
+			running.then(resolve);
+		});
+		if (settled === PROMISE_ADDED_SYMBOL || settled.error !== void 0) return started;
+		settle(settled);
+		executingTasksMap.delete(task.id);
+		return executingTasksMap.size > 0 ? started : void 0;
+	}
+	async *_executeTasksWithRetry(tasks, options, started) {
+		const { retryPolicy, maxConcurrency, signals } = options ?? {};
+		const barrier = createPromiseBarrier();
+		const executingTasksMap = started?.executingTasksMap ?? /* @__PURE__ */ new Map();
+		if (started !== void 0) started.barrier = barrier;
+		const thisCall = started ?? {`,
+  },
+  {
+    // Used by the changes above
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `		let startedTasksCount = 0;`,
+    to: `		let startedTasksCount = started === void 0 ? 0 : tasks.length;`,
+  },
+  {
+    // The patched settings are a new object already
+    file: "@langchain/langgraph/dist/pregel/retry.js",
+    from: `	if (configurable) config = patchConfigurable(config, configurable);
+	config = {
+		...config,
+		signal
+	};`,
+    to: `	if (configurable) {
+		config = patchConfigurable(config, configurable);
+		config.signal = signal;
+	} else config = {
+		...config,
+		signal
+	};`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
