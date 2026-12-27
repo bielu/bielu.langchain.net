@@ -766,6 +766,65 @@ function raceWithSignal(promise, signal) {
     to: `	async handleChainEnd(output, _runId, _parentRunId, _tags, kwargs) {
 		if (this.handlers.some((handler) => !handler.ignoreChain)) await Promise.all(`,
   },
+  {
+    // The id of a task is a hash of its place in the graph and the id of the checkpoint, so that a run that is resumed finds its tasks again.
+    // Without a checkpointer nothing can be resumed, and the id of the checkpoint is random. Then the loop asks for random ids.
+    // Others that prepare tasks, such as getState, do match them by id and do not ask
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `			triggerToNodes: this.triggerToNodes,
+			updatedChannels: this.updatedChannels
+		});`,
+    to: `			triggerToNodes: this.triggerToNodes,
+			updatedChannels: this.updatedChannels,
+			randomTaskIds: !this.checkpointer && !this.config.configurable?.["__pregel_checkpointer"]
+		});`,
+  },
+  {
+    // Used by the change above, for the tasks of nodes
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `			const taskId = uuid5(JSON.stringify([
+				checkpointNamespace,
+				step.toString(),
+				name,
+				PULL,
+				[trigger]
+			]), checkpoint.id);`,
+    to: `			const taskId = extra.randomTaskIds === true ? randomTaskId() : uuid5(JSON.stringify([
+				checkpointNamespace,
+				step.toString(),
+				name,
+				PULL,
+				[trigger]
+			]), checkpoint.id);`,
+  },
+  {
+    // A random id with the version of a hashed one, 5, so that its form does not change
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `function _prepareSingleTask(taskPath, `,
+    to: `function randomTaskId() {
+	const id = crypto.randomUUID();
+	return \`\${id.slice(0, 14)}5\${id.slice(15)}\`;
+}
+function _prepareSingleTask(taskPath, `,
+  },
+  {
+    // And for the tasks that a Send starts, such as the tools of an agent
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `		const taskId = uuid5(JSON.stringify([
+			checkpointNamespace,
+			step.toString(),
+			packet.node,
+			PUSH,
+			index.toString()
+		]), checkpoint.id);`,
+    to: `		const taskId = extra.randomTaskIds === true ? randomTaskId() : uuid5(JSON.stringify([
+			checkpointNamespace,
+			step.toString(),
+			packet.node,
+			PUSH,
+			index.toString()
+		]), checkpoint.id);`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
