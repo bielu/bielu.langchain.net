@@ -1193,6 +1193,32 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 
 With four threads, over HTTP and in Node the difference is within the noise. Against Node with LangChain as published (`run.sh`, three runs): 0.68–0.69 ms against 0.58–0.61 ms, about 1.2 times.
 
+### Tool calls and results straight to the caller
+
+- **Tool calls and results of tools go from C# to the caller of a streamed agent at once.** Both are made in C#. They went to JavaScript, and from there as JSON back to C#, only to be handed over. Text already took the short way. JavaScript still gets them for the conversation.
+- **The conversation for the model crosses as text with lengths, not as JSON.** `toPayload` writes it and `ModelHost.ReadMessages` reads it. Only the tool calls in it are JSON.
+
+**Changed for the caller:** the arguments of a tool call in a streamed message are now as the client of the model gave them. Before, they had been through JavaScript, which writes 17.0 as 17 and rounds whole numbers above 2^53. The tool itself still gets the arguments from JavaScript.
+
+1,500 conversations through the wrapper, with tools side by side, failing models and tools, and callers that stop, give the same messages in the same order in Node, three times. In half of them the host hands over the results of tools itself, as C# now does. Only the internal count of messages that passed through JavaScript differs; C# does not read it.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved). The C# of the baselines was built again from the branch before:
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies | 0.70, 0.69 ms | **0.68, 0.67 ms** |
+| The same, mean of the rounds | 0.697, 0.695 ms | 0.677, 0.673 ms |
+| Allocated per answer | 545 KB | 522 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.18 ms | 0.18 ms |
+| HTTP, 1 user, median of 3 | 520 answers/s | 526 answers/s |
+| HTTP, 10 users, median of 3 | 1,425 answers/s | 1,467 answers/s |
+| HTTP, 50 users, median of 3 | 1,190 answers/s | 1,239 answers/s |
+| Node with all patches, median of 4 | 0.185 ms | 0.18 ms |
+
+Against Node with LangChain as published (`run.sh`, three runs): 0.66–0.67 ms against 0.59–0.61 ms, about 1.1 times. **Part of that is less work on the side of .NET:** the Node side of the benchmark still passes the tool call and the result of the tool through JavaScript to its caller, and the .NET side no longer does.
+
+Not done: `raceWithSignal` makes a promise for each step of a node (0.016 ms). It has to stay, because a node that starts tasks of its own must still be stopped when one of them fails.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.

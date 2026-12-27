@@ -24,8 +24,8 @@ internal sealed class ChainCall : IDisposable
 
     public string Spec { get; }
 
-    /// <summary>Takes the text of a model on its way to the caller, when the run streams: from the thread the client answers on, not through JavaScript.</summary>
-    public Action<string>? OnText { get; init; }
+    /// <summary>Takes the messages of models and tools on their way to the caller, when the run streams: from the thread each is made on, not through JavaScript.</summary>
+    public Action<Message>? OnMessage { get; init; }
 
     /// <summary>The DLLs of the provider packages whose models the chain uses.</summary>
     public string[] Providers { get; }

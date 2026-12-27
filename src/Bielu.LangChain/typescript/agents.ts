@@ -56,8 +56,8 @@ class AgentRunnable extends Runnable<any, any> {
    * Runs the agent and calls each with every message at the moment it is made. C# takes the messages this way: a stream
    * would carry each of them through a queue, two generators and a ReadableStream to the same function.
    * When each throws, no more messages come and the promise is rejected with that error.
-   * With direct, each only passes messages on to the caller in C#, so a model in C# may give the caller its text without each.
-   * Such a model and its tools also hand over the messages themselves: with a handler, LangChain makes a manager of callbacks
+   * With direct, each only passes messages on to the caller in C#, so a model and tools in C# may give the caller theirs without each.
+   * They also hand over the messages themselves: with a handler, LangChain makes a manager of callbacks
    * and several events for every step.
    */
   streamTo(input: any, each: (message: any) => void, direct = false): Promise<void> {
@@ -78,19 +78,18 @@ class AgentRunnable extends Runnable<any, any> {
         open = false;
         if (listens) this.listener.push = undefined;
       };
-      this.agent.invoke({ messages: conversation(input) }, listens ? undefined : { callbacks: [this.handler(push, direct)] }).then(
+      this.agent.invoke({ messages: conversation(input) }, listens ? undefined : { callbacks: [this.handler(push)] }).then(
         () => { close(); resolve(); },
         (error: unknown) => { close(); reject(error); },
       );
     });
   }
 
-  private handler(push: (message: any) => void, direct: boolean): any {
+  private handler(push: (message: any) => void): any {
     // Made a real handler here, once: LangChain would wrap a plain object again for each step and each piece of a stream
     return BaseCallbackHandler.fromMethods({
       // Tells the model to hand over its tokens as they come; see HostChatModel
       bielu_stream: true,
-      bielu_direct: direct,
       // Tells a model of a provider package the same. Not the model in C#, which then would put its message together from chunks
       lc_prefer_streaming: this.provider,
       // Called at once, not through the queue of LangChain for handlers in the background: these only put a message in a list

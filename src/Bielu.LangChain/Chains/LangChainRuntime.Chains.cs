@@ -46,9 +46,9 @@ public sealed partial class LangChainRuntime
     {
         ArgumentNullException.ThrowIfNull(chain);
         // Read as TChunk by the caller, further down: the JavaScript thread, which calls this, has other runs to serve
-        var chunks = Channel.CreateUnbounded<(string Chunk, bool IsText)>();
-        Action<string, bool> onChunk = (chunk, isText) => chunks.Writer.TryWrite((chunk, isText));
-        using var call = new ChainCall(chain.Steps(), cancellationToken) { OnText = text => onChunk(text, true) };
+        var chunks = Channel.CreateUnbounded<(string? Json, Message? Message)>();
+        Action<string, bool> onChunk = (chunk, isText) => chunks.Writer.TryWrite(isText ? (null, new Message("ai", chunk, chunk)) : (chunk, null));
+        using var call = new ChainCall(chain.Steps(), cancellationToken) { OnMessage = message => chunks.Writer.TryWrite((null, message)) };
         var json = JsonSerializer.Serialize(input, Json);
         var run = CallAsync("stream", call.Providers, [call.Spec, json, onChunk, .. call.Functions()]);
         _ = run.ContinueWith(
@@ -56,8 +56,8 @@ public sealed partial class LangChainRuntime
             TaskScheduler.Default);
         try
         {
-            await foreach (var (chunk, isText) in chunks.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
-                yield return isText ? TextOfAModel<TChunk>(chunk) : JsonSerializer.Deserialize<TChunk>(chunk, Json)!;
+            await foreach (var (chunk, message) in chunks.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+                yield return message is not null ? As<TChunk>(message) : JsonSerializer.Deserialize<TChunk>(chunk!, Json)!;
         }
         finally
         {
@@ -65,8 +65,8 @@ public sealed partial class LangChainRuntime
         }
     }
 
-    /// <summary>A piece of text of a model, which JavaScript hands over without JSON: a message, unless the caller asked for another type.</summary>
-    private static TChunk TextOfAModel<TChunk>(string text) => typeof(TChunk) == typeof(Message)
-        ? (TChunk)(object)new Message("ai", text, text)
-        : JsonSerializer.SerializeToElement(new { type = "ai", content = text, text }, Json).Deserialize<TChunk>(Json)!;
+    /// <summary>A message that did not come as JSON, as the type the caller asked for.</summary>
+    private static TChunk As<TChunk>(Message message) => typeof(TChunk) == typeof(Message)
+        ? (TChunk)(object)message
+        : JsonSerializer.SerializeToElement(message, WithoutNulls).Deserialize<TChunk>(Json)!;
 }

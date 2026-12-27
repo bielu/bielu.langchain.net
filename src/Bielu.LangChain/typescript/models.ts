@@ -7,7 +7,7 @@ import { v7 } from "@langchain/core/utils/uuid";
 import { hostError } from "./host.js";
 import type { Host, StreamHost } from "./host.js";
 import type { Listener, Push } from "./listener.js";
-import { wireMessage } from "./messages.js";
+import { textOf, wireMessage } from "./messages.js";
 import { isUnobserved } from "./unobserved.js";
 
 /** A chat model whose answers come from C#, where an IChatClient produces them */
@@ -72,24 +72,25 @@ export class HostChatModel extends BaseChatModel {
   /** Answers for an agent that takes its messages without callbacks. Handlers are there only when something else asked for them, as tracing does. */
   private async answerTo(push: Push, payload: string, runManager?: any): Promise<ChatResult> {
     const observed = runManager?.handlers?.length > 0;
-    const result = answerOf(await this.passOn(payload, {
+    const answer = await this.passOn(payload, {
       bielu_direct: !observed,
       handleLLMNewToken: (token: string) => {
         push({ type: "ai", content: token });
         // Handlers report their own errors, and the answer does not wait for them
         if (observed) void runManager.handleLLMNewToken(token);
       },
-    }));
+    });
+    const result = answerOf(answer);
     const message = result.generations[0].message as AIMessage;
     // LangChain names a message after its run, and without callbacks there is none
     if (runManager === undefined) message.id = "run-" + v7();
     // The text was handed over already, so a message that asks for tools carries only its calls
-    if (message.tool_calls!.length > 0) push({ type: "ai", content: "", tool_calls: message.tool_calls });
+    if (!answer.handedOver && message.tool_calls!.length > 0) push({ type: "ai", content: "", tool_calls: message.tool_calls });
     return result;
   }
 
-  /** Hands each piece of text that C# streams to the handler, and returns the whole answer */
-  private passOn(payload: string, handler: any): Promise<{ text: string; calls: any[] }> {
+  /** Hands each piece of text that C# streams to the handler, and returns the whole answer. When handedOver, the caller of the run has all of it. */
+  private passOn(payload: string, handler: any): Promise<{ text: string; calls: any[]; handedOver: boolean }> {
     return new Promise((resolve, reject) => {
       let text = "";
       const calls: any[] = [];
@@ -107,7 +108,7 @@ export class HostChatModel extends BaseChatModel {
             reject(error);
           }
         },
-        whole => resolve({ text: whole === undefined ? text : whole, calls }),
+        whole => resolve({ text: whole === undefined ? text : whole, calls, handedOver: whole !== undefined }),
         id => reject(hostError(id)),
         handler.bielu_direct === true,
       );
@@ -157,9 +158,18 @@ function answerOf({ text, calls }: { text: string; calls: any[] }): ChatResult {
   return { generations: [{ text, message: new AIMessage({ content: text, tool_calls: calls }) }] };
 }
 
+/**
+ * A conversation for the model in C# (ModelHost reads it). For each message a line with its type and the lengths of its text, of the id of
+ * the call it answers (-1 for none) and of its tool calls, then these three. Only the tool calls are JSON: most of a
+ * conversation is text, which would be escaped here and read back there for each request.
+ */
 export function toPayload(messages: BaseMessage[]): string {
-  return JSON.stringify(messages.map(message => {
-    const wire = wireMessage(message);
-    return { role: wire.type, content: wire.content, toolCalls: wire.toolCalls, toolCallId: wire.toolCallId };
-  }));
+  let payload = "";
+  for (const message of messages as any[]) {
+    const text = textOf(message) ?? "";
+    const id = message.tool_call_id;
+    const calls = message.tool_calls?.length > 0 ? JSON.stringify(wireMessage(message).toolCalls) : "";
+    payload += `${message.type} ${text.length} ${id == null ? -1 : id.length} ${calls.length}\n${text}${id ?? ""}${calls}`;
+  }
+  return payload;
 }
