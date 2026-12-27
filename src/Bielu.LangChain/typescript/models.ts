@@ -18,7 +18,7 @@ export class HostChatModel extends BaseChatModel {
   constructor(hosts: any[], first: number) {
     super({});
     this.host = (input, resolve, reject) => hosts[first](input, resolve, reject);
-    this.streamHost = (input, onChunk, done, fail) => hosts[first + 1](input, onChunk, done, fail);
+    this.streamHost = (input, onChunk, done, fail, direct) => hosts[first + 1](input, onChunk, done, fail, direct);
   }
 
   /** An agent binds its tools to the model. C# attaches their declarations to each request, so nothing changes here. */
@@ -73,8 +73,9 @@ export class HostChatModel extends BaseChatModel {
             reject(error);
           }
         },
-        () => resolve({ text, calls }),
+        whole => resolve({ text: whole === undefined ? text : whole, calls }),
         id => reject(hostError(id)),
+        handler.bielu_direct === true,
       );
     });
   }
@@ -107,6 +108,7 @@ export class HostChatModel extends BaseChatModel {
       (piece, isText) => { received.push(isText ? { text: piece, toolCalls: [] } : JSON.parse(piece)); signal(); },
       () => { finished = true; signal(); },
       id => { failure = id; finished = true; signal(); },
+      false,
     );
     while (true) {
       while (next < received.length) yield received[next++];

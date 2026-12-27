@@ -58,6 +58,24 @@ public sealed class AgentTests(LangChainRuntimeTests.Fixture fixture)
     }
 
     [Fact]
+    public async Task StreamAgent_KeepsTheOrderAndTheWholeText_WhenAPieceHasTextAndAToolCall()
+    {
+        var call = Adding.Call("call-1", 1, 2);
+        var model = new PiecesModel([[new("Let "), call with { Text = "me " }, new("add.")], [new("It is "), new("3.")]]);
+
+        var messages = new List<Message>();
+        await foreach (var message in Runtime.StreamAgentAsync(new Agent(model, [new Adding().Tool]), new PromptValue("What is 1 + 2?")).WithCancellation(CancellationToken.None))
+            messages.Add(message);
+
+        messages.Select(m => m.ToolCalls is { Count: > 0 } ? "call" : m.Type + ":" + m.Content)
+            .ShouldBe(["ai:Let ", "ai:me ", "ai:add.", "call", "tool:3", "ai:It is ", "ai:3."]);
+        // The model gets back all it said, with its call
+        var said = model.Received[1].Messages[^2];
+        said.Content.ShouldBe("Let me add.");
+        said.ToolCalls!.ShouldHaveSingleItem().Id.ShouldBe("call-1");
+    }
+
+    [Fact]
     public async Task StreamAgent_WhenTheModelFailsPartWay_YieldsWhatCameFirst_ThenThrowsTheOriginalException()
     {
         var failure = new HttpRequestException("stream broke");
