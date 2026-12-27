@@ -1,15 +1,29 @@
 // An agent: LangChain's createAgent over a model and tools that live in C#.
 import { createAgent } from "langchain";
 import { BaseCallbackHandler } from "@langchain/core/callbacks/base";
+import { coerceMessageLikeToMessage } from "@langchain/core/messages";
 import { Runnable } from "@langchain/core/runnables";
 import { HostChatModel } from "./models.js";
 import { makeTools } from "./tools.js";
 import type { ToolDefinition } from "./tools.js";
 
-/** The messages of a conversation, from a string, a PromptValue or a list of messages */
+/**
+ * The messages of a conversation, from a string, a PromptValue or a list of messages.
+ * As real messages, because the graph of the agent makes one of a plain object three times: twice to look for its id.
+ */
 function conversation(input: any): any[] {
-  if (typeof input === "string") return [{ type: "human", content: input }];
-  return typeof input.toChatMessages === "function" ? input.toChatMessages() : input;
+  if (typeof input === "string") return [message({ type: "human", content: input })];
+  if (typeof input.toChatMessages === "function") return input.toChatMessages();
+  return Array.isArray(input) ? input.map(message) : input;
+}
+
+/** What cannot be a message stays as it is, so that the graph refuses it with its own error */
+function message(like: any): any {
+  try {
+    return coerceMessageLikeToMessage(like);
+  } catch {
+    return like;
+  }
 }
 
 /**

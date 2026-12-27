@@ -883,6 +883,32 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 
 Node gains more: 0.46 to 0.42 ms (4 runs, with all patches of the product build). `run.sh`, which gives Node LangChain as published, three runs: 1.24, 1.24, 1.23 ms against 0.98, 0.94, 0.94 ms, 1.3 times.
 
+### Input messages made once, and less for a checkpointer that is not there
+
+The facade passed the conversation to the agent as plain objects. LangGraph made a message of each of them three times: twice to see whether it has an id, and once for the state. The facade now makes the messages, once. What cannot be a message is passed on as it is, so that LangGraph refuses it with its own error.
+
+Four small patches of LangGraph are measured with it:
+
+- A list of messages that all have an id is not copied to look for ones without.
+- The settings for the writes of a task are made only when there is a checkpointer to read them.
+- Without a checkpointer the checkpoint of a step keeps the time of the first one, which nobody sees.
+- Two versions of a channel that are numbers are compared directly.
+
+In Node all of these give the same results, events and order: 1,500 conversations through the facade, 553 of which are refused; 4,000 runs with messages of many forms, with missing, empty and repeated ids, removals and overwrites; 2,500 random graphs with and without a checkpointer; and 1,500 runs of real agents.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, two copies | 1.25, 1.26 ms | 1.22, 1.23 ms |
+| Allocated per answer | 1,108 KB | 1,084 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.35 ms | 0.345 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 395 / 785 / 676 answers/s | 400 / 794 / 666 answers/s |
+
+Over HTTP the difference is within the noise. A first version without the change of the facade gave 1.24, 1.235 ms against 1.25, 1.25 ms: its shortcut for messages did not know the form that the facade sent, and never applied.
+
+Node with the same facade and patches: 0.43 to 0.415 ms (4 runs). `run.sh`, which gives Node LangChain as published, three runs: 1.20, 1.22, 1.19 ms against 0.96, 0.97, 0.97 ms, 1.2 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
