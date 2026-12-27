@@ -1014,6 +1014,30 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 
 Node with the same patches: 0.28 to 0.27 ms (4 runs). `run.sh`, which gives Node LangChain as published, three runs: 0.91, 0.91, 0.89 ms against 0.63, 0.66, 0.65 ms, 1.4 times.
 
+### The routers of the agent called as functions
+
+After each turn of the model the agent looks at the last message, to call a tool or to finish. The function for it reads only the state. LangGraph ran it as a runnable in a runnable: settings were merged and copied three times and a context was entered. Now the agent marks its two routers (`langgraph.readsOnlyState`), and a branch calls a marked function at once. With callbacks, or when the run was aborted, it goes the old way, and so do the functions of others, which may read the settings.
+
+Measured with it:
+
+- `serverInfo` was set for each run, also without a value. Settings with an empty value are copied key by key, and that happened for each task. Now it is left out.
+- `ensureConfig` copies key by key with a loop, not with a list of entries and a closure, and takes the short way also inside a run.
+- The options of a model call were copied and then lost ten keys one by one. Now one pattern splits them.
+- One update to a field that takes any value, as `messages` does, no longer goes through an asynchronous check that lets everything through.
+
+Nothing differs in Node, also not in the order of the events: 4,000 graphs run by `invoke`, 2,500 random graphs with and without a checkpointer, 1,500 runs of agents, 4,000 runs with messages of many forms, 60,000 random settings, 1,500 conversations through the wrapper.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies | 0.915, 0.905 ms | **0.84, 0.84 ms** |
+| Allocated per answer | 781 KB | 688 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.245 ms | 0.225 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 459 / 1,090 / 890 answers/s | 470 / 1,160 / 971 answers/s |
+
+Node with the same patches: 0.265 to 0.235 ms (4 runs). `run.sh`, which gives Node LangChain as published, three runs: 0.84, 0.82, 0.83 ms against 0.65, 0.66, 0.63 ms, 1.3 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
