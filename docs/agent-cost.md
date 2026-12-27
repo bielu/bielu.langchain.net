@@ -1066,6 +1066,39 @@ Over HTTP there is no gain with one user (the difference is within the noise), a
 
 **A check that checked nothing.** For the two changes before this one, the 1,500 conversations through the wrapper ran with the new packages on both sides: the script was made for a change of the wrapper. Repeated with the packages of each side, from before those two changes to this one: nothing differs.
 
+### Finished tasks handed over by a call: no gain, dropped
+
+`PregelRunner` gets each finished task from an async generator. With a plain call instead, and the settings of a task copied once and not twice before it runs, three rounds with two copies gave 0.82, 0.83 ms before and 0.84, 0.83 ms after.
+
+It also changed behaviour, because a task is committed a few promise steps earlier. With parallel tasks of which one fails, another one is aborted that finished in time before (events differed in up to 10 of 2,500 random graphs). In 55 of 1,500 runs of agents the results or events differed, for example a callback handler saw a tool message with its id already set. So the generator stays.
+
+### Repeated checks and copies around the writes of a task
+
+Small pieces of work inside one step, without a change to the number or the order of the promises:
+
+- `ChannelWrite` finds out once for each run what each of its writes is. It was checked up to four times.
+- `combineAbortSignals` returns a single signal without making a set and two arrays.
+- `sanitizeUntrackedValuesInSend` copies a tool call only when it holds a value that has to be left out.
+- `PregelLoop` does not count updates for delta channels when there are none.
+- `emptyChannels` goes through the names without a check of each, and `uuid6` keeps the high part of the time, which changes every seven minutes.
+
+Nothing differs in Node, also not in the order of the events: 4,000 graphs run by `invoke`, 2,500 random graphs with and without a checkpointer, 1,500 runs of agents, 4,000 runs with messages of many forms, 60,000 random settings, 1,500 conversations through the wrapper.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies | 0.83, 0.83 ms | **0.81, 0.82 ms** |
+| The same, mean of the rounds | 0.828, 0.830 ms | 0.815, 0.818 ms |
+| Allocated per answer | 645 KB | 629 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.22 ms | 0.22 ms |
+| HTTP, 1 user, median of 3 | 459 answers/s | 488 answers/s |
+| HTTP, 10 users, median of 3 | 1,184 answers/s | 1,243 answers/s |
+| HTTP, 50 users, median of 3 | 1,030 answers/s | 1,063 answers/s |
+| Node with all patches, median of 4 | 0.23 ms | 0.22 ms |
+
+Against Node with LangChain as published (`run.sh`, three runs): 0.78–0.79 ms against 0.63–0.65 ms, about 1.2 times. With one user over HTTP the runs before the change spread from 406 to 486 answers/s, so that difference says little.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
