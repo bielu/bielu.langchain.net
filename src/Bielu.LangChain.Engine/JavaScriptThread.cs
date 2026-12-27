@@ -171,7 +171,8 @@ internal sealed class JavaScriptThread : IDisposable
                 resolve.Call(JSValue.Undefined, handedOver ? [JSValue.FromString(text), JSValue.FromBool(true)] : [JSValue.FromString(text)]);
             else
                 resolve.Call(JSValue.Undefined, []);
-        }), TaskScheduler.Default);
+            // Queues an item and nothing else, so the thread that finishes the task can do it
+        }), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     private void Run()

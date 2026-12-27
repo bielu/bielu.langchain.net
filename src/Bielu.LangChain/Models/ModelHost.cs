@@ -1,5 +1,4 @@
-﻿using System.Globalization;
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 
 namespace Bielu.LangChain;
@@ -60,35 +59,5 @@ internal static class ModelHost
         return whole?.ToString();
     }
 
-    private static ModelRequest ToRequest(string payload, ChatModel model) => new(ReadMessages(payload), model.Tools);
-
-    /// <summary>
-    /// The conversation as toPayload of the facade writes it: for each message a line with its type and the lengths of its text, of the
-    /// id of the call it answers (-1 for none) and of its tool calls (JSON), then these three.
-    /// </summary>
-    internal static List<Message> ReadMessages(string payload)
-    {
-        var messages = new List<Message>();
-        var at = 0;
-        while (at < payload.Length)
-        {
-            var line = payload[at..payload.IndexOf('\n', at)];
-            at += line.Length + 1;
-            var parts = line.Split(' ');
-            var text = Next(int.Parse(parts[1], CultureInfo.InvariantCulture))!;
-            var callId = Next(int.Parse(parts[2], CultureInfo.InvariantCulture));
-            var calls = Next(int.Parse(parts[3], CultureInfo.InvariantCulture))!;
-            messages.Add(new Message(parts[0], text, text, calls.Length == 0 ? null : JsonSerializer.Deserialize<List<ToolCall>>(calls, LangChainRuntime.Json), callId));
-        }
-
-        return messages;
-
-        string? Next(int length)
-        {
-            if (length < 0) return null;
-            var part = payload.Substring(at, length);
-            at += length;
-            return part;
-        }
-    }
+    private static ModelRequest ToRequest(string payload, ChatModel model) => new(MessageText.Read(payload), model.Tools);
 }

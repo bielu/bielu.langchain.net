@@ -107,6 +107,38 @@ public sealed class AgentTests(LangChainRuntimeTests.Fixture fixture)
         received[1].ToolCalls![0].Args.GetProperty("text").GetString().ShouldBe(text);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Agent_GetsAWholeConversation_AsItIs(bool stream)
+    {
+        var call = new ToolCall("call-é", "add", JsonDocument.Parse("""{"a":1,"b":"\u00e9\n"}""").RootElement);
+        Message[] conversation =
+        [
+            new("system", "Be brief.", "Be brief."),
+            new("human", "", ""),
+            new("ai", "I add.", "I add.", [call]),
+            new("tool", "3 -1 0\n😀", "3 -1 0\n😀", ToolCallId: "call-é"),
+            new("human", "# thanks\n", "# thanks\n"),
+        ];
+        var model = new ScriptedModel(_ => new ModelReply("Done."));
+        var agent = new Agent(model, [new Adding().Tool]);
+        var input = new PromptValue("thanks", conversation);
+
+        if (stream) await foreach (var _ in Runtime.StreamAgentAsync(agent, input).WithCancellation(CancellationToken.None)) { }
+        else await Runtime.InvokeAsync(agent, input, CancellationToken.None);
+
+        var received = model.Received.ShouldHaveSingleItem().Messages;
+        received.Select(m => (m.Type, m.Content, m.ToolCallId)).ShouldBe(conversation.Select(m => (m.Type, m.Content, m.ToolCallId)));
+        var passed = received[2].ToolCalls.ShouldHaveSingleItem();
+        (passed.Id, passed.Name, passed.Args.GetProperty("b").GetString()).ShouldBe(("call-é", "add", "é\n"));
+    }
+
+    [Fact]
+    public async Task Agent_GivenAMessageOfAnUnknownType_ThrowsTheErrorOfLangChain() =>
+        await Should.ThrowAsync<LangChainException>(() => Runtime.InvokeAsync(
+            new Agent(new ScriptedModel(_ => new ModelReply("Done.")), []), new PromptValue("x", [new("odd one", "x", "x")]), CancellationToken.None));
+
     [Fact]
     public async Task StreamAgent_WhenAToolFails_TellsTheModel_AndYieldsNoResult()
     {
