@@ -1,11 +1,12 @@
 // Tools written in C#, as LangChain tools.
+import { ToolMessage } from "@langchain/core/messages";
 import { tool } from "@langchain/core/tools";
 import { RunnableLambda } from "@langchain/core/runnables";
 import { z } from "zod";
 import { hostError } from "./host.js";
 import type { Host } from "./host.js";
 import type { Listener } from "./listener.js";
-
+import { isUnobserved } from "./unobserved.js";
 
 /**
  * The tools of C#, as LangChain tools. definition.host is the position of the tool function in hosts, after the pair of each model.
@@ -18,14 +19,37 @@ export function makeTools(definitions: ToolDefinition[], hosts: any[], schemas =
   return definitions.map(definition => {
     // Looked up at each call, see reuse.ts
     const host: Host = (input, resolve, reject) => hosts[definition.host](input, resolve, reject);
-    return tool(
-      (input: any, config: any) => new Promise<string>((resolve, reject) => host(JSON.stringify(input), result => {
-        const id = config?.toolCall?.id;
-        // As LangChain does: without the id of a call the result is no message
-        if (id) listener?.push?.({ type: "tool", content: result, tool_call_id: id });
-        resolve(result);
-      }, id => reject(hostError(id)))),
+    const run = (input: any, id: string | undefined) => new Promise<string>((resolve, reject) => host(JSON.stringify(input), result => {
+      // As LangChain does: without the id of a call the result is no message
+      if (id) listener?.push?.({ type: "tool", content: result, tool_call_id: id });
+      resolve(result);
+    }, id => reject(hostError(id))));
+    const made: any = tool(
+      (input: any, config: any) => run(input, config?.toolCall?.id),
       { name: definition.name, description: definition.description, schema: schemas ? definition.schema ?? { type: "object", properties: {} } : z.any() } as any,
+    );
+    if (schemas) return made;
+    // Without anyone to tell about the call and without a schema to check, the arguments go straight to C#
+    const invoke = made.invoke.bind(made);
+    made.invoke = async (call: any, config?: any) => {
+      if (call?.type !== "tool_call" || config?.signal?.aborted || !isUnobserved(made, config)) return invoke(call, config);
+      const content = await untilAborted(run(call.args, call.id), config.signal);
+      if (!call.id) return content;
+      return new ToolMessage({ status: "success", content, artifact: undefined, tool_call_id: call.id, name: made.name, metadata: undefined });
+    };
+    return made;
+  });
+}
+
+/** The result of a tool, or the reason of the signal when that comes first */
+function untilAborted(result: Promise<string>, signal?: AbortSignal): Promise<string> {
+  if (signal === undefined) return result;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason instanceof Error ? signal.reason : new Error(typeof signal.reason === "string" ? signal.reason : "Aborted"));
+    signal.addEventListener("abort", abort, { once: true });
+    result.then(
+      content => { signal.removeEventListener("abort", abort); resolve(content); },
+      error => { signal.removeEventListener("abort", abort); reject(error); },
     );
   });
 }

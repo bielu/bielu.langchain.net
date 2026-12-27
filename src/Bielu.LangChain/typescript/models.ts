@@ -1,6 +1,5 @@
 // The chat model of a chain. Its answers come from C#, where an IChatClient produces them.
-import { AIMessage, AIMessageChunk } from "@langchain/core/messages";
-import type { BaseMessage } from "@langchain/core/messages";
+import { AIMessage, AIMessageChunk, BaseMessage } from "@langchain/core/messages";
 import { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { ChatGenerationChunk } from "@langchain/core/outputs";
 import type { ChatResult } from "@langchain/core/outputs";
@@ -9,6 +8,7 @@ import { hostError } from "./host.js";
 import type { Host, StreamHost } from "./host.js";
 import type { Listener, Push } from "./listener.js";
 import { wireMessage } from "./messages.js";
+import { isUnobserved } from "./unobserved.js";
 
 /** A chat model whose answers come from C#, where an IChatClient produces them */
 export class HostChatModel extends BaseChatModel {
@@ -28,6 +28,15 @@ export class HostChatModel extends BaseChatModel {
   /** An agent binds its tools to the model. C# attaches their declarations to each request, so nothing changes here. */
   bindTools(_tools: unknown): this {
     return this;
+  }
+
+  /** Without anyone to tell about the call, an agent gets the answer straight from C# */
+  async invoke(input: any, options?: any): Promise<any> {
+    const push = this.listener?.push;
+    if (push === undefined || !Array.isArray(input) || !input.every((message: any) => BaseMessage.isInstance(message)) || this.cache || this.outputVersion === "v1" || options?.outputVersion !== undefined || !isUnobserved(this, options)) {
+      return super.invoke(input, options);
+    }
+    return (await this.answerTo(push, toPayload(input))).generations[0].message;
   }
 
   _llmType(): string {
