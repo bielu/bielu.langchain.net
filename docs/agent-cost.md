@@ -985,6 +985,35 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 
 `run.sh`, three runs: 0.96, 0.96, 0.93 ms against 0.65, 0.64, 0.63 ms, 1.5 times. It was 1.15 times before, with a slower answer on both sides. Compare only runs with the same wrapper.
 
+### No stream for one value, and no work for callbacks that are not there
+
+`invoke` takes the last state of a run, and the interrupts. It got them through a `ReadableStream`, which was made, filled, read and closed for each answer. Now the run puts them in a list (`CollectedValues`), which is read when the run is over. A nested graph that streams to its parent does so as before.
+
+Measured with it, all of it work without a reader since there is no callback handler:
+
+- `_configureSync` collected the metadata for tracing before it saw that there is no manager to give it to.
+- Each step of a sequence got its settings through `patchConfig`, which makes settings complete that are complete already. Without callbacks they are copied (`copyOwnConfig`).
+- The settings of a task had a `store` without a value when the graph has none, and settings with such a value are copied key by key.
+- Without a checkpointer the writes of a task went through a filter and two copies.
+
+**What differs:**
+
+- Some events of cancelled runs, or of steps and runs in parallel, come in another order: in 15 of 1,500 runs of agents, 5 of 2,500 random graphs and 6 of 4,000 graphs run by `invoke`.
+- In one of the 2,500 graphs, a run that failed, a callback got one more report of an "Abort" error. No report went missing.
+
+The results are the same in Node in all of them, and in 4,000 runs with messages of many forms, 60,000 random settings and 1,500 conversations through the wrapper.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies | 0.985, 0.98 ms | **0.93, 0.93 ms** |
+| Allocated per answer | 827 KB | 781 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.26 ms | 0.24 ms |
+| API service over HTTP, instant model, 1 / 10 / 50 users, median of 3 rounds | 460 / 1,054 / 864 answers/s | 462 / 1,086 / 882 answers/s |
+
+Node with the same patches: 0.28 to 0.27 ms (4 runs). `run.sh`, which gives Node LangChain as published, three runs: 0.91, 0.91, 0.89 ms against 0.63, 0.66, 0.65 ms, 1.4 times.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
