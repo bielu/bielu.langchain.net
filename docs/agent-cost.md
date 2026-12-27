@@ -1121,6 +1121,31 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 
 Against Node with LangChain as published (`run.sh`, three runs): 0.71–0.72 ms against 0.59–0.61 ms, about 1.2 times. Node runs the same wrapper, so this change makes it faster too: it took 0.63–0.65 ms before.
 
+### One config copied as a whole, one message appended
+
+- `mergeConfigs` copies a single config as a whole, not key by key. Configs with a `null`, with empty callbacks or with tags that are no array go the old way.
+- `messagesStateReducer` puts one whole message after messages that are whole already, or in the place of the one with its id. It made sure of the form of each message twice before.
+- `ensureMessageIds` leaves out channels that hold no messages, and knows a whole message by its class.
+- `branchWriter` no longer copies the settings to add a tag: only mappers read it, and these writes have none.
+- `_applyWrites` looks up each group of writes once.
+
+In the benchmark the first two apply in three of four calls. Nothing differs in Node, also not in the order of the events: 4,000 graphs run by `invoke`, 2,500 random graphs with and without a checkpointer, 1,500 runs of agents, 4,000 runs with messages of many forms, 60,000 random settings, 1,500 conversations through the wrapper.
+
+Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
+
+| | Before | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies | 0.725, 0.73 ms | **0.72, 0.72 ms** |
+| The same, mean of the rounds | 0.727, 0.733 ms | 0.719, 0.717 ms |
+| Allocated per answer | 571 KB | 564 KB |
+| Per answer with four JavaScript threads, median of 4 rounds | 0.19 ms | 0.19 ms |
+| HTTP, 1 user, median of 3 | 511 answers/s | 521 answers/s |
+| HTTP, 10 users, median of 3 | 1,361 answers/s | 1,369 answers/s |
+| HTTP, 50 users, median of 3 | 1,164 answers/s | 1,182 answers/s |
+| Node with all patches, median of 4 | 0.205 ms | 0.19 ms |
+
+The gain is small: by the medians the closest pair is 0.7% apart, just above the bar of 0.5%, and the means are 1.6% apart. Against Node with LangChain as published (`run.sh`, three runs): 0.71–0.73 ms against 0.60–0.61 ms, about 1.2 times, the same as before this change.
+
 ### The GC: DATAS
 
 The benchmark runs with server GC (`ServerGarbageCollection` in `AgentCost.csproj`). Since .NET 9 server GC adapts to the application (DATAS) and keeps generation 0 small, about 45 MB here: one gen0 collection every 10 answers, and about half of them also collect gen1. Turned off in the application's `runtimeconfig.json` (`"System.GC.DynamicAdaptationMode": 0`, or `<GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>` in the project), generation 0 is about 160 MB, there is one gen0 collection every 37 answers and no gen1.
