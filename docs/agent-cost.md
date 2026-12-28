@@ -1353,6 +1353,29 @@ A graph starts with a step whose only node writes the input into the state and p
 
 With 1 user the first three runs were 2.5% slower, always measured after the build before; in changing order this did not come back. Runs, streams, events and nested graphs behave as before. In 4 of 4,000 random `batch` cases separate runs take turns in another order; what each run does is the same.
 
+### Fewer promises
+
+One answer made 174 promises, counted in Node with the hooks of V8. Many waited for something that was there already: a callback manager that does not exist, a model, its tools. Now it is 113:
+
+- **LangGraph:** a step of the loop is an ordinary call when nothing in it can wait, and the only task of a step ends with one promise instead of three.
+- **LangChain:** a sequence and the nodes of an agent wait only for what takes time.
+
+This is done only for the only task of a step, without callbacks. With a checkpointer, an abort signal, a store or a cache the loop takes its normal way.
+
+| | Before | Now |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies, means | 0.557, 0.550 ms | 0.546, 0.544 ms (1.6% less) |
+| The same, medians | 0.550, 0.550 ms | 0.545, 0.540 ms |
+| Four JavaScript threads, per answer | 0.13 ms | 0.13 ms |
+| Allocated per answer | 386 KB | 381 KB |
+| HTTP, 10 and 50 users, answers per second, means of 3 | 1,825, 1,506 | 1,905, 1,578 |
+| HTTP, 1 user, means of 6 in changing order | 567 | 575: no clear change |
+| Node with the same patches, four runs by turns, medians | 0.115 ms | 0.11 ms |
+
+A third fewer promises for 1.6%: a promise costs about 0.15 µs, so they are not what makes the compiled code slower than Node. LangGraph's part alone gave about 1% in three rounds.
+
+Compared with the build before: 1,500 random agents with middleware, formats for the answer, bound models and surrounding graphs, and the comparisons of the earlier patches. Only separate runs of one `batch` take turns in another order, in 18 of 4,000 cases.
+
 ### Level with Node
 
 | 20 rounds by turns | Answers/s, mean (95%) | Range | Per answer |
