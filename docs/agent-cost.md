@@ -1376,6 +1376,22 @@ A third fewer promises for 1.6%: a promise costs about 0.15 µs, so they are not
 
 Compared with the build before: 1,500 random agents with middleware, formats for the answer, bound models and surrounding graphs, and the comparisons of the earlier patches. Only separate runs of one `batch` take turns in another order, in 18 of 4,000 cases.
 
+### Steps without channel versions
+
+After each step LangGraph gives every written channel a new version, and compares the versions with what each node has seen to find the nodes to run. A saved checkpoint, an interrupt and an error handler need that. Without them, and when each node has one trigger, the channels written by the step already say which nodes run. Such graphs now skip the versions, the checks for interrupts and the walk over all channels. All other graphs take the normal way.
+
+| | Before | Now |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies, means | 0.533, 0.531 ms | 0.521, 0.521 ms (2.0% less) |
+| The same, medians | 0.53, 0.53 ms | 0.52, 0.52 ms |
+| Four JavaScript threads, per answer | 0.12 ms | 0.12 ms |
+| Allocated per answer | 381 KB | 374 KB |
+| HTTP, 10 and 50 users, answers per second, means of 3 | 1,893, 1,559 | 1,880, 1,593: no clear change |
+| HTTP, 1 user, means of 6 in changing order | 582 | 592: faster in 5 of 6 pairs |
+| Node with the same patches, four runs by turns, medians | 0.11 ms | 0.10 ms |
+
+Compared with the build before: 6,000 random graphs, and the comparisons of the earlier patches, `batch` included. No differences in the final runs. One of the 6,000 graphs ran its steps in another order the first time, but not when repeated; the build before differs from itself in 20.
+
 ### Level with Node
 
 | 20 rounds by turns | Answers/s, mean (95%) | Range | Per answer |
