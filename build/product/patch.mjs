@@ -3012,6 +3012,142 @@ import { _getConfigureHooks } from "./context.js";`,
 let lastHighBits = -1;
 `,
   },
+  {
+    // The first step of a graph only writes the input to the state. When nothing can come in between (see writesNow in _runLoop), its writes are
+    // made while the step is prepared: no settings, signals, retries and promises for it. The runner hands them in as before
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `	for (const name of candidateNodes(checkpoint, processes, indexedExtra)) {
+		const task = _prepareSingleTask([PULL, name], checkpoint, pendingWrites, processes, channels, config, forExecution, indexedExtra);`,
+    to: `	const names = candidateNodes(checkpoint, processes, indexedExtra);
+	const writesNow = extra.writesNow === true && extra.manager === void 0 && forExecution && names.length === 1 && !tasksChannel?.isAvailable();
+	for (const name of names) {
+		const task = _prepareSingleTask([PULL, name], checkpoint, pendingWrites, processes, channels, config, forExecution, indexedExtra, writesNow);`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `function _prepareSingleTask(taskPath, checkpoint, pendingWrites, processes, channels, config, forExecution, extra) {`,
+    to: `/** The writes of a hidden node that only writes, or nothing when it has to run */
+function writesOf(proc, input, processes) {
+	if (!proc.tags?.includes("langsmith:hidden") || proc.timeout !== void 0 || proc.cachePolicy) return;
+	const writers = proc.onlyWriters();
+	if (writers === void 0) return;
+	const writes = [];
+	const config = { configurable: { [CONFIG_KEY_SEND]: (items) => _localWrite((checked) => {
+		for (const item of checked) writes.push(item);
+	}, processes, items) } };
+	try {
+		for (const writer of writers) if (writer.runNow === void 0 || !writer.runNow(input, config)) return;
+	} catch {
+		return;
+	}
+	return writes;
+}
+function _prepareSingleTask(taskPath, checkpoint, pendingWrites, processes, channels, config, forExecution, extra, writesNow = false) {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `			const taskCheckpointNamespace = \`\${checkpointNamespace}:\${taskId}\`;
+			let metadata = {
+				langgraph_step: step,
+				langgraph_node: name,
+				langgraph_triggers: [trigger],`,
+    to: `			if (writesNow) {
+				const made = writesOf(proc, val, processes);
+				if (made !== void 0) return {
+					name,
+					input: val,
+					proc: proc.getNode(),
+					subgraphs: proc.subgraphs,
+					writes: [],
+					made,
+					config: { tags: proc.tags },
+					triggers: [trigger],
+					retry_policy: proc.retryPolicy,
+					cache_key: void 0,
+					id: taskId,
+					path: taskPath,
+					writers: proc.getWriters(),
+					timeout: void 0
+				};
+			}
+			const taskCheckpointNamespace = \`\${checkpointNamespace}:\${taskId}\`;
+			let metadata = {
+				langgraph_step: step,
+				langgraph_node: name,
+				langgraph_triggers: [trigger],`,
+  },
+  {
+    // Used by the change above: the writers of a node that has nothing else
+    file: "@langchain/langgraph/dist/pregel/read.js",
+    from: `	getNode() {
+		const made`,
+    to: `	onlyWriters() {
+		if (this.bound !== defaultRunnableBound) return;
+		const writers = this.getWriters();
+		return writers.length === 0 ? void 0 : writers;
+	}
+	getNode() {
+		const made`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		const { inputKeys = [] } = params;
+		if (this.status !== "pending")`,
+    to: `		const { inputKeys = [], writesNow = false } = params;
+		if (this.status !== "pending")`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `			randomTaskIds: !this.checkpointer && !this.config.configurable?.["__pregel_checkpointer"]
+		});`,
+    to: `			randomTaskIds: !this.checkpointer && !this.config.configurable?.["__pregel_checkpointer"],
+			writesNow
+		});`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `			this._outputCachedWrites(taskList);
+			return this.tick({ inputKeys });`,
+    to: `			this._outputCachedWrites(taskList);
+			return this.tick({ inputKeys, writesNow });`,
+  },
+  {
+    // Used by the change above: what tick does for a task that has nothing left to run
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `	async tick(options = {}) {`,
+    to: `	handInMade() {
+		const tasks = Object.values(this.loop.tasks);
+		if (tasks.length !== 1 || tasks[0].made === void 0) return false;
+		const [task] = tasks;
+		this._initializeAbortSignals({ exceptionSignal: new AbortController().signal });
+		task.writes = task.made;
+		task.made = void 0;
+		this._commit(task);
+		return true;
+	}
+	async tick(options = {}) {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `			while (await loop.tick({ inputKeys: this.inputChannels })) {`,
+    to: `			const writesNow = !loop.waits && !debug && !this.stepTimeout && loop.cache === void 0 && (config.maxConcurrency === void 0 || config.maxConcurrency > 0);
+			while (await loop.tick({ inputKeys: this.inputChannels, writesNow })) {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `				if (debug) printStepTasks(loop.step, Object.values(loop.tasks));
+				await runner.tick({`,
+    to: `				if (debug) printStepTasks(loop.step, Object.values(loop.tasks));
+				if (writesNow && runner.handInMade()) continue;
+				await runner.tick({`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object

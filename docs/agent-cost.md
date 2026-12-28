@@ -1337,6 +1337,22 @@ For one answer LangChain asked twelve times whether something traces or listens:
 
 The new check gives the same managers, runs and settings in 20,000 random combinations of environment, surrounding run, hooks and handlers, compared in Node.
 
+### The first step of a graph without a task
+
+A graph starts with a step whose only node writes the input into the state and picks the first real node. LangGraph made a whole task for it: settings, a signal, a runner and a promise, although nothing in it waits. Now the writes of this step are worked out where the task was made, and handed in at once. This is done only when a step has one such node and nobody can see the difference: no callback manager, checkpointer, abort signal, cache, step timeout, debug mode or surrounding graph. Otherwise the normal way is taken.
+
+| | Before | Now |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies, medians | 0.560, 0.560 ms | 0.540, 0.540 ms |
+| The same, means | 0.562, 0.563 ms | 0.542, 0.541 ms (3.7% less) |
+| Four JavaScript threads, per answer | 0.13 ms | 0.13 ms |
+| Allocated per answer | 406 KB | 386 KB |
+| HTTP, 10 and 50 users, answers per second, means of 3 | 1,782, 1,540 | 1,838, 1,517: no clear change |
+| HTTP, 1 user, means of 8 in changing order | 573 | 582: no clear change |
+| Node with the same patches, four runs by turns | 0.11 ms | 0.11 ms |
+
+With 1 user the first three runs were 2.5% slower, always measured after the build before; in changing order this did not come back. Runs, streams, events and nested graphs behave as before. In 4 of 4,000 random `batch` cases separate runs take turns in another order; what each run does is the same.
+
 ### Level with Node
 
 | 20 rounds by turns | Answers/s, mean (95%) | Range | Per answer |
