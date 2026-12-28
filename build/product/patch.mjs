@@ -4297,6 +4297,259 @@ const ALONE = Symbol.for("langgraph.alone");
 var ToolNode = class extends RunnableCallable {
 `,
   },
+  {
+    // The only task of a step in one go: its node, the writes and the routes after it, without five functions around each other. Whatever is not plain goes on in the old way
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `			started = this._startOnlyTask(pendingTasks[0], signals.composedAbortSignal, retryPolicy);
+			const settled = await started.settled;
+`,
+    to: `			const [task] = pendingTasks;
+			let settled;
+			if (runsInOneGo(task, retryPolicy)) {
+				const run = new OnlyRun(this, task, signals.composedAbortSignal, retryPolicy);
+				let isAdded = false;
+				let left = 0;
+				let failed = false;
+				let error;
+				try {
+					const value = await run.start();
+					isAdded = value === PROMISE_ADDED_SYMBOL;
+					if (!isAdded) {
+						run.value = value;
+						left = NOT_AT_ONCE;
+						left = task.proc.restNow(value, task.config, run.signal);
+					}
+				} catch (e) {
+					failed = left === NOT_AT_ONCE;
+					error = e;
+					run.node ??= Promise.reject(e);
+				}
+				if (left === -1 && !failed) settled = { task };
+				else {
+					started = run;
+					run.goOn(left, failed, error);
+					settled = isAdded ? PROMISE_ADDED_SYMBOL : await run.waited();
+				}
+			} else {
+				started = this._startOnlyTask(task, signals.composedAbortSignal, retryPolicy);
+				settled = await started.settled;
+			}
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `				settle(settled);
+				started.executingTasksMap.delete(pendingTasks[0].id);
+				if (started.executingTasksMap.size === 0) started = void 0;
+`,
+    to: `				settle(settled);
+				if (started !== void 0) {
+					started.executingTasksMap.delete(task.id);
+					if (started.executingTasksMap.size === 0) started = void 0;
+				}
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `function createPromiseBarrier() {
+`,
+    to: `const NOT_AT_ONCE = -2;
+/** Whether OnlyRun does the same as _runWithRetry */
+function runsInOneGo(task, retryPolicy) {
+	const { proc } = task;
+	return task.whole === true && task.timeout === void 0 && (task.retry_policy ?? retryPolicy) === void 0 && proc.restNow !== void 0 && proc.takesWhole() && proc.first.startWhole !== void 0;
+}
+/** The run of the only task of a step. It takes the place of what _startOnlyTask makes when the task starts others */
+var OnlyRun = class {
+	executingTasksMap;
+	barrier;
+	retryPolicy;
+	loop;
+	task;
+	signal;
+	configurable;
+	own;
+	node;
+	value;
+	wake;
+	settle;
+	constructor(runner, task, signal, retryPolicy) {
+		this.barrier = this;
+		this.retryPolicy = retryPolicy;
+		this.loop = runner.loop;
+		this.task = task;
+		this.signal = signal;
+		this.configurable = { [CONFIG_KEY_CALL]: call.bind(this, runner, task) };
+		const own = patchConfigurable(task.config, this.configurable);
+		own.signal = signal;
+		if (own.executionInfo != null) own.executionInfo = {
+			...own.executionInfo,
+			nodeFirstAttemptTime: Date.now()
+		};
+		own.runId = void 0;
+		own.tags = [...own.tags];
+		own.metadata = { ...own.metadata };
+		this.own = own;
+		signal[ALONE] = true;
+	}
+	/** What the node returns, or that it started another task before that */
+	start() {
+		const node = this.task.proc.first.startWhole(this.task.input, this.own);
+		this.node = node instanceof Promise ? node : Promise.resolve(node);
+		return new Promise((resolve, reject) => {
+			this.wake = resolve;
+			this.node.then(resolve, reject);
+		});
+	}
+	next() {
+		this.signal[ALONE] = false;
+		this.wake(PROMISE_ADDED_SYMBOL);
+	}
+	async scheduleTask(task, writeIdx, call) {
+		this.signal[ALONE] = false;
+		if (this.executingTasksMap === void 0) this.executingTasksMap = /* @__PURE__ */ new Map([[this.task.id, new Promise((resolve) => {
+			this.settle = resolve;
+		})]]);
+		return this.loop.acceptPush(task, writeIdx, call);
+	}
+	/** Hands the rest to _runWithRetry */
+	goOn(left, failed, error) {
+		const { task, signal, own } = this;
+		const { proc } = task;
+		const executionInfo = own.executionInfo;
+		const complete = () => {
+			const made = patchConfigurable(task.config, this.configurable);
+			made.signal = signal;
+			made.executionInfo = executionInfo;
+			return made;
+		};
+		const run = () => {
+			if (failed) return Promise.reject(error);
+			return proc.restWhole(left > 0 ? Promise.resolve(this.value) : proc.first.endWhole(this.node, task.input, own), Math.max(left, 0), signal, task.config, complete);
+		};
+		const settled = _runWithRetry(task, this.retryPolicy, this.configurable, signal, {
+			own,
+			complete,
+			run
+		}).catch((error) => ({
+			task,
+			error,
+			signalAborted: signal.aborted
+		}));
+		if (this.settle !== void 0) this.settle(settled);
+		else this.executingTasksMap = /* @__PURE__ */ new Map([[task.id, settled]]);
+	}
+	waited() {
+		return new Promise((resolve) => {
+			this.wake = resolve;
+			this.executingTasksMap.get(this.task.id).then(resolve);
+		});
+	}
+};
+function createPromiseBarrier() {
+`,
+  },
+  {
+    // Goes on with a run that has begun, see OnlyRun
+    file: "@langchain/langgraph/dist/pregel/retry.js",
+    from: `async function _runWithRetry(pregelTask, retryPolicy, configurable, signal) {
+`,
+    to: `async function _runWithRetry(pregelTask, retryPolicy, configurable, signal, begun) {
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/retry.js",
+    from: `	if (configurable) {
+		config = patchConfigurable(config, configurable);
+`,
+    to: `	if (begun !== void 0) {
+		config = begun.own;
+		complete = begun.complete;
+	} else if (configurable) {
+		config = patchConfigurable(config, configurable);
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/retry.js",
+    from: `	const firstAttemptTime = Date.now();
+	if (config.executionInfo != null) config`,
+    to: `	const firstAttemptTime = Date.now();
+	if (begun === void 0 && config.executionInfo != null) config`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/retry.js",
+    from: `		if (signal?.aborted) break;
+		pregelTask.writes.splice(0, pregelTask.writes.length);
+`,
+    to: `		if (begun === void 0) {
+			if (signal?.aborted) break;
+			pregelTask.writes.splice(0, pregelTask.writes.length);
+		}
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/retry.js",
+    from: `			if (pregelTask.timeout !== void 0) result`,
+    to: `			if (begun !== void 0) result = await begun.run();
+			else if (pregelTask.timeout !== void 0) result`,
+  },
+  {
+    // The part of invokeWhole after the first step, at once as far as it can: the number of the step to go on with, or -1
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `	async invokeWhole(input, own, shared, complete) {
+		const signal = own.signal;
+		let value = await raceWithSignal(this.first.runWhole(input, own), signal);
+		let config;
+		for (let i = 0; i <= this.middle.length; i += 1) {
+`,
+    to: `	invokeWhole(input, own, shared, complete) {
+		return this.restWhole(this.first.runWhole(input, own), 0, own.signal, shared, complete);
+	}
+	restNow(value, shared, signal) {
+		if (signal[ALONE] !== true || Runnable.isRunnable(value)) return 0;
+		this.first.keepWhole(value);
+		const count = this.middle.length;
+		for (let i = 0; i <= count; i += 1) {
+			const step = i === count ? this.last : this.middle[i];
+			if (step.runNow === void 0 || !step.runNow(value, shared)) return i;
+			if (signal[ALONE] !== true) return i + 1;
+		}
+		return -1;
+	}
+	/** The part of invokeWhole from a step on */
+	async restWhole(first, from, signal, shared, complete) {
+		let value = await raceWithSignal(first, signal);
+		let config;
+		for (let i = from; i <= this.middle.length; i += 1) {
+`,
+  },
+  {
+    // The parts of runWhole, for a caller that waits for the node itself
+    file: "langchain/dist/agents/RunnableCallable.js",
+    from: `	/** As invoke, with complete settings made for this call, when nothing listens */
+	async runWhole(input, config) {
+		const returnValue = await AsyncLocalStorageProviderSingleton.runWhole(config, () => this.func(input, config));
+`,
+    to: `	startWhole(input, config) {
+		return AsyncLocalStorageProviderSingleton.runWhole(config, () => this.func(input, config));
+	}
+	keepWhole(returnValue) {
+		this.#state = returnValue;
+	}
+	/** As invoke, with complete settings made for this call, when nothing listens */
+	async runWhole(input, config) {
+		return this.endWhole(this.startWhole(input, config), input, config);
+	}
+	async endWhole(started, input, config) {
+		const returnValue = await started;
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
