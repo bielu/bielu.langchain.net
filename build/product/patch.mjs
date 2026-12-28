@@ -3448,7 +3448,8 @@ const ALONE = Symbol.for("langgraph.alone");`,
     from: `import { LastValue } from "../channels/last_value.js";`,
     to: `import { LastValue } from "../channels/last_value.js";
 import { EphemeralValue } from "../channels/ephemeral_value.js";
-import { Topic } from "../channels/topic.js";`,
+import { Topic } from "../channels/topic.js";
+import { UntrackedValueChannel } from "../channels/untracked_value.js";`,
   },
   {
     // Versions of channels say what a checkpoint has seen. Without one, and when each node has one trigger, the channels updated by a step say as much
@@ -3464,7 +3465,7 @@ function stepsWithoutVersions(channels, processes, interruptBefore, interruptAft
 	for (const [name, channel] of Object.entries(channels)) {
 		if (channel.finish !== BaseChannel.prototype.finish || channel.consume !== BaseChannel.prototype.consume) return;
 		const update = channel.update;
-		if (update === LastValue.prototype.update || update === BinaryOperatorAggregate.prototype.update) continue;
+		if (update === LastValue.prototype.update || update === BinaryOperatorAggregate.prototype.update || update === UntrackedValueChannel.prototype.update) continue;
 		if (update === EphemeralValue.prototype.update || update === Topic.prototype.update && !channel.accumulate) {
 			cleared.add(name);
 			if (channel.isAvailable()) open.push(name);
@@ -4638,6 +4639,257 @@ function writesOfInput(proc, channels, processes) {
 	return writes === void 0 || writes.length === 0 ? void 0 : writes;
 }
 export { _applyWrites, _applyWritesWithoutVersions, writesOfInput, `,
+  },
+  {
+    // The only task of a plain step hands its writes straight to the channels, and the next task is the one its route chose: nothing is kept as pending, sorted by channel or searched
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `	tickNow(params) {
+`,
+    to: `	/** What putWrites does for the only task of a plain step, except for keeping the writes: _takeOver uses them next */
+	handOver(task) {
+		ensureMessageIds(this.channels, task.writes);
+		if (this.stream.modes.has("updates")) this._outputWrites(task.id, task.writes);
+		this.handed = task;
+	}
+	/** The next step after a task that was handed over */
+	_takeOver(params, task) {
+		const { channels, nodes } = this;
+		const { writes } = task;
+		let updated;
+		try {
+			updated = _applyOnlyWrites(channels, writes, this.plainSteps);
+			if (updated === void 0) this.updatedChannels = _applyWritesWithoutVersions(channels, [task], this.plainSteps);
+		} catch (error) {
+			this._writtenTaskIds.add(task.id);
+			for (const [chan, value] of writes) this.checkpointPendingWrites.push([task.id, chan, value]);
+			throw error;
+		}
+		const valuesOutput = outputValues(this.outputKeys, writes, channels);
+		this.checkpointPendingWrites = [];
+		this._putCheckpoint({ source: "loop" });
+		this._emitValuesWithCheckpointMeta(valuesOutput);
+		if (updated === void 0) return this._nextNow(params, true, []);
+		const path = nextPath(channels, updated, this.triggerToNodes);
+		if (path === void 0) {
+			this.updatedChannels = new Set(updated);
+			return this._nextNow(params, true, []);
+		}
+		if (this.step > this.stop) {
+			this.status = "out_of_steps";
+			return false;
+		}
+		const next = path === null ? void 0 : _prepareSingleTask(path, this.checkpoint, this.checkpointPendingWrites, nodes, channels, this.config, true, {
+			step: this.step,
+			checkpointer: this.checkpointer,
+			manager: this.manager,
+			store: this.store,
+			stream: this.stream,
+			randomTaskIds: true,
+			withoutVersions: true,
+			pendingWritesIndex: NO_PENDING_WRITES
+		}, path[0] === "__pregel_pull" && params.writesNow === true && this.manager === void 0);
+		this.lone = next;
+		if (next === void 0) {
+			this.tasks = {};
+			this.status = "done";
+			return false;
+		}
+		this.tasks = { [next.id]: next };
+		if (this.control != null && this.control.drainRequested) {
+			this.status = "draining";
+			return false;
+		}
+		return true;
+	}
+	tickNow(params) {
+		if (this.handed !== void 0) {
+			const task = this.handed;
+			this.handed = void 0;
+			if (this.status === "pending") return this._takeOver(params, task);
+		}
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `	plainSteps;
+`,
+    to: `	plainSteps;
+	/** The only task of the step, when there is just one */
+	lone;
+	/** The task whose writes the next step takes over */
+	handed;
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		if (!plain) this._outputCachedWrites(taskList);
+		return true;
+`,
+    to: `		if (!plain) this._outputCachedWrites(taskList);
+		this.lone = taskList.length === 1 ? taskList[0] : void 0;
+		return true;
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		if (this.input !== INPUT_DONE && this.input !== INPUT_RESUMING) await this._first(inputKeys);
+`,
+    to: `		this.lone = void 0;
+		if (this.input !== INPUT_DONE && this.input !== INPUT_RESUMING) await this._first(inputKeys);
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `import { _applyWrites, _applyWritesWithoutVersions, writesOfInput, `,
+    to: `import { NO_PENDING_WRITES, _applyOnlyWrites, nextPath, _applyWrites, _applyWritesWithoutVersions, writesOfInput, `,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `export { _applyWrites, _applyWritesWithoutVersions, writesOfInput, `,
+    to: `/** _applyWritesWithoutVersions for one task that writes to each channel once: the names of the channels with a new value. Nothing, before any change, when it is not that simple */
+function _applyOnlyWrites(channels, writes, steps) {
+	if (steps.others.length > 0) return;
+	const names = [];
+	const values = [];
+	for (const [chan, value] of writes) {
+		if (IGNORE.has(chan) || !(chan in channels)) continue;
+		if (names.includes(chan)) return;
+		names.push(chan);
+		values.push(value);
+	}
+	const updated = [];
+	const open = [];
+	for (let i = 0; i < names.length; i += 1) {
+		const chan = names[i];
+		const channel = channels[chan];
+		if (updateChannel(channel, chan, [values[i]]) && channel.isAvailable()) updated.push(chan);
+		if (steps.cleared.has(chan)) open.push(chan);
+	}
+	for (const chan of steps.open) if (!updated.includes(chan)) channels[chan].update([]);
+	steps.open = open;
+	return updated;
+}
+/** The path of the next task: null when there is none, nothing when there are several */
+function nextPath(channels, updated, triggerToNodes) {
+	let path = null;
+	const tasks = channels[TASKS];
+	if (tasks?.isAvailable()) {
+		const { length } = tasks.get();
+		if (length > 1) return;
+		if (length === 1) path = [PUSH, 0];
+	}
+	for (const chan of updated) {
+		const names = triggerToNodes[chan];
+		if (names == null || names.length === 0) continue;
+		if (path !== null || names.length > 1) return;
+		path = [PULL, names[0]];
+	}
+	return path;
+}
+export { NO_PENDING_WRITES, _applyOnlyWrites, nextPath, _applyWrites, _applyWritesWithoutVersions, writesOfInput, `,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `	async tick(options = {}) {
+		const { timeout, retryPolicy, onStepWrite, maxConcurrency } = options;
+`,
+    to: `	tick(options = {}) {
+		const run = this._onlyRun(options);
+		return run === void 0 ? this._tick(options) : this._tickOnly(options, run);
+	}
+	/** The run of the only task of a plain step, or nothing when the step is not that simple */
+	_onlyRun({ timeout, retryPolicy, onStepWrite, maxConcurrency, signal }) {
+		const { loop } = this;
+		const { lone: task } = loop;
+		if (task === void 0 || !loop.plainSteps || loop.isNested || task.writes.length > 0 || timeout || signal !== void 0 || onStepWrite !== void 0 || maxConcurrency !== void 0 && !(maxConcurrency > 0)) return;
+		const previous = loop.config.configurable?.[CONFIG_KEY_ABORT_SIGNALS];
+		if (previous === void 0 || previous.externalAbortSignal !== void 0 || previous.timeoutAbortSignal !== void 0 || !runsInOneGo(task, retryPolicy)) return;
+		const controller = new AbortController();
+		const { signals } = this._initializeAbortSignals({ exceptionSignal: controller.signal });
+		const run = new OnlyRun(this, task, signals.composedAbortSignal, retryPolicy);
+		run.controller = controller;
+		run.signals = signals;
+		return run;
+	}
+	async _tickOnly(options, run) {
+		const { task } = run;
+		let left = 0;
+		let failed = false;
+		let error;
+		try {
+			const value = await run.start();
+			run.isAdded = value === PROMISE_ADDED_SYMBOL;
+			if (!run.isAdded) {
+				run.value = value;
+				left = NOT_AT_ONCE;
+				left = task.proc.restNow(value, task.config, run.signal);
+			}
+		} catch (e) {
+			failed = left === NOT_AT_ONCE;
+			error = e;
+			run.node ??= Promise.reject(e);
+		}
+		if (left === -1 && !failed) {
+			if (this.nodeFinished && (task.config?.tags == null || !task.config.tags.includes("langsmith:hidden"))) this.nodeFinished(String(task.name));
+			if (task.writes.length === 0) task.writes.push([NO_WRITES, null]);
+			this.loop.handOver(task);
+			return;
+		}
+		run.goOn(left, failed, error);
+		await this._tick(options, run);
+	}
+	async _tick(options, begun) {
+		const { timeout, retryPolicy, onStepWrite, maxConcurrency } = options;
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `		const exceptionSignalController = new AbortController();
+		const exceptionSignal = exceptionSignalController.signal;
+		const stepTimeoutSignal = timeout ? AbortSignal.timeout(timeout) : void 0;
+		const allTasks = Object.values(this.loop.tasks);
+		const pendingTasks = allTasks.filter((t) => t.writes.length === 0);
+		const { signals, disposeCombinedSignal } = this._initializeAbortSignals({
+`,
+    to: `		const exceptionSignalController = begun === void 0 ? new AbortController() : begun.controller;
+		const exceptionSignal = exceptionSignalController.signal;
+		const stepTimeoutSignal = timeout ? AbortSignal.timeout(timeout) : void 0;
+		const allTasks = begun === void 0 ? Object.values(this.loop.tasks) : [begun.task];
+		const pendingTasks = begun === void 0 ? allTasks.filter((t) => t.writes.length === 0) : allTasks;
+		const { signals, disposeCombinedSignal } = begun !== void 0 ? begun : this._initializeAbortSignals({
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `			if (runsInOneGo(task, retryPolicy)) {
+`,
+    to: `			if (begun !== void 0) {
+				started = begun;
+				settled = begun.isAdded ? PROMISE_ADDED_SYMBOL : await begun.waited();
+			} else if (runsInOneGo(task, retryPolicy)) {
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `	wake;
+	settle;
+`,
+    to: `	wake;
+	settle;
+	controller;
+	signals;
+	isAdded = false;
+	disposeCombinedSignal;
+`,
   },
 ];
 
