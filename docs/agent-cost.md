@@ -1481,6 +1481,21 @@ It goes on in the old way when a node starts other tasks or fails, and when a wr
 | HTTP, 1 user, means of 6 in changing order | 610 | 617: no clear change |
 | Node with the same patches, answers per second, means of 4 | 14,398 | 14,985 (4% more) |
 
+### No hidden first step
+
+LangGraph starts every run with a hidden step, `__start__`, that only passes the input on to the first real nodes: it plans a task, runs it, applies its writes and makes a checkpoint. A plain new run now does the work of that step at once, together with taking in the input. The step numbers, the metadata and the settings that the nodes see, and the step limit, stay the same.
+
+Any other run (for example with a checkpointer, tracing, callbacks, an abort signal or a stream that shows the step) starts in the old way.
+
+| | Before (#176) | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies, means | 0.450, 0.449 ms | 0.426, 0.434 ms (4.2% less) |
+| Four JavaScript threads, per answer, means of 4 | 0.098 ms | 0.092 ms |
+| Allocated per answer | 311 KB | 296 KB |
+| HTTP, 10 and 50 users, answers per second, means of 3 | 2,340, 1,907 | 2,433, 2,001 (4% and 5% more) |
+| HTTP, 1 user, means of 6 in changing order | 626 | 628: no change |
+| Node with the same patches, answers per second, means of 4 | 15,085 | 17,134 (14% more) |
+
 ### Level with Node
 
 | 20 rounds by turns | Answers/s, mean (95%) | Range | Per answer |

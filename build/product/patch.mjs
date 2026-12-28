@@ -4550,6 +4550,95 @@ function createPromiseBarrier() {
 		const returnValue = await started;
 `,
   },
+  {
+    // A new run without the hidden step that only hands the input to the first nodes: its writes are made before anything else happens. Whatever is not plain starts in the old way
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `	tickNow(params) {
+`,
+    to: `	/** Does the first step (the input) and the hidden one after it at once. False, with nothing done, when they have to be steps */
+	_startNow({ inputKeys, writesNow }) {
+		const { config, channels, nodes, input } = this;
+		const { configurable } = config;
+		if (writesNow !== true || this.waits || this.manager !== void 0 || this.status !== "pending" || this.step !== -1 || this.isNested || this.addressed || this.toInterrupt.length > 0 || this.store || this.checkpointer || this.cache || this.hasDeltaChannels || this._deltaWritesVersioned || this._exitDeltaWrites !== void 0 || this.checkpointPendingWrites.length > 0 || this.durability === "sync" || this.stream.lastValues === void 0 || this.stream.modes.has("tasks") || this.stream.modes.has("debug") || this.stream.modes.has("checkpoints")) return false;
+		if (input === INPUT_RESUMING || input === void 0 || input === null || isCommand(input) || Array.isArray(inputKeys) || this.triggerToNodes == null || this.control != null && this.control.drainRequested) return false;
+		if (configurable !== void 0 && configurable !== null && (CONFIG_KEY_SCRATCHPAD in configurable || CONFIG_KEY_RESUMING in configurable || configurable["__pregel_checkpointer"] || configurable[CONFIG_KEY_ABORT_SIGNALS] !== void 0) || config.signal !== void 0 || this.isResuming) return false;
+		const names = this.triggerToNodes[inputKeys];
+		const proc = names?.length === 1 ? nodes[names[0]] : void 0;
+		const channel = channels[inputKeys];
+		if (proc === void 0 || channel === void 0 || channel.lc_graph_name !== "EphemeralValue" || channel.isAvailable() || channels["__pregel_tasks"]?.isAvailable()) return false;
+		const steps = stepsWithoutVersions(channels, nodes, this.interruptBefore, this.interruptAfter);
+		if (steps === void 0) return false;
+		const inputWrites = [[inputKeys, input]];
+		ensureMessageIds(channels, inputWrites, this.inputRunId);
+		channel.update([inputWrites[0][1]]);
+		const writes = writesOfInput(proc, channels, nodes);
+		channel.update([]);
+		if (writes === void 0) return false;
+		this.skipDoneTasks = true;
+		this._resumeLoadedWrites = [];
+		this._reappliedTaskIds = /* @__PURE__ */ new Set();
+		this._deltaChannelsForcedSnapshot = /* @__PURE__ */ new Set();
+		this.input = INPUT_DONE;
+		this.step = 0;
+		this.plainSteps = steps;
+		this.config = patchConfigurable(config, {
+			[CONFIG_KEY_REPLAY_STATE]: void 0,
+			[CONFIG_KEY_ABORT_SIGNALS]: {
+				externalAbortSignal: void 0,
+				timeoutAbortSignal: void 0,
+				composedAbortSignal: new AbortController().signal
+			}
+		});
+		ensureMessageIds(channels, writes);
+		this.updatedChannels = _applyWritesWithoutVersions(channels, [{
+			writes,
+			triggers: [inputKeys]
+		}], steps);
+		const valuesOutput = outputValues(this.outputKeys, writes, channels);
+		this._putCheckpoint({ source: "loop" });
+		this._emitValuesWithCheckpointMeta(valuesOutput);
+		return true;
+	}
+	tickNow(params) {
+		if (this.input !== INPUT_DONE && this._startNow(params)) return this._nextNow(params, true, []);
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		this._emitValuesWithCheckpointMeta(valuesOutput);
+		if (!plain && shouldInterrupt(`,
+    to: `		this._emitValuesWithCheckpointMeta(valuesOutput);
+		return this._nextNow(params, plain, finished);
+	}
+	/** The second half of tickNow: the tasks of the next step */
+	_nextNow(params, plain, finished) {
+		if (!plain && shouldInterrupt(`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `import { CONFIG_KEY_CHECKPOINT_ID,`,
+    to: `import { CONFIG_KEY_ABORT_SIGNALS, CONFIG_KEY_CHECKPOINT_ID,`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `import { _applyWrites, _applyWritesWithoutVersions, `,
+    to: `import { _applyWrites, _applyWritesWithoutVersions, writesOfInput, `,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `export { _applyWrites, _applyWritesWithoutVersions, `,
+    to: `/** What a hidden node that only writes makes of the input in its channel, or nothing when it has to run as a task */
+function writesOfInput(proc, channels, processes) {
+	const input = _procInput(proc, channels, true);
+	const writes = input === void 0 ? void 0 : writesOf(proc, input, processes);
+	return writes === void 0 || writes.length === 0 ? void 0 : writes;
+}
+export { _applyWrites, _applyWritesWithoutVersions, writesOfInput, `,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
