@@ -1392,6 +1392,22 @@ After each step LangGraph gives every written channel a new version, and compare
 
 Compared with the build before: 6,000 random graphs, and the comparisons of the earlier patches, `batch` included. No differences in the final runs. One of the 6,000 graphs ran its steps in another order the first time, but not when repeated; the build before differs from itself in 20.
 
+### A node with one copy of its settings
+
+On the way to a node its settings were copied about five times: by the retry layer, the sequence around the node, the steps of that sequence and the function itself. A task that is alone in its step, with nothing listening and no retry policy, now goes from the retry layer straight to the node with one copy. All other tasks take the normal way.
+
+| | Before | Now |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies, means | 0.519, 0.519 ms | 0.501, 0.502 ms (3.4% less) |
+| The same, medians | 0.52, 0.52 ms | 0.50, 0.50 ms |
+| Four JavaScript threads, per answer, four runs | 0.12 ms | 0.11 to 0.12 ms |
+| Allocated per answer | 374 KB | 352 KB |
+| HTTP, 10 and 50 users, answers per second, means of 3 | 1,938, 1,627 | 2,064, 1,731 (about 6% more) |
+| HTTP, 1 user, means of 6 in changing order | 587 | 593: no clear change |
+| Node with the same patches, four runs by turns, medians | 0.10 ms | 0.09 ms |
+
+Compared with the build before: the comparisons of the earlier patches, and 5,000 random graphs whose nodes change their settings, start tasks, fail and retry. A few random graphs ended differently or ran in another order, about as many as when the build before is compared with itself. Five of them, repeated 40 times on each build, had the same outcomes about equally often, so this is timing.
+
 ### Level with Node
 
 | 20 rounds by turns | Answers/s, mean (95%) | Range | Per answer |

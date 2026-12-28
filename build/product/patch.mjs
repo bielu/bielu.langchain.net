@@ -3657,6 +3657,242 @@ function _applyWrites(checkpoint, channels, tasks, getNextVersion, triggerToNode
     to: `	if (extra.withoutVersions === true) extra.pendingWritesIndex = _indexPendingWrites(pendingWrites);
 	const indexedExtra = extra.pendingWritesIndex ? extra : {`,
   },
+  {
+    // A node that runs alone gets the settings that LangGraph made for it, without a copy at each layer in between
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `import { getAbortSignalError, raceWithSignal } from "../utils/signal.js";`,
+    to: `import { getAbortSignalError, raceWithSignal } from "../utils/signal.js";
+import { nothingListens } from "../singletons/async_local_storage/context.js";`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `	async invoke(input, options) {
+		const config = ensureConfig(options);
+		const ownManager = getCallbackManagerForConfig(config);
+		const isQuiet`,
+    to: `	/** Whether invokeWhole does the same as invoke */
+	takesWhole() {
+		return this.invoke === RunnableSequence.prototype.invoke && this.first.takesWhole?.() === true && this.first.runWhole !== void 0 && nothingListens();
+	}
+	/**
+	* As invoke, for the only task of a step of LangGraph, which nobody listens to
+	* @param own - Complete settings, for the first step alone
+	* @param shared - The settings that the direct writers read
+	* @param complete - Makes the settings for the steps that need more
+	*/
+	async invokeWhole(input, own, shared, complete) {
+		const signal = own.signal;
+		let value = await raceWithSignal(this.first.runWhole(input, own), signal);
+		let config;
+		for (let i = 0; i <= this.middle.length; i += 1) {
+			const isLast = i === this.middle.length;
+			const step = isLast ? this.last : this.middle[i];
+			if (isLast && signal.aborted) throw getAbortSignalError(signal);
+			if (step.runNow !== void 0 && signal[ALONE] === true && !signal.aborted && !Runnable.isRunnable(value) && step.runNow(value, shared)) continue;
+			config ??= complete();
+			const promise = step.invoke(value, usesOnlySend(step, config, value) ? config : copyOwnConfig(config));
+			value = isLast ? await promise : await raceWithSignal(promise, signal);
+		}
+		if (signal[ALONE] !== true) await void 0;
+		return value;
+	}
+	async invoke(input, options) {
+		const config = ensureConfig(options);
+		const ownManager = getCallbackManagerForConfig(config);
+		const isQuiet`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/singletons/async_local_storage/index.js",
+    from: `	runWithConfig(config, callback, avoidCreatingRootRunTree) {`,
+    to: `	/** As runWithConfig, when nothing listens and the settings have no callbacks */
+	runWhole(config, callback) {
+		const storage = this.getInstance();
+		const previousValue = storage.getStore();
+		if (!placeholderIsReady) preparePlaceholder();
+		const runTree = new PlaceholderRunTree(config);
+		if (previousValue !== void 0 && previousValue[_CONTEXT_VARIABLES_KEY] !== void 0) runTree[_CONTEXT_VARIABLES_KEY] = previousValue[_CONTEXT_VARIABLES_KEY];
+		return storage.run(runTree, callback);
+	}
+	runWithConfig(config, callback, avoidCreatingRootRunTree) {`,
+  },
+  {
+    // Used by the change above
+    file: "langchain/dist/agents/RunnableCallable.js",
+    from: `	async invoke(input, options) {
+		const mergedConfig`,
+    to: `	/** Whether runWhole does the same as invoke */
+	takesWhole() {
+		return this.config === void 0 && this.invoke === RunnableCallable.prototype.invoke;
+	}
+	/** As invoke, with complete settings made for this call, when nothing listens */
+	async runWhole(input, config) {
+		const returnValue = await AsyncLocalStorageProviderSingleton.runWhole(config, () => this.func(input, config));
+		if (Runnable.isRunnable(returnValue) && this.recurse) return await AsyncLocalStorageProviderSingleton.runWithConfig(config, async () => returnValue.invoke(input, config));
+		this.#state = returnValue;
+		return returnValue;
+	}
+	async invoke(input, options) {
+		const mergedConfig`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `function taskSettings(config, options, patch, executionInfo) {
+	const values = Object.values(config);
+	if (patch.callbacks !== void 0 || values.includes(void 0) || values.includes(null) || typeof config.recursionLimit !== "number" || config.timeout !== void 0 || !Array.isArray(config.tags) || typeof config.configurable?.model === "string" || AsyncLocalStorageProviderSingleton.getRunnableConfig() !== void 0) return {`,
+    to: `/** Whether the settings of a task are complete once they are put together: no callbacks, nothing missing, nothing to work out */
+function isWhole(config, manager) {
+	if (manager !== void 0 && manager !== null) return false;
+	const values = Object.values(config);
+	return !(values.includes(void 0) || values.includes(null) || typeof config.recursionLimit !== "number" || config.timeout !== void 0 || !Array.isArray(config.tags) || typeof config.configurable?.model === "string" || AsyncLocalStorageProviderSingleton.getRunnableConfig() !== void 0);
+}
+function taskSettings(config, options, patch, executionInfo, whole) {
+	if (!whole) return {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `					subgraphs: proc.subgraphs,
+					writes,
+					config: taskSettings(config, {
+							metadata,
+							tags: proc.tags,
+							...storeOf(extra.store ?? config.store)
+						}, {
+							runName: packet.node,`,
+    to: `					subgraphs: proc.subgraphs,
+					writes,
+					whole,
+					config: taskSettings(config, {
+							metadata,
+							tags: proc.tags,
+							...storeOf(extra.store ?? config.store)
+						}, {
+							runName: packet.node,`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `						subgraphs: proc.subgraphs,
+						writes,
+						config: taskSettings(config, {
+								metadata,
+								tags: proc.tags,
+								...storeOf(extra.store ?? config.store)
+							}, {
+								runName: name,`,
+    to: `						subgraphs: proc.subgraphs,
+						writes,
+						whole,
+						config: taskSettings(config, {
+								metadata,
+								tags: proc.tags,
+								...storeOf(extra.store ?? config.store)
+							}, {
+								runName: name,`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `				return {
+					name: packet.node,
+					input: packet.args,
+					proc: node,`,
+    to: `				const whole = isWhole(config, manager);
+				return {
+					name: packet.node,
+					input: packet.args,
+					proc: node,`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `					return {
+						name,
+						input: val,
+						proc: node,`,
+    to: `					const whole = isWhole(config, manager);
+					return {
+						name,
+						input: val,
+						proc: node,`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `								checkpoint_id: void 0,
+								checkpoint_ns: taskCheckpointNamespace
+							}
+						}, executionInfo),
+					triggers,`,
+    to: `								checkpoint_id: void 0,
+								checkpoint_ns: taskCheckpointNamespace
+							}
+						}, executionInfo, whole),
+					triggers,`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `									checkpoint_id: void 0,
+									checkpoint_ns: taskCheckpointNamespace
+								}
+							}, executionInfo),
+						triggers: [trigger],`,
+    to: `									checkpoint_id: void 0,
+									checkpoint_ns: taskCheckpointNamespace
+								}
+							}, executionInfo, whole),
+						triggers: [trigger],`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/retry.js",
+    from: `async function _runWithRetry(pregelTask, retryPolicy, configurable, signal) {`,
+    to: `const ALONE = Symbol.for("langgraph.alone");
+async function _runWithRetry(pregelTask, retryPolicy, configurable, signal) {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/retry.js",
+    from: `			else result = await pregelTask.proc.invoke(pregelTask.input, config);
+			break;
+		} catch (e) {`,
+    to: `			else if (pregelTask.whole === true && signal?.[ALONE] === true && attempts === 0 && resolvedRetryPolicy === void 0 && configurable && pregelTask.proc.invokeWhole !== void 0 && pregelTask.proc.takesWhole()) {
+				const own = config;
+				own.runId = void 0;
+				own.tags = [...own.tags];
+				own.metadata = { ...own.metadata };
+				complete = () => {
+					const made = patchConfigurable(pregelTask.config, configurable);
+					made.signal = signal;
+					made.executionInfo = own.executionInfo;
+					return made;
+				};
+				result = await pregelTask.proc.invokeWhole(pregelTask.input, own, pregelTask.config, complete);
+			} else result = await pregelTask.proc.invoke(pregelTask.input, config);
+			break;
+		} catch (e) {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/retry.js",
+    from: `			error.pregelTaskId = pregelTask.id;`,
+    to: `			error.pregelTaskId = pregelTask.id;
+			if (complete !== void 0) config = complete();`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/retry.js",
+    from: `	let attempts = 0;
+	let error;`,
+    to: `	let attempts = 0;
+	/** Makes the settings again, once a node had its own */
+	let complete;
+	let error;`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
