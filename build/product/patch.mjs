@@ -3442,6 +3442,221 @@ const ALONE = Symbol.for("langgraph.alone");`,
     from: `import { bindTools, hasToolCalls,`,
     to: `import { _simpleBindTools, bindTools, hasToolCalls,`,
   },
+  {
+    // Used by the change below
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `import { LastValue } from "../channels/last_value.js";`,
+    to: `import { LastValue } from "../channels/last_value.js";
+import { EphemeralValue } from "../channels/ephemeral_value.js";
+import { Topic } from "../channels/topic.js";`,
+  },
+  {
+    // Versions of channels say what a checkpoint has seen. Without one, and when each node has one trigger, the channels updated by a step say as much
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `function _applyWrites(checkpoint, channels, tasks, getNextVersion, triggerToNodes) {`,
+    to: `/** The channels of a graph whose steps need no versions, or undefined: nobody interrupts it, and a node runs exactly when its only trigger was updated */
+function stepsWithoutVersions(channels, processes, interruptBefore, interruptAfter) {
+	if (!Array.isArray(interruptBefore) || interruptBefore.length > 0 || !Array.isArray(interruptAfter) || interruptAfter.length > 0) return;
+	for (const proc of Object.values(processes)) if (proc.triggers.length > 1 || proc.errorHandlerNode !== void 0 || proc.isErrorHandler) return;
+	const cleared = /* @__PURE__ */ new Set();
+	const others = [];
+	const open = [];
+	for (const [name, channel] of Object.entries(channels)) {
+		if (channel.finish !== BaseChannel.prototype.finish || channel.consume !== BaseChannel.prototype.consume) return;
+		const update = channel.update;
+		if (update === LastValue.prototype.update || update === BinaryOperatorAggregate.prototype.update) continue;
+		if (update === EphemeralValue.prototype.update || update === Topic.prototype.update && !channel.accumulate) {
+			cleared.add(name);
+			if (channel.isAvailable()) open.push(name);
+		} else others.push(name);
+	}
+	return {
+		cleared,
+		others,
+		open
+	};
+}
+/** As _applyWrites, for a graph with stepsWithoutVersions. Only the channels that the last step opened can be open */
+function _applyWritesWithoutVersions(channels, tasks, steps) {
+	if (tasks.length !== 1) sortTasks(tasks);
+	const updatedChannels = /* @__PURE__ */ new Set();
+	const names = [];
+	const values = [];
+	for (const task of tasks) for (const [chan, val] of task.writes) {
+		if (IGNORE.has(chan) || !(chan in channels)) continue;
+		const at = names.indexOf(chan);
+		if (at < 0) {
+			names.push(chan);
+			values.push([val]);
+		} else values[at].push(val);
+	}
+	for (let i = 0; i < names.length; i += 1) {
+		const channel = channels[names[i]];
+		if (updateChannel(channel, names[i], values[i]) && channel.isAvailable()) updatedChannels.add(names[i]);
+	}
+	if (tasks.some((task) => task.triggers.length > 0)) {
+		for (const chan of steps.open) if (!updatedChannels.has(chan)) channels[chan].update([]);
+		for (const chan of steps.others) {
+			const channel = channels[chan];
+			if (channel.isAvailable() && !updatedChannels.has(chan) && channel.update([]) && channel.isAvailable()) updatedChannels.add(chan);
+		}
+		steps.open = names.filter((chan) => steps.cleared.has(chan));
+	} else for (const chan of names) if (steps.cleared.has(chan) && !steps.open.includes(chan)) steps.open.push(chan);
+	return updatedChannels;
+}
+function sortTasks(tasks) {
+	const sortKeys = /* @__PURE__ */ new Map();
+	for (const task of tasks) sortKeys.set(task, writesSortKey(taskPathStr(task.path)));
+	tasks.sort((a, b) => compareWritesSortKeys(sortKeys.get(a), sortKeys.get(b)));
+}
+function updateChannel(channel, chan, vals) {
+	try {
+		return channel.update(vals);
+	} catch (e) {
+		if (e.name === InvalidUpdateError.unminifiable_name) {
+			const wrappedError = new InvalidUpdateError(\`Invalid update for channel "\${chan}" with values \${JSON.stringify(vals)}: \${e.message}\`);
+			wrappedError.lc_error_code = e.lc_error_code;
+			throw wrappedError;
+		} else throw e;
+	}
+}
+function _applyWrites(checkpoint, channels, tasks, getNextVersion, triggerToNodes) {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `	if (tasks.length !== 1) {
+		const sortKeys = /* @__PURE__ */ new Map();
+		for (const task of tasks) sortKeys.set(task, writesSortKey(taskPathStr(task.path)));
+		tasks.sort((a, b) => compareWritesSortKeys(sortKeys.get(a), sortKeys.get(b)));
+	}
+	const onlyChannels`,
+    to: `	if (tasks.length !== 1) sortTasks(tasks);
+	const onlyChannels`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `		let updated;
+		try {
+			updated = channel.update(vals);
+		} catch (e) {
+			if (e.name === InvalidUpdateError.unminifiable_name) {
+				const wrappedError = new InvalidUpdateError(\`Invalid update for channel "\${chan}" with values \${JSON.stringify(vals)}: \${e.message}\`);
+				wrappedError.lc_error_code = e.lc_error_code;
+				throw wrappedError;
+			} else throw e;
+		}
+`,
+    to: `		const updated = updateChannel(channel, chan, vals);
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `		const nullVersion = getNullChannelVersion(checkpoint.channel_versions);
+		if (nullVersion === void 0) return;
+		const seen = checkpoint.versions_seen[name] ?? {};
+		const trigger = proc.triggers.find((chan) => {`,
+    to: `		const nullVersion = extra.withoutVersions === true ? null : getNullChannelVersion(checkpoint.channel_versions);
+		if (nullVersion === void 0) return;
+		const seen = checkpoint.versions_seen[name] ?? {};
+		const trigger = extra.withoutVersions === true ? channels[proc.triggers[0]].isAvailable() ? proc.triggers[0] : void 0 : proc.triggers.find((chan) => {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `export { _applyWrites, `,
+    to: `export { _applyWrites, _applyWritesWithoutVersions, stepsWithoutVersions, `,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `import { _applyWrites, `,
+    to: `import { _applyWrites, _applyWritesWithoutVersions, stepsWithoutVersions, `,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		const writes = finished.length === 1 ? finished[0].writes : finished.flatMap((t) => t.writes);
+		this.updatedChannels = _applyWrites(this.checkpoint, this.channels, finished, this.checkpointerGetNextVersion, this.triggerToNodes);
+		const valuesOutput = outputValues(this.outputKeys, writes, this.channels);
+		this.checkpointPendingWrites = [];`,
+    to: `		const writes = finished.length === 1 ? finished[0].writes : finished.flatMap((t) => t.writes);
+		if (this.plainSteps === void 0) this.plainSteps = this.updatedChannels != null && this.triggerToNodes != null && !this.config.configurable?.["__pregel_checkpointer"] && stepsWithoutVersions(this.channels, this.nodes, this.interruptBefore, this.interruptAfter) || null;
+		const plain = this.plainSteps !== null;
+		this.updatedChannels = plain ? _applyWritesWithoutVersions(this.channels, finished, this.plainSteps) : _applyWrites(this.checkpoint, this.channels, finished, this.checkpointerGetNextVersion, this.triggerToNodes);
+		const valuesOutput = outputValues(this.outputKeys, writes, this.channels);
+		this.checkpointPendingWrites = [];`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		if (shouldInterrupt(this.checkpoint, this.interruptAfter, finished)) {
+			this.status = "interrupt_after";`,
+    to: `		if (!plain && shouldInterrupt(this.checkpoint, this.interruptAfter, finished)) {
+			this.status = "interrupt_after";`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `			randomTaskIds: !this.config.configurable?.["__pregel_checkpointer"],
+			writesNow: params.writesNow
+		});`,
+    to: `			randomTaskIds: !this.config.configurable?.["__pregel_checkpointer"],
+			writesNow: params.writesNow,
+			withoutVersions: plain
+		});`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		if (shouldInterrupt(this.checkpoint, this.interruptBefore, taskList)) {
+			this.status = "interrupt_before";
+			throw new GraphInterrupt();
+		}
+		if (this.control != null && this.control.drainRequested) {
+			this.status = "draining";
+			return false;
+		}
+		this._outputCachedWrites(taskList);
+		return true;
+	}`,
+    to: `		if (!plain && shouldInterrupt(this.checkpoint, this.interruptBefore, taskList)) {
+			this.status = "interrupt_before";
+			throw new GraphInterrupt();
+		}
+		if (this.control != null && this.control.drainRequested) {
+			this.status = "draining";
+			return false;
+		}
+		if (!plain) this._outputCachedWrites(taskList);
+		return true;
+	}`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `	updatedChannels;
+`,
+    to: `	updatedChannels;
+	/** See stepsWithoutVersions: undefined before the first step, null for a graph that needs versions */
+	plainSteps;
+`,
+  },
+  {
+    // Used by the change above: what such a graph has does not change during a run
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		if (this.waits || this.input !== INPUT_DONE ||`,
+    to: `		if (this.plainSteps != null ? this.status !== "pending" : this.waits || this.input !== INPUT_DONE ||`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/algo.js",
+    from: `	const indexedExtra = extra.pendingWritesIndex ? extra : {`,
+    to: `	if (extra.withoutVersions === true) extra.pendingWritesIndex = _indexPendingWrites(pendingWrites);
+	const indexedExtra = extra.pendingWritesIndex ? extra : {`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
