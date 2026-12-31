@@ -1496,6 +1496,23 @@ Any other run (for example with a checkpointer, tracing, callbacks, an abort sig
 | HTTP, 1 user, means of 6 in changing order | 626 | 628: no change |
 | Node with the same patches, answers per second, means of 4 | 15,085 | 17,134 (14% more) |
 
+### Results straight to the next step
+
+After each step, LangGraph keeps what the task wrote as pending, sorts it by channel, applies it, and then searches all nodes for those to run next. When a plain step had only one task, its writes now go straight to the channels, and the next task is the one that its route chose.
+
+Everything else (several tasks, a second write to the same channel, a run with a checkpointer, tracing, callbacks or an abort signal, a node that fails or starts tasks) goes the old way.
+
+A rough version without the safety checks took 9.7% less time in a short test (3 rounds), so a part of that gain goes to the checks.
+
+| | Before (#177) | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies, means | 0.442, 0.440 ms | 0.417, 0.417 ms (5.4% less) |
+| Four JavaScript threads, per answer, means of 4 | 0.093 ms | 0.086 ms |
+| Allocated per answer | 296 KB | 277 KB |
+| HTTP, 10 and 50 users, answers per second, means of 3 | 2,352, 1,927 | 2,521, 2,097 (7% and 9% more) |
+| HTTP, 1 user, means of 6 in changing order | 625 | 633: no clear change |
+| Node with the same patches, answers per second, means of 4 | 16,768 | 17,870 (7% more) |
+
 ### Level with Node
 
 | 20 rounds by turns | Answers/s, mean (95%) | Range | Per answer |
