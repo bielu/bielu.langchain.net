@@ -1466,6 +1466,21 @@ Three things were made anew in every step although little or nothing of them cha
 
 A version without any of the checks, built only to see the ceiling, took 6.4% less time in three rounds. Most of the rest cannot be left out: it also skipped the check of the agent's input, which reports real mistakes, and ids that a node can see.
 
+### The only task of a step in one go
+
+When a step has one task, LangGraph went through five nested async functions before it reached the model or the tool: the runner, the retry, the sequence, the node and its function. One function now does all of it: the settings, the call, the writes and the choice of the next step.
+
+It goes on in the old way when a node starts other tasks or fails, and when a writer or a router has to wait. Errors and retries are handled by the same code as before.
+
+| | Before (#175) | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies, means | 0.468, 0.468 ms | 0.449, 0.453 ms (3.7% less) |
+| Four JavaScript threads, per answer, means of 4 | 0.104 ms | 0.099 ms |
+| Allocated per answer | 328 KB | 311 KB |
+| HTTP, 10 and 50 users, answers per second, means of 3 | 2,219, 1,788 | 2,342, 1,883 (about 5% more) |
+| HTTP, 1 user, means of 6 in changing order | 610 | 617: no clear change |
+| Node with the same patches, answers per second, means of 4 | 14,398 | 14,985 (4% more) |
+
 ### Level with Node
 
 | 20 rounds by turns | Answers/s, mean (95%) | Range | Per answer |
