@@ -1447,6 +1447,25 @@ Every other run takes the old way.
 
 A version without any of the checks, built only to see the ceiling, took 4.1% less time in three rounds; about half of that is left.
 
+### Less needless work in each step
+
+Three things were made anew in every step although little or nothing of them changes:
+
+- **Checkpoint ids:** the same ids as before, put together from parts that are kept. The first part changes only every 0.4 ms, and the end depends on the step alone.
+- **Ids of messages:** a channel without messages is left alone, and real messages get a missing id directly, without two lists and a function made for them.
+- **Abort signals:** the signal of the run is no longer combined with one that does not exist. This holds only for a model or tool call that runs alone, without callbacks and without middleware around it.
+
+| | Before (#174) | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies, means | 0.480, 0.481 ms | 0.472, 0.472 ms (1.6% less) |
+| Four JavaScript threads, per answer, means of 4 | 0.107 ms | 0.105 ms |
+| Allocated per answer | 341 KB | 328 KB |
+| HTTP, 10 and 50 users, answers per second, means of 3 | 2,187, 1,774 | 2,231, 1,801 (about 2% more) |
+| HTTP, 1 user, means of 6 in changing order | 606 | 602: no clear change |
+| Node with the same patches, answers per second, means of 4 | 11,999 | 14,260 (19% more) |
+
+A version without any of the checks, built only to see the ceiling, took 6.4% less time in three rounds. Most of the rest cannot be left out: it also skipped the check of the agent's input, which reports real mistakes, and ids that a node can see.
+
 ### Level with Node
 
 | 20 rounds by turns | Answers/s, mean (95%) | Range | Per answer |

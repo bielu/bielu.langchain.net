@@ -4164,6 +4164,139 @@ import { nothingListens } from "./async_local_storage/context.js";
     from: `export { AsyncLocalStorageProviderSingleton, MockAsyncLocalStorage, _CONTEXT_VARIABLES_KEY, singletons_exports };`,
     to: `export { AsyncLocalStorageProviderSingleton, MockAsyncLocalStorage, _CONTEXT_VARIABLES_KEY, singletons_exports, nothingListens };`,
   },
+  {
+    // The same ids from parts that are kept: the time changes the first 14 digits only every 0.4 ms, and the end depends on the step alone
+    file: "@langchain/langgraph-checkpoint/dist/id.js",
+    from: `		const highBits = time / 4294967296 * 1e4 & 0xfffffff;
+		if (highBits !== lastHighBits) {
+			lastHighBits = highBits;
+			lastHigh = highBits.toString(16).padStart(7, "0");
+		}
+		const high = lastHigh;
+		let low = (((time & 0xfffffff) * 1e4 + lastNsecs) % 4294967296).toString(16);
+		if (low.length < 8) low = low.padStart(8, "0");
+		const sequence = (((clockseq >>> 8 | 128) & 255) << 8 | clockseq & 255).toString(16);
+		return \`\${high}\${low.slice(0, 1)}-\${low.slice(1, 5)}-6\${low.slice(5)}-\${sequence}-\${randomPart}\`;
+`,
+    to: `		const highBits = time / 4294967296 * 1e4 & 0xfffffff;
+		const low = ((time & 0xfffffff) * 1e4 + lastNsecs) % 4294967296;
+		const middle = low >>> 12;
+		if (highBits !== lastHighBits || middle !== lastMiddle) {
+			lastHighBits = highBits;
+			lastMiddle = middle;
+			const digits = middle.toString(16).padStart(5, "0");
+			idStart = \`\${highBits.toString(16).padStart(7, "0")}\${digits.slice(0, 1)}-\${digits.slice(1)}-6\`;
+		}
+		const last = low & 4095;
+		let digits = LAST_DIGITS[last];
+		if (digits === "") digits = LAST_DIGITS[last] = last.toString(16).padStart(3, "0");
+		if (clockseq !== lastSequence || randomPart !== lastRandomPart) {
+			lastSequence = clockseq;
+			lastRandomPart = randomPart;
+			idEnd = \`-\${(((clockseq >>> 8 | 128) & 255) << 8 | clockseq & 255).toString(16)}-\${randomPart}\`;
+		}
+		return idStart + digits + idEnd;
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph-checkpoint/dist/id.js",
+    from: `let lastHighBits = -1;
+let lastHigh = "";
+`,
+    to: `let lastHighBits = -1;
+let lastMiddle = -1;
+let idStart = "";
+let lastSequence;
+let lastRandomPart;
+let idEnd = "";
+const LAST_DIGITS = new Array(4096).fill("");
+`,
+  },
+  {
+    // Writes to channels without messages need no ids, and without the id of a run there is nothing to derive ids from
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `		const newValue = channelName === "__start__" ? inputWithMessageIds(`,
+    to: `		if (runId === void 0 && channelName !== "__start__" && channel !== void 0 && channel.lc_graph_name === "BinaryOperatorAggregate") {
+			if (!isMessagesStateReducer(channel.operator)) continue;
+			const withIds = withStateMessageIds(value, void 0);
+			if (withIds !== value) writes[i] = [channelName, withIds];
+			continue;
+		}
+		const newValue = channelName === "__start__" ? inputWithMessageIds(`,
+  },
+  {
+    // Real messages get their ids in place, as stateMessageWithId does, without a function and two lists for them
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `	const [isOverwrite, overwriteValue] = _getOverwriteValue(value);
+	const items = isOverwrite ? overwriteValue : value;
+	const keepEmpty = ids === void 0;
+`,
+    to: `	if (ids === void 0 && Array.isArray(value)) {
+		let i = 0;
+		while (i < value.length && setOwnMessageId(value[i])) i += 1;
+		if (i >= value.length) return value;
+	}
+	const [isOverwrite, overwriteValue] = _getOverwriteValue(value);
+	const items = isOverwrite ? overwriteValue : value;
+	const keepEmpty = ids === void 0;
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `function withStateMessageIds(value, ids) {
+`,
+    to: `/** False for anything but a real message, which stays as it is */
+function setOwnMessageId(item) {
+	if (!BaseMessage.isInstance(item)) return false;
+	if (item.id == null) setMessageId(item, v4);
+	return true;
+}
+function withStateMessageIds(value, ids) {
+`,
+  },
+  {
+    // The only task of a step has one signal: nothing to combine when the agent has none of its own
+    file: "langchain/dist/agents/nodes/AgentNode.js",
+    from: `			const signal = mergeAbortSignals(this.#options.signal, config.signal);
+`,
+    to: `			const signal = isPlain && this.#options.signal == null && !(this.#options.wrapModelCallHookMiddleware?.length > 0) ? config.signal : mergeAbortSignals(this.#options.signal, config.signal);
+`,
+  },
+  {
+    // As for the model, when this is the only tool that runs
+    file: "langchain/dist/agents/nodes/ToolNode.js",
+    from: `					signal: mergeAbortSignals(this.signal, config.signal)
+`,
+    to: `					signal: only && !this.wrapToolCall && this.signal == null && config.callbacks === void 0 && config.signal?.[ALONE] === true ? config.signal : mergeAbortSignals(this.signal, config.signal)
+`,
+  },
+  {
+    // Used by the change above
+    file: "langchain/dist/agents/nodes/ToolNode.js",
+    from: `	async runTool(call, config, state) {
+`,
+    to: `	async runTool(call, config, state, only = false) {
+`,
+  },
+  {
+    // Used by the change above
+    file: "langchain/dist/agents/nodes/ToolNode.js",
+    from: `outputs = [await this.runTool(state.lg_tool_call, config, toolState)];`,
+    to: `outputs = [await this.runTool(state.lg_tool_call, config, toolState, true)];`,
+  },
+  {
+    // Used by the change above
+    file: "langchain/dist/agents/nodes/ToolNode.js",
+    from: `
+var ToolNode = class extends RunnableCallable {
+`,
+    to: `
+const ALONE = Symbol.for("langgraph.alone");
+var ToolNode = class extends RunnableCallable {
+`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
