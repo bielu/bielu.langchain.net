@@ -1426,6 +1426,27 @@ Each call of a compiled function went through its JavaScript function object: re
 
 An answer allocates as much as before, 352 KB. Only .NET gains: Node does not use the compiler. The compiler suite passes (1,113 tests), and the conformance packages give the same results as before.
 
+### A new run starts at once
+
+Before the first step, `invoke` looked for a saved checkpoint, copied an empty one, merged the settings key by key and waited in between, also when nothing can be saved. Now three parts of this are done in one go:
+
+- **The start of the run:** when there is no checkpointer, store or abort signal, the run is not inside another one and no checkpoint is named, the loop starts from an empty checkpoint directly.
+- **The first step:** an ordinary input with nothing to resume, replay or apply before it is written straight away.
+- **The settings:** the graph's own and those of the call are merged in one pass when neither has callbacks and no run is around them. The metadata for a tracer is no longer made when nothing traces.
+
+Every other run takes the old way.
+
+| | Before (#173) | After |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies, means | 0.488, 0.488 ms | 0.477, 0.479 ms (2% less) |
+| Four JavaScript threads, per answer, means of 4 | 0.110 ms | 0.105 ms |
+| Allocated per answer | 352 KB | 341 KB |
+| HTTP, 10 and 50 users, answers per second, means of 3 | 2,141, 1,720 | 2,206, 1,807 (3 to 5% more) |
+| HTTP, 1 user, means of 6 in changing order | 578 | 582: no clear change |
+| Node with the same patches, answers per second, means of 4 | 10,953 | 11,227 (2.5% more) |
+
+A version without any of the checks, built only to see the ceiling, took 4.1% less time in three rounds; about half of that is left.
+
 ### Level with Node
 
 | 20 rounds by turns | Answers/s, mean (95%) | Range | Per answer |

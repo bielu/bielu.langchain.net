@@ -3893,6 +3893,277 @@ async function _runWithRetry(pregelTask, retryPolicy, configurable, signal) {`,
 	let complete;
 	let error;`,
   },
+  {
+    // The settings of a run without callbacks and with none around it: what the loops below make of them, in one go
+    file: "@langchain/langgraph/dist/pregel/utils/config.js",
+    from: `	const skipImplicitConfigurable = isRootLevelExplicitInvoke(configs);
+	const implicitConfig = AsyncLocalStorageProviderSingleton.getRunnableConfig();
+`,
+    to: `	const implicitConfig = AsyncLocalStorageProviderSingleton.getRunnableConfig();
+	if (implicitConfig === void 0 && configs.length === 2 && canMergeAtOnce(configs[0]) && canMergeAtOnce(configs[1])) {
+		const [bound, own] = configs;
+		if (bound?.tags !== void 0) empty.tags = [...bound.tags];
+		if (own?.tags !== void 0) empty.tags = [...empty.tags, ...own.tags];
+		empty.metadata = {
+			...bound?.metadata,
+			...own?.metadata
+		};
+		empty.configurable = {
+			...bound?.configurable,
+			...own?.configurable
+		};
+		for (const config of configs) if (config !== void 0) for (const k of Object.keys(config)) {
+			if (MERGED_KEYS.has(k) || !CONFIG_KEY_SET.has(k)) continue;
+			const v = config[k];
+			if (v !== void 0) empty[k] = v;
+		}
+		empty.metadata = propagateConfigurableToMetadata(empty.configurable, empty.metadata);
+		return empty;
+	}
+	const skipImplicitConfigurable = isRootLevelExplicitInvoke(configs);
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/utils/config.js",
+    from: `const DEFAULT_RECURSION_LIMIT = 25;
+`,
+    to: `const CONFIG_KEY_SET = new Set(CONFIG_KEYS);
+const MERGED_KEYS = new Set(COPIABLE_KEYS);
+const canMergeAtOnce = (config) => config === void 0 || config.callbacks === void 0 && (config.tags === void 0 || Array.isArray(config.tags));
+const DEFAULT_RECURSION_LIMIT = 25;
+`,
+  },
+  {
+    // The channels of a run that starts from nothing, in one pass over those of the graph (PregelLoop.initializeNow)
+    file: "@langchain/langgraph/dist/channels/base.js",
+    from: `function emptyChannels(channels, checkpoint) {
+`,
+    to: `function newChannelsOf(channels) {
+	const newChannels = {};
+	for (const k in channels) {
+		if (!Object.prototype.hasOwnProperty.call(channels, k)) continue;
+		const value = channels[k];
+		if (isBaseChannel(value)) newChannels[k] = value.fromCheckpoint(void 0);
+	}
+	newChannels[IS_ONLY_BASE_CHANNEL] = true;
+	return newChannels;
+}
+function emptyChannels(channels, checkpoint) {
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/channels/base.js",
+    from: `isBaseChannel, isDeltaChannel, isDeltaWritesVersioned, reachedSnapshotBound,`,
+    to: `isBaseChannel, isDeltaChannel, isDeltaWritesVersioned, newChannelsOf, reachedSnapshotBound,`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `isDeltaChannel, isDeltaWritesVersioned } from "../channels/base.js";`,
+    to: `isDeltaChannel, isDeltaWritesVersioned, newChannelsOf } from "../channels/base.js";`,
+  },
+  {
+    // A run of invoke that nothing is saved for and that runs inside no other starts from an empty checkpoint: initialize without looking
+    // for a saved one, copying the empty one and waiting. Undefined when anything speaks against it.
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `	static async initialize(params) {
+`,
+    to: `	static initializeNow(params) {
+		const { config, stream } = params;
+		const { configurable } = config;
+		if (params.checkpointer !== void 0 || params.store || stream?.lastValues === void 0 || config.signal !== void 0) return;
+		if (configurable !== void 0 && configurable !== null && (CONFIG_KEY_READ in configurable || configurable[CONFIG_KEY_STREAM] !== void 0 || configurable[CONFIG_KEY_SCRATCHPAD] !== void 0 || configurable[CONFIG_KEY_REPLAY_STATE] !== void 0 || configurable.checkpoint_ns !== void 0 || configurable.checkpoint_id !== void 0 || configurable[CONFIG_KEY_CHECKPOINT_MAP] !== void 0)) return;
+		const channels = newChannelsOf(params.channelSpecs);
+		return new PregelLoop({
+			input: params.input,
+			config,
+			checkpointer: void 0,
+			checkpoint: emptyCheckpoint(),
+			checkpointMetadata: {
+				source: "input",
+				step: -2,
+				parents: {}
+			},
+			checkpointConfig: {
+				...config,
+				configurable: {
+					checkpoint_ns: "",
+					...configurable
+				}
+			},
+			prevCheckpointConfig: void 0,
+			checkpointNamespace: checkpointNamespaceFromNs(void 0),
+			channels,
+			isNested: false,
+			inputRunId: configurable?.run_id,
+			resumeAtHead: false,
+			addressedCheckpointSuperseded: false,
+			manager: params.manager,
+			hasGraphCallbacks: params.hasGraphCallbacks,
+			addressed: false,
+			step: -1,
+			stop: config.recursionLimit ?? DEFAULT_LOOP_LIMIT,
+			checkpointPreviousVersions: {},
+			checkpointPendingWrites: [],
+			outputKeys: params.outputKeys ?? [],
+			streamKeys: params.streamKeys ?? [],
+			nodes: params.nodes,
+			stream,
+			store: void 0,
+			cache: params.cache,
+			interruptAfter: params.interruptAfter,
+			interruptBefore: params.interruptBefore,
+			durability: params.durability,
+			debug: params.debug,
+			triggerToNodes: params.triggerToNodes,
+			hasPersistedParent: false,
+			loadedLatest: false,
+			deltaWritesVersioned: Object.values(channels).some(isDeltaChannel)
+		});
+	}
+	static async initialize(params) {
+`,
+  },
+  {
+    // The first step of such a run with an ordinary input: there is nothing to resume, to replay or to apply before it, and no task yet
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `	async _first(inputKeys) {
+		const { configurable } = this.config;
+		const inputIsCommand = isCommand(this.input);
+`,
+    to: `	_firstOfNewRun(inputKeys) {
+		this.skipDoneTasks = true;
+		this._resumeLoadedWrites = [];
+		this._reappliedTaskIds = /* @__PURE__ */ new Set();
+		this._deltaChannelsForcedSnapshot = /* @__PURE__ */ new Set();
+		const inputWrites = [...mapInput(inputKeys, this.input)];
+		if (inputWrites.length === 0) throw new EmptyInputError(\`Received no input writes for \${JSON.stringify(inputKeys, null, 2)}\`);
+		const deltaInput = ensureMessageIds(this.channels, inputWrites, this.inputRunId);
+		this.updatedChannels = _applyWrites(this.checkpoint, this.channels, [{
+			name: INPUT,
+			writes: inputWrites,
+			triggers: []
+		}], this.checkpointerGetNextVersion, this.triggerToNodes);
+		for (const [c, v] of deltaInput) if (_isOverwriteValue(v)) this._deltaChannelsForcedSnapshot.add(c);
+		this._putCheckpoint({ source: "input" });
+		this.input = INPUT_DONE;
+		this.config = patchConfigurable(this.config, {
+			[CONFIG_KEY_RESUMING]: this.isResuming,
+			[CONFIG_KEY_REPLAY_STATE]: void 0
+		});
+	}
+	async _first(inputKeys) {
+		const { configurable } = this.config;
+		const inputIsCommand = isCommand(this.input);
+		if (!this.waits && !inputIsCommand && !this.addressed && this.checkpointPendingWrites.length === 0 && this.input !== INPUT_RESUMING && configurable?.[CONFIG_KEY_SCRATCHPAD] === void 0 && !(CONFIG_KEY_RESUMING in (configurable ?? {}))) return this._firstOfNewRun(inputKeys);
+`,
+  },
+  {
+    // _collect: no metadata for a tracer that is not there, and a new run starts at once (PregelLoop.initializeNow)
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `		const stream = new CollectedValues(new Set(streamMode));
+		config.configurable = this._ownCheckpointConfig(config).configurable;
+		config.writer ??= (chunk) => {};
+		config.interrupt ??= this.userInterrupt ?? interrupt;
+		if (config.serverInfo == null) {
+			const serverInfo = _buildServerInfo(config);
+			if (serverInfo !== void 0 || "serverInfo" in config) config.serverInfo = serverInfo;
+		}
+		config.control ??= new RunControl();
+		const callbackManagerOptions = { tracerInheritableMetadata: _getTracingMetadataDefaults(config) };
+		const ownManager = CallbackManager._configureSync(config?.callbacks, void 0, config?.tags, void 0, config?.metadata, void 0, callbackManagerOptions);
+		const runManager = ownManager === void 0 && !checkpointer ? void 0 : await (await ownManager)?.handleChainStart(this.toJSON(), _coerceToDict(input, "input"), runId, void 0, void 0, void 0, config?.runName ?? this.getName());
+		const dispatchGraphCallbacks = getGraphCallbackDispatcher(runManager);
+		const channelSpecs = getOnlyChannels(this.channels);
+		let loop;
+		let loopError;
+		try {
+			loop = await PregelLoop.initialize({
+				input: validInput,
+				config,
+				checkpointer,
+				nodes: this.nodes,
+				channelSpecs,
+				outputKeys,
+				streamKeys: this.streamChannelsAsIs,
+				store,
+				cache,
+				stream,
+				interruptAfter,
+				interruptBefore,
+				manager: runManager,
+				hasGraphCallbacks: dispatchGraphCallbacks !== void 0,
+				debug: this.debug,
+				triggerToNodes: this.triggerToNodes,
+				durability
+			});
+`,
+    to: `		const stream = new CollectedValues(new Set(streamMode));
+		config.configurable = this._ownCheckpointConfig(config).configurable;
+		config.writer ??= (chunk) => {};
+		config.interrupt ??= this.userInterrupt ?? interrupt;
+		if (config.serverInfo == null) {
+			const serverInfo = _buildServerInfo(config);
+			if (serverInfo !== void 0 || "serverInfo" in config) config.serverInfo = serverInfo;
+		}
+		config.control ??= new RunControl();
+		const ownManager = !config.callbacks && nothingListens() ? void 0 : CallbackManager._configureSync(config?.callbacks, void 0, config?.tags, void 0, config?.metadata, void 0, { tracerInheritableMetadata: _getTracingMetadataDefaults(config) });
+		const runManager = ownManager === void 0 && !checkpointer ? void 0 : await (await ownManager)?.handleChainStart(this.toJSON(), _coerceToDict(input, "input"), runId, void 0, void 0, void 0, config?.runName ?? this.getName());
+		const dispatchGraphCallbacks = getGraphCallbackDispatcher(runManager);
+		let loop;
+		let loopError;
+		try {
+			const params = {
+				input: validInput,
+				config,
+				checkpointer,
+				nodes: this.nodes,
+				channelSpecs: this.channels,
+				outputKeys,
+				streamKeys: this.streamChannelsAsIs,
+				store,
+				cache,
+				stream,
+				interruptAfter,
+				interruptBefore,
+				manager: runManager,
+				hasGraphCallbacks: dispatchGraphCallbacks !== void 0,
+				debug: this.debug,
+				triggerToNodes: this.triggerToNodes,
+				durability
+			};
+			loop = PregelLoop.initializeNow(params);
+			if (loop === void 0) {
+				params.channelSpecs = getOnlyChannels(this.channels);
+				loop = await PregelLoop.initialize(params);
+			}
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
+`,
+    to: `import { AsyncLocalStorageProviderSingleton, nothingListens } from "@langchain/core/singletons";
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/singletons/index.js",
+    from: `import { AsyncLocalStorageProviderSingleton, MockAsyncLocalStorage } from "./async_local_storage/index.js";
+`,
+    to: `import { AsyncLocalStorageProviderSingleton, MockAsyncLocalStorage } from "./async_local_storage/index.js";
+import { nothingListens } from "./async_local_storage/context.js";
+`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/singletons/index.js",
+    from: `export { AsyncLocalStorageProviderSingleton, MockAsyncLocalStorage, _CONTEXT_VARIABLES_KEY, singletons_exports };`,
+    to: `export { AsyncLocalStorageProviderSingleton, MockAsyncLocalStorage, _CONTEXT_VARIABLES_KEY, singletons_exports, nothingListens };`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
