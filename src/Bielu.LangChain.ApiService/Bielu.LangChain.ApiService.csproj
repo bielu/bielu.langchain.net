@@ -3,6 +3,8 @@
   <ItemGroup>
     <!-- Threads of the pool that wait for work do not spin: the spinning slows the one thread that runs JavaScript (docs/agent-cost.md) -->
     <RuntimeHostConfigurationOption Include="System.Threading.ThreadPool.UnfairSemaphoreSpinLimit" Value="0" />
+    <!-- The JIT optimises hot code after 1 ms without new code, not 100: full speed after about 4 s instead of 8, on one processor after 8 s instead of more than 40 (docs/agent-cost.md) -->
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="1" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1328,7 +1328,60 @@ Twenty rounds, two copies of each, alternating, pin 2c2bb3b (not moved):
 
 The rule was set before the run: level when the mean of .NET is at least that of both ways of Node. `sh spike/agent-cost/alternate.sh` repeats it.
 
-**What this does and does not say.** The wrapper is the same on both sides, and Node has LangChain as published, while .NET has it with the patches of the product build. With the same patches Node takes about 0.11 ms, about five times less than .NET: compiled JavaScript is still slower than V8, it only has less to do. It is one program, an agent with one tool call and 30 tokens, without callbacks or a checkpointer, on one computer; what does not take the short ways gains less. It also holds only after the warm-up of 25 s: after 3 s (three short rounds) .NET gave about 1,090 answers/s and Node about 1,600.
+**What this does and does not say.** The wrapper is the same on both sides, and Node has LangChain as published, while .NET has it with the patches of the product build. With the same patches Node takes about 0.11 ms, about five times less than .NET: compiled JavaScript is still slower than V8, it only has less to do. It is one program, an agent with one tool call and 30 tokens, without callbacks or a checkpointer, on one computer; what does not take the short ways gains less. It was measured after the warm-up of 25 s; for the first seconds see [the next section](#a-faster-start-the-tiering-delay).
+
+### A faster start: the tiering delay
+
+Everything above is about a program that has run for 25 s. This is about the first seconds, 10 users at once from the start of the process, eight cores.
+
+LangChain is precompiled (ReadyToRun), its async functions too, so nothing important starts without native code. But that code is slower than what the JIT makes of it once it knows what is hot, and the JIT waits: it starts to count calls only when **no new code has shown up for 100 ms**. An agent keeps running into new code, so it goes on with the slow code for seconds. A setting of the application changes the wait:
+
+```xml
+<ItemGroup>
+  <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="1" />
+</ItemGroup>
+```
+
+(or `DOTNET_TC_CallCountingDelayMs=1`). `Bielu.LangChain.ApiService` and `spike/agent-cost` set it. The library cannot.
+
+| Mean of the undisturbed runs | First answer | Answers in the first 5 s | in the first 10 s | Answers/s from second 26 to 35 |
+| --- | --- | --- | --- | --- |
+| Default, 7 runs | 276 ms | 4,165 | 12,672 | 1,728 |
+| **1 ms, 6 runs** | 289 ms | **6,408** | **15,066** | 1,742 |
+| Node, 2 runs | 386 ms | 6,362 | 14,263 | |
+| Node, messages handed over by the host, 3 runs | 385 ms | 6,467 | 14,464 | |
+
+So .NET keeps up with Node (LangChain as published) from the first seconds, not only after the warm-up. Full speed comes after about 4 s instead of 8. Node was measured in another run than the first two rows, on the same day.
+
+The API service over HTTP, 10 users, a model that answers at once, four new processes each, right after the service is up:
+
+| Answers/s | Second 0 to 5 | 5 to 10 | 10 to 15 | 15 to 20 |
+| --- | --- | --- | --- | --- |
+| Default | 652 | 796 | 1,542 | 1,750 |
+| **1 ms** | **1,022** | **1,771** | 1,744 | 1,767 |
+
+**On one processor the default is much worse.** There .NET waits ten times as long, one second. In a container with `--cpus=1`:
+
+| Answers/s, two runs (one of the default) | Second 2 | 5 | 8 | 10 | 20 | 30 | First answer |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Default | 936 | 930 | 842 | 790 | 556 | 603 | 281 ms |
+| **1 ms** | 330 | 651 | 1,483 | 1,545 | 1,549 | 1,490 | 285 ms |
+| 0 ms (one run) | 327 | 655 | 1,420 | 1,514 | 1,532 | 1,510 | 501 ms |
+
+With the default it had not reached full speed after 40 s. With 1 ms the first 6 s are slower, because the JIT works on the same processor, and it is at full speed after about 8 s.
+
+**Four JavaScript threads** (`THREADS=4`, 40 users, two runs each) share one thread of the JIT: 40,852 instead of 28,883 answers in the first 10 s, and full speed after about 11 s instead of 16. The first 5 s are nearly the same (12,082 and 11,404).
+
+**What it costs.** The JIT does the same work earlier, and it recompiles more methods. With one user at a time and no pause, the first 200 answers (0.4 s) took about 2.0 instead of 1.4 ms each, and the process used 6.6 instead of 4.0 s of processor time in its first 3 s. With 100 ms between the answers there was no clear difference. The clock of these runs is short and there were few of them. An application with much other code should measure its own start.
+
+Tried and not kept:
+
+- **0 ms**: the same as 1 ms on several cores, but the first answer on one processor is 0.2 s later. **10 ms**: the same on several cores, about 3 s slower to full speed on one.
+- **`TieredPGO=0` with no delay**: the fastest first two seconds (6,835 answers in 5 s), but 12% slower from then on.
+- **One version bubble** (`crossgen2 --inputbubble`) for LangChain and the TsClr runtime, so that precompiled code has the helpers of the runtime inlined: LangChain's DLL grows from 32 to 41 MB, no faster with the delay of 1 ms, and the DLLs could then only be loaded as one set.
+- **No precompiled code** (`ReadyToRun=0`): 5,000 answers in the first 5 s, but the first answer after 1.2 s.
+
+`sh spike/agent-cost/warm-up.sh` repeats the comparison with Node, with `CPUS=1` on one processor.
 
 ### The GC: DATAS
 
