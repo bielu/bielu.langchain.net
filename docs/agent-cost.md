@@ -1408,6 +1408,24 @@ On the way to a node its settings were copied about five times: by the retry lay
 
 Compared with the build before: the comparisons of the earlier patches, and 5,000 random graphs whose nodes change their settings, start tasks, fail and retry. A few random graphs ended differently or ran in another order, about as many as when the build before is compared with itself. Five of them, repeated 40 times on each build, had the same outcomes about equally often, so this is timing.
 
+### The bookkeeping of a step in one go: no gain, dropped
+
+The checks whether a task is whole, the writes of a task and the end of a step in the runner were written as fewer, larger functions. Results were the same in every comparison, but so was the time: 0.503 and 0.502 ms in a screen of three rounds. The twenty rounds were not run. It was the third change that only rewrites synchronous bookkeeping, and none of the three gained anything; leaving out whole steps or layers does.
+
+### Functions called directly (item 139)
+
+Each call of a compiled function went through its JavaScript function object: read the export, note the call, call a delegate. A call of a plain function that is declared at the top level of a module now goes straight to its .NET method. Calls keep the old way wherever a program could tell the difference; [item 139](tsclr-fixes.md) lists the conditions.
+
+| | Pin 2c2bb3b | Pin 7175a41 |
+| --- | --- | --- |
+| Per answer, 20 rounds, two copies, means | 0.500, 0.505 ms | 0.484, 0.487 ms (3.4% less) |
+| The same, medians | 0.50, 0.50 ms | 0.48, 0.49 ms |
+| Four JavaScript threads, per answer, four runs | 0.11 to 0.12 ms | 0.11 ms |
+| HTTP, 10 and 50 users, answers per second, means of 3 | 2,049, 1,685 | 2,135, 1,767 (4 to 5% more) |
+| HTTP, 1 user, means of 6 in changing order | 600 | 603: no clear change |
+
+An answer allocates as much as before, 352 KB. Only .NET gains: Node does not use the compiler. The compiler suite passes (1,113 tests), and the conformance packages give the same results as before.
+
 ### Level with Node
 
 | 20 rounds by turns | Answers/s, mean (95%) | Range | Per answer |

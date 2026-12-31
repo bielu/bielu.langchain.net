@@ -1259,9 +1259,20 @@ Items 115 to 117 together: one answer of the agent took 7.3 ms instead of 7.9 an
 
 > `Number.prototype.toString` and `BigInt.prototype.toString` with a radix other than 10 divided a `BigInteger` once per digit, whatever the size of the number. Whole numbers of up to 64 bits now get their digits from plain 64-bit divisions; larger ones and the digits after the point are made as before. About 1.5% less time for an answer of an agent, whose ids are written this way.
 
+### 139. Calls of plain functions go straight to their method
+
+- **Branch:** `feat/direct-calls`
+- **Ready:** yes
+- **Test:** `test/e2e/direct-calls.test.ts`; the compiler suite and all conformance packages are unchanged
+
+> A call by name read the export, noted the call and went through the delegate of the `JSFunction`. It now calls the static method when nothing can tell the difference: the function is declared once at the top level of a strict module and never assigned, is not async and no generator (nor one that `--lower-async` made), reads no variables of a function around it, and uses neither `new.target` nor `arguments.callee`. Every circle of calls keeps one call through a `JSFunction`, and at most eight direct calls follow each other, so that endless recursion still gives a RangeError. The methods are not inlined, so `error.stack` stays complete. About 3.4% less time for an answer of an agent.
+>
+> Two older faults of calls with seven or more arguments are fixed with it: endless recursion ended the program instead of throwing a RangeError, and a function that had been assigned anew was still called in its old form.
+
 ### Seen, not fixed
 
 - A generator object made in a script that is not a module (outside strict mode) does not get the `prototype` of its function: `Object.getPrototypeOf(gen()) === gen.prototype` is false. Found while testing item 126; it was so before it too.
+- Without `--lower-async`, `g instanceof outer` is false for a generator object `g` that `outer` made. Found while testing item 139; it was so before it too.
 - A method of a class takes `undefined` or `null` as `this` for the global object, as a function outside strict mode does: the body of a class is strict code, so `this` should stay `undefined`.
 - Without `--lower-async`, `await` waits where it is: it runs the event loop until the promise settles, so an async function called from other code runs to its end before that code goes on (`f0,f1,sync` where Node prints `f0,sync,f1`), and microtasks queued before it run first. LangChain is compiled with `--lower-async`, where the order is that of Node. Found while testing item 127; it was so before it too.
 - A proxy that is the prototype of an object is not asked for a property the object does not have: `Object.create(new Proxy({}, { get: () => "p" })).x` is `undefined`, where Node gives `"p"`. Found while testing item 128; it was so before it too.
