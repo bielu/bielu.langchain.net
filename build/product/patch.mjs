@@ -3148,6 +3148,300 @@ function _prepareSingleTask(taskPath, checkpoint, pendingWrites, processes, chan
 				if (writesNow && runner.handInMade()) continue;
 				await runner.tick({`,
   },
+  {
+    // A sequence that is the only task of a graph and has no callback manager waits for its steps only, not also for managers that are not there
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `		const callbackManager_ = await getCallbackManagerForConfig(config);
+		const isUnread = callbackManager_?.constructor === CallbackManager && callbackManager_.handlers.every((handler) => handler.ignoreChain);
+		const runManager = await callbackManager_?.handleChainStart(isUnread ? void 0 : this.toJSON(), _coerceToDict(input, "input"), config.runId, void 0, void 0, void 0, config?.runName, void 0, this._runExtra);
+		delete config.runId;
+		let nextStepInput = input;
+		let finalOutput;
+		try {
+			const initialSteps = [this.first, ...this.middle];
+			for (let i = 0; i < initialSteps.length; i += 1) {
+				if (initialSteps[i].runNow`,
+    to: `		const ownManager = getCallbackManagerForConfig(config);
+		const isQuiet = ownManager === void 0 && config.signal?.[ALONE] === true;
+		const callbackManager_ = isQuiet ? void 0 : await ownManager;
+		const isUnread = callbackManager_?.constructor === CallbackManager && callbackManager_.handlers.every((handler) => handler.ignoreChain);
+		const runManager = isQuiet ? void 0 : await callbackManager_?.handleChainStart(isUnread ? void 0 : this.toJSON(), _coerceToDict(input, "input"), config.runId, void 0, void 0, void 0, config?.runName, void 0, this._runExtra);
+		delete config.runId;
+		let nextStepInput = input;
+		let finalOutput;
+		try {
+			const initialSteps = [this.first, ...this.middle];
+			for (let i = 0; i < initialSteps.length; i += 1) {
+				if (initialSteps[i].runNow`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/core/dist/runnables/base.js",
+    from: `			else finalOutput = await this.last.invoke(nextStepInput, usesOnlySend(this.last, config, nextStepInput, runManager) ? config : runManager === void 0 ? copyOwnConfig(config) : patchConfig(config, { callbacks: runManager?.getChild(this.omitSequenceTags ? void 0 : \`seq:step:\${this.steps.length}\`) }));
+		} catch (e) {
+			await runManager?.handleChainError(e);
+			throw e;
+		}
+		await runManager`,
+    to: `			else finalOutput = await this.last.invoke(nextStepInput, usesOnlySend(this.last, config, nextStepInput, runManager) ? config : runManager === void 0 ? copyOwnConfig(config) : patchConfig(config, { callbacks: runManager?.getChild(this.omitSequenceTags ? void 0 : \`seq:step:\${this.steps.length}\`) }));
+		} catch (e) {
+			await runManager?.handleChainError(e);
+			throw e;
+		}
+		if (!isQuiet || config.signal[ALONE] !== true) await runManager`,
+  },
+  {
+    // The only task of a step: one promise for its end instead of three
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `		const started = alone ? await this._executeOnlyTask(pendingTasks[0], signals.composedAbortSignal, retryPolicy, settle) : void 0;`,
+    to: `		let started;
+		if (alone) {
+			started = this._startOnlyTask(pendingTasks[0], signals.composedAbortSignal, retryPolicy);
+			const settled = await started.settled;
+			if (settled !== PROMISE_ADDED_SYMBOL && settled.error === void 0) {
+				settle(settled);
+				started.executingTasksMap.delete(pendingTasks[0].id);
+				if (started.executingTasksMap.size === 0) started = void 0;
+			}
+		}`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `	async _executeOnlyTask(task, signal, retryPolicy, settle) {`,
+    to: `	_startOnlyTask(task, signal, retryPolicy) {`,
+  },
+  {
+    // Used by the change above. A task that starts another one is no longer alone, from the moment it asks for it
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `			barrier: void 0,
+			retryPolicy,
+			scheduleTask: async (task, writeIdx, call) => this.loop.acceptPush(task, writeIdx, call)
+		};
+		signal[ALONE] = true;`,
+    to: `			barrier: void 0,
+			settled: void 0,
+			retryPolicy,
+			scheduleTask: async (task, writeIdx, call) => {
+				signal[ALONE] = false;
+				return this.loop.acceptPush(task, writeIdx, call);
+			}
+		};
+		signal[ALONE] = true;`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `		const settled = await new Promise((resolve) => {`,
+    to: `		started.settled = new Promise((resolve) => {`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/runner.js",
+    from: `			const running = _runWithRetry(task, retryPolicy, { [CONFIG_KEY_CALL]: call?.bind(started, this, task) }, signal).catch((error) => {
+				return {
+					task,
+					error,
+					signalAborted: signal?.aborted
+				};
+			});
+			executingTasksMap.set(task.id, running);
+			running.then(resolve);
+		});
+		if (settled === PROMISE_ADDED_SYMBOL || settled.error !== void 0) return started;
+		settle(settled);
+		executingTasksMap.delete(task.id);
+		return executingTasksMap.size > 0 ? started : void 0;
+	}`,
+    to: `			executingTasksMap.set(task.id, _runWithRetry(task, retryPolicy, { [CONFIG_KEY_CALL]: call?.bind(started, this, task) }, signal).then((settled) => {
+				resolve(settled);
+				return settled;
+			}, (error) => {
+				const settled = {
+					task,
+					error,
+					signalAborted: signal?.aborted
+				};
+				resolve(settled);
+				return settled;
+			}));
+		});
+		return started;
+	}`,
+  },
+  {
+    // The usual step of a graph that nobody watches, without a promise. Returns nothing, and changes nothing, when tick has to do it
+    file: "@langchain/langgraph/dist/pregel/loop.js",
+    from: `	/**
+	* Execute a single iteration of the Pregel loop.`,
+    to: `	tickNow(params) {
+		if (this.waits || this.input !== INPUT_DONE || this.status !== "pending" || this.toInterrupt.length > 0 || this.store || this.checkpointer || this.cache || this.hasDeltaChannels || this._exitDeltaWrites !== void 0 || this._resumeLoadedWrites.length > 0 || this.durability === "sync" || this.skipDoneTasks && this.checkpointPendingWrites.some(([, c]) => c === "__error_source_node__") || this.stream.modes.has("tasks") || this.stream.modes.has("debug") || this.stream.modes.has("checkpoints")) return;
+		const finished = Object.values(this.tasks);
+		if (!finished.every((task) => task.writes.length > 0)) return;
+		const writes = finished.length === 1 ? finished[0].writes : finished.flatMap((t) => t.writes);
+		this.updatedChannels = _applyWrites(this.checkpoint, this.channels, finished, this.checkpointerGetNextVersion, this.triggerToNodes);
+		const valuesOutput = outputValues(this.outputKeys, writes, this.channels);
+		this.checkpointPendingWrites = [];
+		this._putCheckpoint({ source: "loop" });
+		this._emitValuesWithCheckpointMeta(valuesOutput);
+		if (shouldInterrupt(this.checkpoint, this.interruptAfter, finished)) {
+			this.status = "interrupt_after";
+			throw new GraphInterrupt();
+		}
+		if (this.config.configurable?.["__pregel_resuming"] !== void 0) delete this.config.configurable?.[CONFIG_KEY_RESUMING];
+		if (this.step > this.stop) {
+			this.status = "out_of_steps";
+			return false;
+		}
+		this.tasks = _prepareNextTasks(this.checkpoint, this.checkpointPendingWrites, this.nodes, this.channels, this.config, true, {
+			step: this.step,
+			checkpointer: this.checkpointer,
+			manager: this.manager,
+			store: this.store,
+			stream: this.stream,
+			triggerToNodes: this.triggerToNodes,
+			updatedChannels: this.updatedChannels,
+			randomTaskIds: !this.config.configurable?.["__pregel_checkpointer"],
+			writesNow: params.writesNow
+		});
+		const taskList = Object.values(this.tasks);
+		if (taskList.length === 0) {
+			this.status = "done";
+			return false;
+		}
+		if (taskList.every((task) => task.writes.length > 0)) {
+			this._outputCachedWrites(taskList);
+			return;
+		}
+		if (shouldInterrupt(this.checkpoint, this.interruptBefore, taskList)) {
+			this.status = "interrupt_before";
+			throw new GraphInterrupt();
+		}
+		if (this.control != null && this.control.drainRequested) {
+			this.status = "draining";
+			return false;
+		}
+		this._outputCachedWrites(taskList);
+		return true;
+	}
+	/**
+	* Execute a single iteration of the Pregel loop.`,
+  },
+  {
+    // Used by the change above
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `			while (await loop.tick({ inputKeys: this.inputChannels, writesNow })) {`,
+    to: `			const step = {
+				inputKeys: this.inputChannels,
+				writesNow
+			};
+			while (loop.tickNow(step) ?? await loop.tick(step)) {`,
+  },
+  {
+    // A node that is the only task of its step, without callbacks, is called without a promise around it (the mark comes from runner.js)
+    file: "langchain/dist/agents/RunnableCallable.js",
+    from: `		const returnValue = await AsyncLocalStorageProviderSingleton.runWithConfig(mergedConfig, async () => this.func(input, mergedConfig));`,
+    to: `		const returnValue = await AsyncLocalStorageProviderSingleton.runWithConfig(mergedConfig, mergedConfig?.signal?.[ALONE] === true && mergedConfig.callbacks === void 0 ? () => this.func(input, mergedConfig) : async () => this.func(input, mergedConfig));`,
+  },
+  {
+    // Used by the change above
+    file: "langchain/dist/agents/RunnableCallable.js",
+    from: `// src/agents/RunnableCallable.ts`,
+    to: `// src/agents/RunnableCallable.ts
+const ALONE = Symbol.for("langgraph.alone");`,
+  },
+  {
+    // Used by the agent node below
+    file: "langchain/dist/agents/utils.js",
+    from: `export { `,
+    to: `export { _simpleBindTools, `,
+  },
+  {
+    // The same mark: the model, the format of the answer and the bound tools are there already, so nothing waits for them
+    file: "langchain/dist/agents/nodes/AgentNode.js",
+    from: `		const model = await this.#deriveModel();
+		const lgConfig = config;`,
+    to: `		const isAlone = config?.signal?.[Symbol.for("langgraph.alone")] === true && config.callbacks === void 0;
+		const derived = this.#deriveModel();
+		const model = isAlone && typeof derived.then !== "function" ? derived : await derived;
+		const lgConfig = config;`,
+  },
+  {
+    // Used by the change above
+    file: "langchain/dist/agents/nodes/AgentNode.js",
+    from: `			const structuredResponseFormat = await this.#getResponseFormat(request.model, request.responseFormat);
+			const modelWithTools = await this.#bindTools(request.model, request, structuredResponseFormat);`,
+    to: `			const isPlain = isAlone && !(request.responseFormat === void 0 ? this.#options.responseFormat : request.responseFormat);
+			const structuredResponseFormat = isPlain ? void 0 : await this.#getResponseFormat(request.model, request.responseFormat);
+			const modelWithTools = (isPlain ? this.#bindToolsNow(request) : void 0) ?? await this.#bindTools(request.model, request, structuredResponseFormat);`,
+  },
+  {
+    // Used by the change above
+    file: "langchain/dist/agents/nodes/AgentNode.js",
+    from: `	async #bindTools(model, preparedOptions, structuredResponseFormat) {`,
+    to: `	/** What #bindTools gives without a format for the answer, or nothing for a model that cannot do it at once */
+	#bindToolsNow(request) {
+		const bound = _simpleBindTools(request.model, [...request.tools ?? this.#options.toolClasses], {
+			...request.modelSettings,
+			tool_choice: request.toolChoice || void 0
+		});
+		return bound && this.#options.includeAgentName === "inline" ? withAgentName(bound, this.#options.includeAgentName) : bound;
+	}
+	async #bindTools(model, preparedOptions, structuredResponseFormat) {`,
+  },
+  {
+    // Without a callback manager and a checkpointer there is nothing to wait for
+    file: "@langchain/langgraph/dist/pregel/index.js",
+    from: `		const runManager = await (await CallbackManager._configureSync(config?.callbacks, void 0, config?.tags, void 0, config?.metadata, void 0, callbackManagerOptions))?.handleChainStart(this.toJSON(), _coerceToDict(input, "input"), runId, void 0, void 0, void 0, config?.runName ?? this.getName());
+		const dispatchGraphCallbacks = getGraphCallbackDispatcher(runManager);
+		const channelSpecs = getOnlyChannels(this.channels);
+		let loop;
+		let loopError;
+		try {
+			loop = await PregelLoop.initialize({
+				input: validInput,
+				config,
+				checkpointer,
+				nodes: this.nodes,
+				channelSpecs,
+				outputKeys,
+				streamKeys: this.streamChannelsAsIs,
+				store,
+				cache,
+				stream,
+				interruptAfter,
+				interruptBefore,
+				manager: runManager,
+				hasGraphCallbacks: dispatchGraphCallbacks !== void 0,`,
+    to: `		const ownManager = CallbackManager._configureSync(config?.callbacks, void 0, config?.tags, void 0, config?.metadata, void 0, callbackManagerOptions);
+		const runManager = ownManager === void 0 && !checkpointer ? void 0 : await (await ownManager)?.handleChainStart(this.toJSON(), _coerceToDict(input, "input"), runId, void 0, void 0, void 0, config?.runName ?? this.getName());
+		const dispatchGraphCallbacks = getGraphCallbackDispatcher(runManager);
+		const channelSpecs = getOnlyChannels(this.channels);
+		let loop;
+		let loopError;
+		try {
+			loop = await PregelLoop.initialize({
+				input: validInput,
+				config,
+				checkpointer,
+				nodes: this.nodes,
+				channelSpecs,
+				outputKeys,
+				streamKeys: this.streamChannelsAsIs,
+				store,
+				cache,
+				stream,
+				interruptAfter,
+				interruptBefore,
+				manager: runManager,
+				hasGraphCallbacks: dispatchGraphCallbacks !== void 0,`,
+  },
+  {
+    // Used by the change above
+    file: "langchain/dist/agents/nodes/AgentNode.js",
+    from: `import { bindTools, hasToolCalls,`,
+    to: `import { _simpleBindTools, bindTools, hasToolCalls,`,
+  },
 ];
 
 // The constructor of RunTree defined each of its 31 fields as undefined with a descriptor; to assign undefined makes the same object
